@@ -1,13 +1,15 @@
 # robot/
 
-Robot subsystems. Each class is a **singleton**: there is only ever one copy,
-which you get through a static field or method instead of `new`.
+Robot subsystems. Each subsystem class is a **singleton**: there is only ever
+one copy, which you get through a static field or method instead of `new`.
 
 | Class | Get it with | Status |
 |---|---|---|
 | `Drivetrain` | `Drivetrain.getInstance()` | From the old robot. Motor directions unverified on V2. |
 | `Pinpoint` | `Pinpoint.INSTANCE` | From the old robot. Pod offsets and directions unverified on V2. |
 | `Turret` | `Turret.INSTANCE` | **Old-robot scaffolding.** Will be rewritten for V2. |
+| `TurretServos` | `TurretServos.INSTANCE` | **V2 turret hardware.** Compiles; logic unit-tested; **NOT verified on hardware**. Used by `teleop/V2TeleOp`. |
+| `AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
 
 Singletons keep their state between OpModes for as long as the app is running,
 so always call the class's init method at the start of every OpMode.
@@ -108,3 +110,95 @@ at the alliance goal using Pinpoint, and a hood servo.
   `turretOffSet`, and PD gains are all old-robot and old-game values.
 - `Vision/Limelight.getPositionFromTargetTranslation()` uses this class's goal
   coordinates and `getTurretAngle()`.
+
+---
+
+## TurretServos (V2 turret, Stage C Part 2)
+
+> **Status: compiles; the logic behind it is unit-tested; NOT verified on
+> hardware.** Used by `teleop/V2TeleOp` (Stage D), which homes it, feeds it
+> targets from `Utils/TurretTargetSelector`, and keeps driving if its hardware
+> is missing. Nothing here has run on the robot.
+
+The V2 turret: **3 continuous-rotation servos (CRServos) that all get the same
+power**, and an absolute encoder on a 100T : 16T pulley (6.25 encoder turns per
+turret turn). The math lives in `Utils/` (`TurretLoop`,
+`TurretEncoderTracker`, `TurretController`). This class only connects it to
+the hardware. See the "V2 turret" sections in
+[`Utils/README.md`](../Utils/README.md) for how the angle, homing, limits and
+the AUTO → TeleOp handoff work.
+
+Angles: degrees, counter-clockwise positive, 0 = robot forward.
+
+**Hardware-map names: ALL UNVERIFIED placeholders.** They must match the V2
+robot configuration, or be changed here.
+
+| Constant | Placeholder value |
+|---|---|
+| `SERVO_NAMES` | `turretServoA`, `turretServoB`, `turretServoC` (CRServo) |
+| `ENCODER_NAME` | `turretAbsEncoder` (AnalogInput) |
+
+(The old robot used a DC motor named `turret` and an analog encoder named
+`turretEncoder`. Those names aren't used here.)
+
+**Other constants (all UNVERIFIED / UNTUNED)**
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `SERVO_DIRECTIONS` | FORWARD, FORWARD, FORWARD | One per servo, so **+ power turns the turret counter-clockwise** (angle increasing). |
+| `RATIO` | 6.25 | Encoder turns per turret turn (100T / 16T). |
+| `ENCODER_SIGN` | +1 | Flip to −1 if the angle goes the wrong way. |
+| `MIN_DEG`, `MAX_DEG` | NaN | Software limits. **NaN = unset = the turret will not move.** |
+| `KP`, `KD`, `MAX_POWER` | 0.0 | **Placeholders, not tuned values.** 0 means no output even when homed. |
+
+**Key methods**
+- `init(HardwareMap)`: gets the 3 servos (and sets their directions) and the
+  encoder, and builds a **fresh, unhomed** turret. **Sets no power** (match rule
+  G403). Because it rebuilds everything, the singleton never carries a homed
+  state from one OpMode to the next by accident.
+- `periodic()`: call every loop. It reads the encoder, updates the angle,
+  computes power, and sends it to all 3 servos. It measures the loop time
+  itself.
+- `home(knownDeg)`: the turret is physically at `knownDeg` right now, e.g.
+  `TurretEncoderTracker.HOME_ANGLE_DEG` (0 = facing robot-forward, UNVERIFIED).
+  Called by the OpMode on INIT or a button, never automatically. Returns
+  `false` if the encoder reading is invalid.
+- `setTargetDeg(deg)`: where the turret should point. NaN = no target.
+- `stop()`: 0 power to all servos.
+- `snapshot()` / `restore(snapshot, toleranceDeg)`: AUTO → TeleOp handoff
+  (tolerance in encoder degrees, UNVERIFIED).
+- `isHomed()`, `getAngleDeg()` (NaN until homed), `getLastPower()`.
+- Before `init()`, every method is safe: it does nothing, or returns
+  NaN / false / `Snapshot.NONE`.
+
+**Why it can't move yet:** it needs **all** of these: homed, limits set (not
+NaN), a target set, and nonzero gains. Today the limits are NaN and the gains
+are 0.
+
+**Gotchas**
+- CRServos at power 0 don't hold position; the turret can be pushed.
+- The servo directions must make positive power increase the angle. If they
+  don't, the limit protection guards the wrong side. Check this first, with
+  low power and a hand ready on the disable button.
+
+## AnalogTurretEncoder
+
+> **ASSUMES ANALOG, UNVERIFIED.** The V2 encoder's sensor type isn't confirmed.
+
+Implements `Utils/RawAngleSource`. It reads `voltage / getMaxVoltage() × 360`
+as the raw encoder angle (0–360). It returns NaN if the max voltage is 0 or
+invalid. The conversion is the static `voltsToDegrees(volts, maxVolts)`, which
+is unit-tested.
+
+**To swap sensors:** write another class that implements `RawAngleSource`, then
+change the one line in `TurretServos.init()` that creates
+`AnalogTurretEncoder`.
+
+## Open assumptions for the V2 turret (all UNVERIFIED)
+- The 3 servo names and the encoder name.
+- Servo directions (must make + power = angle increasing).
+- Encoder type (assumed analog) and `ENCODER_SIGN`.
+- Software limits `MIN_DEG` / `MAX_DEG`.
+- Home angle and position (`HOME_ANGLE_DEG = 0.0`, facing robot-forward).
+- Gains `KP`, `KD`, `MAX_POWER`.
+- Handoff tolerance (encoder degrees).

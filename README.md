@@ -20,10 +20,10 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 
 | Folder | What's in it |
 |---|---|
-| [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (skeleton). |
-| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding). |
+| [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret wiring). |
+| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretServos` + `AnalogTurretEncoder` (V2 turret hardware, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding). |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAim` (V2 aiming math), `HiveTargets` (V2 target selector), `TurretEncoderTracker` / `TurretController` / `TurretLoop` / `RawAngleSource` / `PowerOutput` (V2 turret angle and control logic), `TurretTargetSelector` + `RobotMode` (V2 turret target and status). |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -55,17 +55,47 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew :TeamCode:comp
 A successful compile only means the code builds. It does **not** mean it works
 on the robot.
 
+**Unit tests (run on your PC, no robot needed):**
+
+```sh
+./gradlew :TeamCode:testDebugUnitTest
+```
+
+Tests live in `TeamCode/src/test/java/...` and use JUnit 4
+(`testImplementation 'junit:junit:4.13.2'` in `TeamCode/build.gradle`). Only
+pure-math classes (no hardware imports) can be tested this way, for example
+`Utils/TurretAim`. Passing tests don't prove anything about the robot either.
+
 ## Current status / not yet done
 
 Nothing in this repo has been tested on the V2 robot yet.
 
-- **V2 TeleOp skeleton exists** (`teleop/V2TeleOp`, shown as "V2 TeleOp"):
-  drive and odometry only, untested on the robot. No Autonomous yet.
+- **V2 TeleOp exists** (`teleop/V2TeleOp`, shown as "V2 TeleOp"): drive,
+  odometry, and the V2 turret (Stage D: hold Cross in init to home, Left
+  bumper toggles the up CELL). Untested on the robot. **The turret can't move
+  yet** because its placeholders are unset; telemetry shows the status. If the
+  turret hardware is missing, it shows `TURRET: not configured` and still
+  drives. No Autonomous yet.
 - **Pedro is not configured.** `pedro/Constants.create()` returns `null`, and
   `pedro/Tuning` is an empty placeholder.
 - **Turret and ShooterTables are old-robot scaffolding** awaiting a V2 rewrite.
   `ShooterTables` has no data points, so `Turret.distanceToVelocity()` and
   `Turret.distanceToPosition()` throw an exception until points are added.
+- **V2 turret: logic unit-tested, hardware class compiles, NOTHING verified on
+  the robot.**
+  - Logic (`Utils/`): `TurretAim` (aiming math, Stage A), `HiveTargets` (which
+    CELL is up, Stage B), `TurretEncoderTracker` + `TurretController` (turn
+    counting with homing, PD with limits, AUTO → TeleOp handoff, Stage C Part 1),
+    `TurretLoop` (one control loop, Stage C Part 2), and `TurretTargetSelector`
+    (target + status, Stage D).
+  - Hardware (`robot/`): `TurretServos` (3 CRServos + encoder) and
+    `AnalogTurretEncoder` (**assumes** an analog encoder). Used by `V2TeleOp`.
+    It can't move the turret yet on purpose: the limits are NaN and the
+    gains are 0.
+  - Unknown: servo and encoder hardware names (placeholders), servo directions,
+    encoder type and direction, turret limits, home angle, gains, handoff
+    tolerance, the pivot offset, the 4 CELL target coordinates, and each
+    alliance's starting up CELL.
 - **Old-robot constants are unverified on V2:** Pinpoint pod offsets and encoder
   directions, Drivetrain motor directions, and Limelight camera/AprilTag
   constants all come from the previous robot.
