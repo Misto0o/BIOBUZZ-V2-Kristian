@@ -7,18 +7,18 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.RobotMode;
-import org.firstinspires.ftc.teamcode.Utils.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretTargetSelector;
-import org.firstinspires.ftc.teamcode.robot.BallSensors;
+import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretTargetSelector;
+import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
-import org.firstinspires.ftc.teamcode.robot.Gate;
+import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.Intake;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
-import org.firstinspires.ftc.teamcode.robot.TransferMotor;
-import org.firstinspires.ftc.teamcode.robot.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
 
 /**
  * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos)

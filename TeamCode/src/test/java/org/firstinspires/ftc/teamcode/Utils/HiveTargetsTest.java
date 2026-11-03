@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
 
 // Coordinates below are arbitrary test values, NOT real field positions.
 public class HiveTargetsTest {

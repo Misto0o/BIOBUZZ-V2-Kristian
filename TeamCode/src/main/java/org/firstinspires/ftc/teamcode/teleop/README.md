@@ -12,16 +12,16 @@ Driver-controlled OpModes.
 
 A robot-centric TeleOp for the V2 robot. It drives, tracks position with
 Pinpoint, has an INTAKE/SHOOT mode switch, runs the V2 turret
-(`robot/TurretServos`), and runs the intake, transfer and gate
+(`robot/TurretHardware.TurretServos`), and runs the intake, transfer and gate
 (Stage E). **With today's placeholders the turret, transfer and gate cannot
 move; the intake runs only while a trigger is held.** Telemetry shows the
 reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 
-**Uses:** `robot/Drivetrain`, `robot/Pinpoint`, `robot/TurretServos`,
-`Utils/Aliance`, `Utils/RobotMode`, `Utils/HiveTargets`,
-`Utils/TurretTargetSelector`, `Utils/TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
-`robot/Intake`, `robot/TransferMotor`, `robot/Gate`, `robot/BallSensors`,
-`Utils/IntakeTransferController`.
+**Uses:** `robot/Drivetrain`, `robot/Pinpoint`, `robot/TurretHardware.TurretServos`,
+`Utils/Aliance`, `Utils/RobotMode`, `Utils/TurretAiming.HiveTargets`,
+`Utils/TurretAiming.TurretTargetSelector`, `Utils/TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
+`robot/Intake`, `robot/IntakeHardware.TransferMotor`, `robot/IntakeHardware.Gate`, `robot/IntakeHardware.BallSensors`,
+`Utils/IntakeLogic.IntakeTransferController`.
 It does **not** start the old `robot/Turret` or `Vision/Limelight`, because
 their code is from the old robot and doesn't match V2 hardware.
 
@@ -78,7 +78,7 @@ To home: before pressing Init, turn the turret by hand to face robot-forward
 (the intake side, `HOME_ANGLE_DEG = 0`, UNVERIFIED). After Init, **hold Cross**
 until telemetry shows `Turret homed: true`. Every Init starts unhomed.
 
-Each running loop, `Utils/TurretTargetSelector` picks the target from the mode,
+Each running loop, `Utils/TurretAiming.TurretTargetSelector` picks the target from the mode,
 the pose, the alliance, the up CELL and the placeholders below. That target goes
 to `TurretServos.setTargetDeg`, then `TurretServos.periodic()` runs. The target
 is fed in **both** modes: INTAKE parks the turret at the home angle.
@@ -113,7 +113,7 @@ missing from the configuration), telemetry shows `TURRET: not configured (...)`
 with the error, every turret call is skipped, and driving still works.
 
 ### Intake, transfer and gate
-**Status: compiles; logic unit-tested (`Utils/IntakeTransferController` and
+**Status: compiles; logic unit-tested (`Utils/IntakeLogic.IntakeTransferController` and
 friends); NOT verified on the robot.** The rules and every status are in
 [`Utils/README.md`](../Utils/README.md); the hardware in
 [`robot/README.md`](../robot/README.md).

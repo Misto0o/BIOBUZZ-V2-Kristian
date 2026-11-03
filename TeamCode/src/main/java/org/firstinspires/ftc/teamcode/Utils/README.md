@@ -7,19 +7,30 @@ Small helper classes with no hardware of their own.
 | `Aliance` | Which alliance we're on: `BLUE` or `RED`. | Ready to use. |
 | `Interpolator` | A lookup table that estimates a value at any (x, y) field position. | Ready to use. |
 | `ShooterTables` | Fills Turret's lookup tables. | **Empty old-robot scaffolding.** |
-| `TurretAim` | V2 turret aiming math (angle, distance, reachable angle). | Math only, unit-tested. **NOT verified on the robot.** |
-| `HiveTargets` | V2 target selector: which HIVE CELL is up, and its target point. | Logic only, unit-tested. **NOT verified on the robot.** |
-| `RawAngleSource` | Interface: "give me the raw encoder angle (0–360)", any sensor. | Interface only. Implemented by `robot/AnalogTurretEncoder`. |
-| `TurretEncoderTracker` | V2 turret angle from a geared absolute encoder (turn counting + homing). | Logic only, unit-tested. **NOT verified on the robot.** |
-| `TurretController` | V2 turret PD controller with software limits. | Logic only, unit-tested. Gains **UNTUNED**. **NOT verified on the robot.** |
-| `PowerOutput` | Interface: "send this power" (implemented by hardware). | Interface only. |
-| `TurretLoop` | One V2 turret control loop: read → track → control → output. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretServos`. |
+| `TurretAiming.TurretAim` | V2 turret aiming math (angle, distance, reachable angle). | Math only, unit-tested. **NOT verified on the robot.** |
+| `TurretAiming.HiveTargets` | V2 target selector: which HIVE CELL is up, and its target point. | Logic only, unit-tested. **NOT verified on the robot.** |
+| `TurretControl.RawAngleSource` | Interface: "give me the raw encoder angle (0–360)", any sensor. | Interface only. Implemented by `robot/TurretHardware.AnalogTurretEncoder`. |
+| `TurretControl.TurretEncoderTracker` | V2 turret angle from a geared absolute encoder (turn counting + homing). | Logic only, unit-tested. **NOT verified on the robot.** |
+| `TurretControl.TurretController` | V2 turret PD controller with software limits. | Logic only, unit-tested. Gains **UNTUNED**. **NOT verified on the robot.** |
+| `TurretControl.PowerOutput` | Interface: "send this power" (implemented by hardware). | Interface only. |
+| `TurretControl.TurretLoop` | One V2 turret control loop: read → track → control → output. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretHardware.TurretServos`. |
 | `RobotMode` | `INTAKE` or `SHOOT`. Shared by `teleop/V2TeleOp` and `TurretTargetSelector`. | Ready to use. |
-| `TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
-| `BallPassCounter` | V2: debounced ball counter for the intake entry sensor (max 4). | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
-| `GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
-| `IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `TurretAiming.TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the intake entry sensor (max 4). | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
+| `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
+| `IntakeLogic.IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
+
+
+**V2 turret file layout.** The V2 turret logic lives in two files, each holding
+its classes as static nested classes (merged with no behavior change):
+- `TurretAiming.java`: `TurretAim`, `HiveTargets`, `TurretTargetSelector`.
+- `TurretControl.java`: `RawAngleSource`, `PowerOutput`, `TurretEncoderTracker`,
+  `TurretController`, `TurretLoop`.
+
+Code uses them by importing the nested class, e.g.
+`import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretLoop;`, and
+then writes `TurretLoop` as before. The sections below use the short names.
 
 ---
 
@@ -68,7 +79,7 @@ exception until points are added.
 
 ---
 
-## TurretAim
+## TurretAim (in `TurretAiming.java`)
 
 > **Status: Stage A, math only.** Unit-tested on a PC
 > (`TeamCode/src/test/.../Utils/TurretAimTest.java`). **NOT verified on the
@@ -115,7 +126,7 @@ plain JUnit tests. All methods are static.
 
 ---
 
-## HiveTargets
+## HiveTargets (in `TurretAiming.java`)
 
 > **Status: Stage B, logic only.** Unit-tested on a PC
 > (`TeamCode/src/test/.../Utils/HiveTargetsTest.java`). **NOT verified on the
@@ -166,7 +177,7 @@ owns it.
 
 ---
 
-## V2 turret angle and control (Stage C, Part 1)
+## V2 turret angle and control (Stage C, Part 1; all in `TurretControl.java`)
 
 > **Status: logic only.** `TurretEncoderTracker` and `TurretController` are
 > unit-tested on a PC (`TurretEncoderTrackerTest`, `TurretControllerTest`).
@@ -281,7 +292,7 @@ state can be handed over.
 ### PowerOutput and TurretLoop (Stage C Part 2)
 
 > **Status: logic only, unit-tested (`TurretLoopTest`). NOT verified on the
-> robot.** Used by `robot/TurretServos`, which `teleop/V2TeleOp` uses (Stage D).
+> robot.** Used by `robot/TurretHardware.TurretServos`, which `teleop/V2TeleOp` uses (Stage D).
 
 - `PowerOutput` is a one-method interface, `setPower(double)`. The hardware
   class implements it by sending the same power to all 3 turret servos.
@@ -304,7 +315,7 @@ state can be handed over.
     hands over to `update()` without a jump.
   - Target selection is done outside, by `TurretTargetSelector` (Stage D).
 
-### TurretTargetSelector and RobotMode (Stage D)
+### TurretTargetSelector (in `TurretAiming.java`) and RobotMode (Stage D)
 
 > **Status: logic only, unit-tested (`TurretTargetSelectorTest`, every
 > status). NOT verified on the robot.** Used by `teleop/V2TeleOp`.
@@ -355,7 +366,14 @@ transfer directly.
 
 ---
 
-## V2 intake, transfer and gate logic (Stage E Part 1)
+## V2 intake, transfer and gate logic (Stage E Part 1; all in `IntakeLogic.java`)
+
+`BallPassCounter`, `GateLogic` (with `GateCommand`) and `IntakeTransferController`
+live in `IntakeLogic.java` as static nested classes (merged with no behavior
+change). Import them as e.g.
+`org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController`
+and `org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand`.
+`ThresholdCapture` stays in its own file.
 
 > **Status: logic only, unit-tested (`BallPassCounterTest`, `GateLogicTest`,
 > `IntakeTransferControllerTest`). NOT verified on the robot.** Used by
@@ -462,4 +480,4 @@ Helps pick a "ball present" distance threshold for a ball sensor.
 - `marginIn()`: half the gap, or NaN. `hasOverlap()`: true when the ranges
   touch or overlap. `reset()`.
 - The suggestion is a starting point only (UNVERIFIED); a person copies the
-  chosen value into `robot/BallSensors`.
+  chosen value into `robot/IntakeHardware.BallSensors`.

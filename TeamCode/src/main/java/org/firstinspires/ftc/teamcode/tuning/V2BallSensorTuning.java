@@ -10,7 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.Utils.ThresholdCapture;
-import org.firstinspires.ftc.teamcode.robot.BallSensors;
+import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 
 /**
  * TUNING ONLY. V2 ball-sensor tuning (Stage E Part 3), adapted from the old Utils/SensorColor.

@@ -8,12 +8,12 @@ one copy, which you get through a static field or method instead of `new`.
 | `Drivetrain` | `Drivetrain.getInstance()` | From the old robot. Motor directions unverified on V2. |
 | `Pinpoint` | `Pinpoint.INSTANCE` | From the old robot. Pod offsets and directions unverified on V2. |
 | `Turret` | `Turret.INSTANCE` | **Old-robot scaffolding.** Will be rewritten for V2. |
-| `TurretServos` | `TurretServos.INSTANCE` | **V2 turret hardware.** Compiles; logic unit-tested; **NOT verified on hardware**. Used by `teleop/V2TeleOp`. |
-| `AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
+| `TurretHardware.TurretServos` | `TurretServos.INSTANCE` (import `robot.TurretHardware.TurretServos`) | **V2 turret hardware.** Compiles; logic unit-tested; **NOT verified on hardware**. Used by `teleop/V2TeleOp`. |
+| `TurretHardware.AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
 | `Intake` | `Intake.INSTANCE` | **Copied unchanged** from the old robot (Stage E Part 2). Name `intake` UNVERIFIED on V2. Used by `teleop/V2TeleOp`. |
-| `TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
-| `BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (2).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
-| `Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
+| `IntakeHardware.TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
+| `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (2).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
+| `IntakeHardware.Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
 
 Singletons keep their state between OpModes for as long as the app is running,
 so always call the class's init method at the start of every OpMode.
@@ -117,16 +117,20 @@ at the alliance goal using Pinpoint, and a hood servo.
 
 ---
 
-## TurretServos (V2 turret, Stage C Part 2)
+## TurretServos (V2 turret, Stage C Part 2; in `TurretHardware.java`)
+
+`TurretServos` and `AnalogTurretEncoder` live in `TurretHardware.java` as static
+nested classes (merged with no behavior change). Import them as
+`org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos`.
 
 > **Status: compiles; the logic behind it is unit-tested; NOT verified on
 > hardware.** Used by `teleop/V2TeleOp` (Stage D), which homes it, feeds it
-> targets from `Utils/TurretTargetSelector`, and keeps driving if its hardware
+> targets from `Utils/TurretAiming.TurretTargetSelector`, and keeps driving if its hardware
 > is missing. Nothing here has run on the robot.
 
 The V2 turret: **3 continuous-rotation servos (CRServos) that all get the same
 power**, and an absolute encoder on a 100T : 16T pulley (6.25 encoder turns per
-turret turn). The math lives in `Utils/` (`TurretLoop`,
+turret turn). The math lives in `Utils/TurretControl.java` (`TurretLoop`,
 `TurretEncoderTracker`, `TurretController`). This class only connects it to
 the hardware. See the "V2 turret" sections in
 [`Utils/README.md`](../Utils/README.md) for how the angle, homing, limits and
@@ -187,17 +191,18 @@ are 0.
   don't, the limit protection guards the wrong side. Check this first, with
   low power and a hand ready on the disable button.
 
-## AnalogTurretEncoder
+## AnalogTurretEncoder (in `TurretHardware.java`)
 
 > **ASSUMES ANALOG, UNVERIFIED.** The V2 encoder's sensor type isn't confirmed.
 
-Implements `Utils/RawAngleSource`. It reads `voltage / getMaxVoltage() × 360`
+Implements `Utils/TurretControl.RawAngleSource`. It reads `voltage / getMaxVoltage() × 360`
 as the raw encoder angle (0–360). It returns NaN if the max voltage is 0 or
 invalid. The conversion is the static `voltsToDegrees(volts, maxVolts)`, which
 is unit-tested.
 
-**To swap sensors:** write another class that implements `RawAngleSource`, then
-change the one line in `TurretServos.init()` that creates
+**To swap sensors:** write another class that implements
+`TurretControl.RawAngleSource`, then
+change the one line in `TurretServos.init()` (in `TurretHardware.java`) that creates
 `AnalogTurretEncoder`.
 
 ## Open assumptions for the V2 turret (all UNVERIFIED)
@@ -213,9 +218,14 @@ change the one line in `TurretServos.init()` that creates
 
 ## V2 intake, transfer, sensors and gate (Stage E Part 2)
 
+**File layout:** `TransferMotor`, `Gate` and `BallSensors` live in
+`IntakeHardware.java` as static nested classes (merged with no behavior
+change); import them as e.g. `org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate`.
+`Intake.java` stays a separate, byte-for-byte copy of the old robot's file.
+
 > **Status: compiles; NOT verified on hardware.** Used by `teleop/V2TeleOp`
 > (Stage E Part 4), each part guarded so a missing one never blocks driving. The decisions (when to run, count, open the
-> gate) live in `Utils/IntakeTransferController`; these classes only talk to
+> gate) live in `Utils/IntakeLogic.IntakeTransferController`; these classes only talk to
 > hardware. See [`Utils/README.md`](../Utils/README.md).
 
 All hardware names, directions, powers, positions and thresholds below are
@@ -232,7 +242,7 @@ exactly as before.
   FORWARD). If the V2 intake spins the wrong way, `Intake.java` needs a
   one-line change, with approval. The power values are fixed at ±1.0.
 
-### TransferMotor
+### TransferMotor (in `IntakeHardware.java`)
 One motor that moves balls from the intake up to the magazine.
 
 | Constant | Value | Meaning |
@@ -247,7 +257,7 @@ One motor that moves balls from the intake up to the magazine.
   `stop()` = `setDir(0)`. `getLastPower()`, `isPowerSet()`.
 - `powerFor(dir, power)` is the pure helper, unit-tested in `TransferMotorTest`.
 
-### BallSensors
+### BallSensors (in `IntakeHardware.java`)
 Two **REV Color Sensor V3** (configure them as "REV Color Sensor V3").
 
 | Constant | Value | Meaning |
@@ -271,7 +281,7 @@ Two **REV Color Sensor V3** (configure them as "REV Color Sensor V3").
 - **Loop time:** each distance read is an I2C read (a few ms per sensor; not
   measured on V2).
 
-### Gate
+### Gate (in `IntakeHardware.java`)
 One servo that blocks balls.
 
 | Constant | Value | Meaning |
