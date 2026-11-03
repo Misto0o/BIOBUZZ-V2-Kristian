@@ -86,6 +86,11 @@ public final class TurretServos {
         loop.update(dt);
     }
 
+    /** Reads the encoder and updates turn counting WITHOUT sending any power (safe in init_loop, G403). */
+    public void observe() {
+        if (loop != null) loop.observe();
+    }
+
     /** Sends 0 power to all servos. */
     public void stop() {
         if (loop != null) loop.stop();

@@ -148,6 +148,90 @@ public class TurretLoopTest {
         assertFalse(b.isHomed());
     }
 
+    // observe(): track only, never control or output
+
+    @Test
+    public void observeNeverCallsOutput() {
+        TurretLoop loop = newLoop();
+        src.raw = 100;
+        assertTrue(loop.home(0));
+        loop.setLimits(-90, 90);
+        loop.setTargetDeg(45);
+        for (int i = 0; i < 200; i++) {
+            src.raw = (100 + i * 13) % 360; // encoder moving
+            loop.observe();
+        }
+        assertTrue(out.sent.isEmpty());
+        assertEquals(0.0, loop.getLastPower(), 0.0);
+    }
+
+    @Test
+    public void observeUnwrapsAcrossCalls() {
+        TurretLoop loop = newLoop();
+        src.raw = 350;
+        assertTrue(loop.home(0));
+        double[] raws = { 10, 30, 60, 90 }; // crosses 360 -> 0
+        for (double r : raws) {
+            src.raw = r;
+            loop.observe();
+        }
+        assertEquals(100.0 / R, loop.getAngleDeg(), EPS); // 350 -> 450 = +100 encoder deg
+    }
+
+    @Test
+    public void observeUnwrapsOverManyEncoderTurns() {
+        TurretLoop loop = newLoop();
+        src.raw = 0;
+        assertTrue(loop.home(0));
+        for (int i = 1; i <= 20; i++) {
+            src.raw = (i * 100) % 360;
+            loop.observe();
+        }
+        assertEquals(320.0, loop.getAngleDeg(), EPS); // 2000 encoder deg / 6.25
+    }
+
+    @Test
+    public void observeThenUpdateContinuesWithoutJump() {
+        TurretLoop loop = newLoop();
+        src.raw = 0;
+        assertTrue(loop.home(0));
+        for (int i = 1; i <= 5; i++) {
+            src.raw = i * 100 % 360;
+            loop.observe();
+        }
+        src.raw = 600 % 360; // one more 100 deg step, now through update()
+        loop.update(0.02);
+        assertEquals(600.0 / R, loop.getAngleDeg(), EPS);
+    }
+
+    @Test
+    public void observeBeforeHomingDoesNotHome() {
+        TurretLoop loop = newLoop();
+        for (int i = 0; i < 50; i++) {
+            src.raw = (i * 11) % 360;
+            loop.observe();
+            assertFalse(loop.isHomed());
+            assertTrue(Double.isNaN(loop.getAngleDeg()));
+        }
+        src.raw = 200;
+        assertTrue(loop.home(0));
+        src.raw = 250;
+        loop.observe();
+        assertEquals(50.0 / R, loop.getAngleDeg(), EPS);
+        assertTrue(out.sent.isEmpty());
+    }
+
+    @Test
+    public void observeWithNaNReadingDoesNotThrow() {
+        TurretLoop loop = newLoop();
+        src.raw = 100;
+        assertTrue(loop.home(15));
+        src.raw = Double.NaN;
+        loop.observe();
+        assertEquals(15.0, loop.getAngleDeg(), EPS);
+        assertTrue(out.sent.isEmpty());
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void nullArgumentThrows() {
         new TurretLoop(null, new TurretEncoderTracker(R, 1), new TurretController(0, 0, 0), p -> { });

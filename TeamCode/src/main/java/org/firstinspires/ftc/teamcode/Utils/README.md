@@ -16,6 +16,10 @@ Small helper classes with no hardware of their own.
 | `TurretLoop` | One V2 turret control loop: read → track → control → output. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretServos`. |
 | `RobotMode` | `INTAKE` or `SHOOT`. Shared by `teleop/V2TeleOp` and `TurretTargetSelector`. | Ready to use. |
 | `TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `BallPassCounter` | V2: debounced ball counter for the intake entry sensor (max 4). | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
+| `GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
+| `IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
 
 ---
 
@@ -292,6 +296,12 @@ state can be handed over.
   - `snapshot()` and `restore(snap, toleranceDeg)` pass through to the
     tracker. `restore` uses a fresh reading.
   - `stop()` sends 0 and clears the D-term memory.
+  - `observe()` (Stage D1) reads the raw encoder and updates the tracker
+    **only**: no controller call, no output call, so no power is ever sent.
+    It doesn't home by itself. Use it where power isn't allowed (init_loop,
+    G403) so turn counting continues if the turret is moved by hand. Unit
+    tests check that it sends nothing, keeps unwrapping across calls, and
+    hands over to `update()` without a jump.
   - Target selection is done outside, by `TurretTargetSelector` (Stage D).
 
 ### TurretTargetSelector and RobotMode (Stage D)
@@ -342,3 +352,114 @@ The old robot had a different actuator and no gear ratio, so none of these
 transfer directly.
 
 **Run the tests:** `./gradlew :TeamCode:testDebugUnitTest`
+
+---
+
+## V2 intake, transfer and gate logic (Stage E Part 1)
+
+> **Status: logic only, unit-tested (`BallPassCounterTest`, `GateLogicTest`,
+> `IntakeTransferControllerTest`). NOT verified on the robot.** Used by
+> `teleop/V2TeleOp` (Stage E Part 4) with the `robot/` hardware classes.
+
+Hardware these are written for (all **UNVERIFIED** until the robot exists):
+two REV Color Sensor V3. **Sensor 1** sits at the intake entry and counts
+balls. **Sensor 2** sits at the top of the magazine and detects empty. A ball
+is "present" when the sensor's **distance ≤ threshold** (the SDK says the
+sensor reads 0.25–6.0 in, and 6.0 when it sees nothing). Time is always passed
+in as `nowSec`, so the tests control it.
+
+### BallPassCounter
+- `new BallPassCounter(presentDebounceSec, absentDebounceSec)`. **NaN =
+  unset**: `isConfigured()` is false and it never counts. Negative or infinite
+  values throw.
+- `update(present, nowSec)`, **one count per pass**: "present" must hold for
+  the present debounce to count +1; then "absent" must hold for the absent
+  debounce before the next count. The count is capped at `MAX_BALLS = 4`
+  (rule G407, as given by the team; not checked against the manual here).
+- `getCount()`, `isFull()`, `reset()` (0 and re-armed), `setCount(0..4)`.
+
+### GateLogic
+- `new GateLogic(openDelaySec, requireShooterReady)`. The delay must be finite
+  and ≥ 0.
+- `update(mode, nowSec, shooterReady)` returns `GateCommand.OPEN` or `CLOSED`:
+  - INTAKE: **CLOSED immediately**.
+  - SHOOT: OPEN once `openDelaySec` has passed since entering SHOOT **and**,
+    if required, `shooterReady` is true.
+  - Once open it **stays open** until INTAKE, even if shooterReady drops,
+    because closing on a ball could jam it. Re-entering SHOOT restarts the delay.
+
+### IntakeTransferController
+Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `sensor1ThresholdIn`, `sensor2ThresholdIn` | NaN | "Ball present" distance, inches. UNVERIFIED. |
+| `presentDebounceSec`, `absentDebounceSec` | NaN | Counter debounces. UNVERIFIED. |
+| `emptyDebounceSec` | NaN | Sensor 2 must read empty this long. UNVERIFIED. |
+| `runOnSec` | 0.0 | Transfer keeps running after the intake auto-stops. Team default, UNVERIFIED. |
+| `gateOpenDelaySec` | 0.0 | Gate delay after entering SHOOT. UNVERIFIED. |
+| `requireShooterReady` | false | The shooter is a later stage. |
+| `transferWaitsForGate` | true | |
+
+Each loop: fill an `Inputs` (mode, `nowSec`, both sensor distances (NaN if
+missing), `gateConfigured`, `shooterReady`, and the held buttons
+`manualIntake`, `intakeReverse`, `transferReverse`, `feed`) and call
+`update(inputs)`. The `Output` has:
+- `intakePower`: −1 / 0 / +1 (matches `Intake.reverse()` / `idle()` / `on()`).
+- `transferDir`: −1 / 0 / +1. The hardware wrapper multiplies it by its own power.
+- `gate`, `requestedMode`, `status`, `count`.
+
+**The caller must use `requestedMode` as its mode for the next loop.**
+`resetCount()` is the manual count reset (the caller detects the button press).
+
+Status (first match wins):
+
+| Status | When | Intake | Transfer | Count / mode |
+|---|---|---|---|---|
+| `MANUAL_REVERSE` | intake reverse or transfer reverse held, either mode | −1 if intake reverse | −1 if transfer reverse | **count reset to 0**; only while held |
+| `SENSOR_UNCONFIGURED` | INTAKE, sensor 1 threshold / debounce / reading is NaN | +1 **only while manual intake held** | same as intake | count unchanged |
+| `INTAKING` | INTAKE, count < 4 | +1 | +1 | counting |
+| `FULL` | INTAKE, count = 4 | 0 (manual intake ignored, G407) | +1 for `runOnSec`, then 0 | **no automatic switch to SHOOT** |
+| `SENSOR_UNCONFIGURED` | SHOOT, sensor 2 threshold / empty debounce / reading is NaN | +1 while manual intake held | +1 **only while feed held** (and allowed, below) | never switches automatically |
+| `WAITING_FOR_GATE` | SHOOT, transfer not allowed yet (gate not open, or shooterReady required and false) | manual | 0 | |
+| `GATE_UNCONFIGURED` | SHOOT, gate not configured; the transfer is **not** held up | manual | +1 | empty logic as below |
+| `WAITING_FOR_EMPTY` | SHOOT, transfer running, sensor 2 not yet empty for its debounce time | manual | +1 | |
+| `EMPTIED` | SHOOT, sensor 2 empty for `emptyDebounceSec` | 0 | 0 | **count reset to 0, `requestedMode` = INTAKE, gate CLOSED** |
+
+Rules:
+- In SHOOT the transfer is allowed when `!transferWaitsForGate || !gateConfigured
+  || gate OPEN`, **and** (`!requireShooterReady || shooterReady`).
+- The empty timer only runs while the transfer runs, and restarts whenever
+  sensor 2 sees a ball.
+- The counter only updates in INTAKE.
+- In SHOOT, manual intake runs whatever the count is. G407 there is up to the driver.
+- A **manual** switch back to INTAKE (driver) keeps the count; only `EMPTIED`
+  resets it. The gate closes immediately either way.
+
+### Open assumptions (all UNVERIFIED)
+- Every threshold and debounce time (NaN until measured with the Part 3
+  tuning OpMode).
+- `runOnSec = 0`, `gateOpenDelaySec = 0`.
+- That distance (not color) is reliable for "ball present" on both sensors.
+- Rule numbers G407 (4 balls) and R103.B (gate pre-position in AUTO init) as
+  given by the team; not checked against the BIOBUZZ manual here.
+
+**Run the tests:** `./gradlew :TeamCode:testDebugUnitTest`
+
+---
+
+## ThresholdCapture (Stage E Part 3)
+
+> **Status: logic only, unit-tested (`ThresholdCaptureTest`).** Used by the
+> tuning OpMode `tuning/V2BallSensorTuning`.
+
+Helps pick a "ball present" distance threshold for a ball sensor.
+- `addEmpty(dist)` / `addBall(dist)`: add a sample taken with no ball / with a
+  ball. NaN or infinite samples are ignored.
+- `getEmptyMin/Max()`, `getBallMin/Max()` (NaN with no samples), and the counts.
+- `suggestThresholdIn()`: `(ballMax + emptyMin) / 2` when every ball reading
+  is below every empty reading; otherwise NaN.
+- `marginIn()`: half the gap, or NaN. `hasOverlap()`: true when the ranges
+  touch or overlap. `reset()`.
+- The suggestion is a starting point only (UNVERIFIED); a person copies the
+  chosen value into `robot/BallSensors`.

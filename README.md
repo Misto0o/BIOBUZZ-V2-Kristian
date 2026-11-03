@@ -21,9 +21,10 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 | Folder | What's in it |
 |---|---|
 | [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret wiring). |
-| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretServos` + `AnalogTurretEncoder` (V2 turret hardware, unverified). |
+| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretServos` + `AnalogTurretEncoder` (V2 turret hardware, unverified), `Intake` (copied from the old robot), `TransferMotor` / `BallSensors` / `Gate` (V2 intake-path hardware, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAim` (V2 aiming math), `HiveTargets` (V2 target selector), `TurretEncoderTracker` / `TurretController` / `TurretLoop` / `RawAngleSource` / `PowerOutput` (V2 turret angle and control logic), `TurretTargetSelector` + `RobotMode` (V2 turret target and status). |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAim` (V2 aiming math), `HiveTargets` (V2 target selector), `TurretEncoderTracker` / `TurretController` / `TurretLoop` / `RawAngleSource` / `PowerOutput` (V2 turret angle and control logic), `TurretTargetSelector` + `RobotMode` (V2 turret target and status), `BallPassCounter` / `GateLogic` / `IntakeTransferController` (V2 intake, transfer and gate logic), `ThresholdCapture` (sensor threshold helper). |
+| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"). The only V2 code that uses FTC Dashboard. |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -31,7 +32,7 @@ Other folders you might see:
 - `TeamCode/src/main/java/.../teamcode/readme.md` — the SDK's generic TeamCode
   readme (out of date for this project, kept for reference).
 
-Package names are case-sensitive: `teleop`, `robot`, `Vision`, `Utils`, `pedro`.
+Package names are case-sensitive: `teleop`, `robot`, `Vision`, `Utils`, `tuning`, `pedro`.
 
 ## How to build
 
@@ -75,7 +76,11 @@ Nothing in this repo has been tested on the V2 robot yet.
   bumper toggles the up CELL). Untested on the robot. **The turret can't move
   yet** because its placeholders are unset; telemetry shows the status. If the
   turret hardware is missing, it shows `TURRET: not configured` and still
-  drives. No Autonomous yet.
+  drives. **Intake / transfer / gate are wired in (Stage E Part 4)**: Right
+  trigger = manual intake, Left trigger = intake reverse, Circle = transfer
+  reverse, Square = feed, Triangle = reset ball count. With today's
+  placeholders only the **intake** can move, and only while a trigger is held.
+  No Autonomous yet.
 - **Pedro is not configured.** `pedro/Constants.create()` returns `null`, and
   `pedro/Tuning` is an empty placeholder.
 - **Turret and ShooterTables are old-robot scaffolding** awaiting a V2 rewrite.
@@ -96,6 +101,16 @@ Nothing in this repo has been tested on the V2 robot yet.
     encoder type and direction, turret limits, home angle, gains, handoff
     tolerance, the pivot offset, the 4 CELL target coordinates, and each
     alliance's starting up CELL.
+- **V2 intake / transfer / gate: logic only (Stage E Part 1), unit-tested, NOT
+  verified on the robot.** `Utils/BallPassCounter`, `GateLogic` and
+  `IntakeTransferController`. All sensor thresholds and debounce times are NaN
+  (unset) until measured.
+  - Hardware (Stage E Part 2), compiles, NOT verified: `robot/Intake` (copied
+    unchanged), `TransferMotor` (`POWER` NaN, so it can't run), `BallSensors`
+    (2 color sensors, each optional), `Gate` (positions NaN, so it sends
+    nothing). Used by `V2TeleOp`, each part optional.
+  - Tuning (Stage E Part 3): **Tune: V2 Ball Sensors** (`tuning/`) shows the
+    sensor readings and suggests thresholds. Compiles; NOT verified on hardware.
 - **Old-robot constants are unverified on V2:** Pinpoint pod offsets and encoder
   directions, Drivetrain motor directions, and Limelight camera/AprilTag
   constants all come from the previous robot.

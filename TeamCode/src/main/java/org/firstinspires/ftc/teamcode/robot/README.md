@@ -10,6 +10,10 @@ one copy, which you get through a static field or method instead of `new`.
 | `Turret` | `Turret.INSTANCE` | **Old-robot scaffolding.** Will be rewritten for V2. |
 | `TurretServos` | `TurretServos.INSTANCE` | **V2 turret hardware.** Compiles; logic unit-tested; **NOT verified on hardware**. Used by `teleop/V2TeleOp`. |
 | `AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
+| `Intake` | `Intake.INSTANCE` | **Copied unchanged** from the old robot (Stage E Part 2). Name `intake` UNVERIFIED on V2. Used by `teleop/V2TeleOp`. |
+| `TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
+| `BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (2).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
+| `Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
 
 Singletons keep their state between OpModes for as long as the app is running,
 so always call the class's init method at the start of every OpMode.
@@ -165,6 +169,8 @@ robot configuration, or be changed here.
   `false` if the encoder reading is invalid.
 - `setTargetDeg(deg)`: where the turret should point. NaN = no target.
 - `stop()`: 0 power to all servos.
+- `observe()`: reads the encoder and updates turn counting **without sending
+  any power**. Safe in init_loop (G403). `V2TeleOp` calls it every init loop.
 - `snapshot()` / `restore(snapshot, toleranceDeg)`: AUTO → TeleOp handoff
   (tolerance in encoder degrees, UNVERIFIED).
 - `isHomed()`, `getAngleDeg()` (NaN until homed), `getLastPower()`.
@@ -202,3 +208,91 @@ change the one line in `TurretServos.init()` that creates
 - Home angle and position (`HOME_ANGLE_DEG = 0.0`, facing robot-forward).
 - Gains `KP`, `KD`, `MAX_POWER`.
 - Handoff tolerance (encoder degrees).
+
+---
+
+## V2 intake, transfer, sensors and gate (Stage E Part 2)
+
+> **Status: compiles; NOT verified on hardware.** Used by `teleop/V2TeleOp`
+> (Stage E Part 4), each part guarded so a missing one never blocks driving. The decisions (when to run, count, open the
+> gate) live in `Utils/IntakeTransferController`; these classes only talk to
+> hardware. See [`Utils/README.md`](../Utils/README.md).
+
+All hardware names, directions, powers, positions and thresholds below are
+**UNVERIFIED placeholders**. None of these classes use FTC Dashboard.
+
+### Intake
+**Copied byte-for-byte from the old robot** (`cmp` identical), so it behaves
+exactly as before.
+- **Hardware-map name:** `intake` (`DcMotor`). UNVERIFIED on V2.
+- `init(HardwareMap)`: gets the motor, sets **power 0** (no motion), then
+  RUN_WITHOUT_ENCODER. **Throws** if `intake` is missing.
+- `on()` = +1.0, `idle()` = 0, `reverse()` = −1.0. They do nothing before `init()`.
+- **Gotchas:** it can't set a motor direction (it uses the SDK default,
+  FORWARD). If the V2 intake spins the wrong way, `Intake.java` needs a
+  one-line change, with approval. The power values are fixed at ±1.0.
+
+### TransferMotor
+One motor that moves balls from the intake up to the magazine.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `NAME` | `transfer` (`DcMotor`) | UNVERIFIED |
+| `DIRECTION` | FORWARD | UNVERIFIED |
+| `POWER` | **NaN** | Power for forward/reverse (0..1). **NaN = unset = the transfer always gets 0.** |
+
+- `init(HardwareMap)`: gets the motor, sets the direction and
+  RUN_WITHOUT_ENCODER, and sends **power 0**. **Throws** if the motor is missing.
+- `setDir(-1 | 0 | +1)`: sends `dir × POWER` (0 while `POWER` is NaN).
+  `stop()` = `setDir(0)`. `getLastPower()`, `isPowerSet()`.
+- `powerFor(dir, power)` is the pure helper, unit-tested in `TransferMotorTest`.
+
+### BallSensors
+Two **REV Color Sensor V3** (configure them as "REV Color Sensor V3").
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `SENSOR1_NAME` | `intakeColorSensor` | Intake entry; counts balls. UNVERIFIED |
+| `SENSOR2_NAME` | `magazineColorSensor` | Top of the magazine; detects empty. UNVERIFIED |
+| `SENSOR1_THRESHOLD_IN`, `SENSOR2_THRESHOLD_IN` | **NaN** | "Ball present" when distance ≤ threshold, inches. Pick with **Tune: V2 Ball Sensors** (`tuning/`). |
+| `GAIN` | **NaN** | NaN = `setGain` is never called (sensor default). The old robot used 2, **reference only**. |
+
+- `init(HardwareMap)`: gets **each sensor in its own try/catch**, so a missing
+  sensor only makes **its** reading NaN (the controller then shows
+  `SENSOR_UNCONFIGURED`). It never throws for a missing sensor, and it moves
+  nothing.
+- `update()`: call once per loop. Reads **distance only** (inches).
+- `getDistance1In()` / `getDistance2In()`: NaN if that sensor is missing.
+- `isSensor1Present()` / `isSensor2Present()`, `getError1()` / `getError2()`.
+- `readHsv(1 | 2, float[3])`: hue / saturation / value, for tuning.
+- **SDK facts (from the SDK 12 source):** `getDistance()` always returns
+  **0.25–6.0 in**, and **6.0** when it sees nothing. The SDK says accuracy
+  depends on the surface and should be checked by experiment.
+- **Loop time:** each distance read is an I2C read (a few ms per sensor; not
+  measured on V2).
+
+### Gate
+One servo that blocks balls.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `NAME` | `gate` (`Servo`) | UNVERIFIED |
+| `OPEN_POS`, `CLOSED_POS` | **NaN** | Servo positions. **If either is NaN, nothing is ever sent.** |
+
+- `init(HardwareMap)`: gets the servo and sends **no position command**
+  (match rule G403). **Throws** if the servo is missing.
+- `isConfigured()`: servo found **and** both positions set.
+- `command(GateCommand)`: sends the position only when the command changes.
+  The OpMode must not call it in TeleOp init or init_loop, so **the first gate
+  command is sent on Start**.
+- `getLastCommand()`: the last command actually sent (null if none).
+- `positionFor(cmd, open, closed)` is the pure helper, unit-tested in `GateTest`.
+- **Autonomous note (later stage):** under rule **R103.B** (as given by the
+  team, not checked here), AUTO init may pre-position the gate. Nothing does
+  that yet.
+
+### Open assumptions (all UNVERIFIED)
+- Names `intake`, `transfer`, `intakeColorSensor`, `magazineColorSensor`, `gate`.
+- Intake direction (fixed by the copied file), transfer direction and `POWER`.
+- Both sensor thresholds and the gain.
+- Gate `OPEN_POS` / `CLOSED_POS`.

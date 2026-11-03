@@ -54,6 +54,14 @@ public final class TurretLoop {
         return power;
     }
 
+    /**
+     * Reads the raw encoder and updates the tracker only. No controller call, no output call,
+     * so it is safe in init_loop (G403). Does not home by itself.
+     */
+    public void observe() {
+        tracker.update(source.readRawDegrees());
+    }
+
     /** Sends 0 power and clears the controller's D memory. */
     public void stop() {
         controller.reset();

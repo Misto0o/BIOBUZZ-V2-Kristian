@@ -1,0 +1,35 @@
+package org.firstinspires.ftc.teamcode.robot;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import org.firstinspires.ftc.teamcode.Utils.GateLogic.GateCommand;
+import org.junit.Test;
+
+// Tests only the pure position helper; positions are arbitrary TEST values.
+public class GateTest {
+
+    @Test
+    public void picksOpenOrClosed() {
+        assertEquals(0.7, Gate.positionFor(GateCommand.OPEN, 0.7, 0.2), 0.0);
+        assertEquals(0.2, Gate.positionFor(GateCommand.CLOSED, 0.7, 0.2), 0.0);
+    }
+
+    @Test
+    public void nanPositionGivesNaN() {
+        assertTrue(Double.isNaN(Gate.positionFor(GateCommand.OPEN, Double.NaN, 0.2)));
+        assertTrue(Double.isNaN(Gate.positionFor(GateCommand.CLOSED, Double.NaN, 0.2)));
+        assertTrue(Double.isNaN(Gate.positionFor(GateCommand.OPEN, 0.7, Double.NaN)));
+        assertTrue(Double.isNaN(Gate.positionFor(GateCommand.CLOSED, 0.7, Double.NaN)));
+    }
+
+    @Test
+    public void placeholderPositionsAreUnset() {
+        assertTrue(Double.isNaN(Gate.positionFor(GateCommand.OPEN, Gate.OPEN_POS, Gate.CLOSED_POS)));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void nullCommandThrows() {
+        Gate.positionFor(null, 0.7, 0.2);
+    }
+}

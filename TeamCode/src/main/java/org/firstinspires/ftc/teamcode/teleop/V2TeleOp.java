@@ -8,15 +8,21 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
 import org.firstinspires.ftc.teamcode.Utils.HiveTargets;
+import org.firstinspires.ftc.teamcode.Utils.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.TurretEncoderTracker;
 import org.firstinspires.ftc.teamcode.Utils.TurretTargetSelector;
+import org.firstinspires.ftc.teamcode.robot.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
+import org.firstinspires.ftc.teamcode.robot.Gate;
+import org.firstinspires.ftc.teamcode.robot.Intake;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
+import org.firstinspires.ftc.teamcode.robot.TransferMotor;
 import org.firstinspires.ftc.teamcode.robot.TurretServos;
 
 /**
- * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos).
+ * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos)
+ * + intake / transfer / gate / ball sensors (Stage E Part 4).
  * The old robot/Turret and Vision/Limelight are intentionally NOT initialized.
  * No actuator moves during init (G403). The turret is NOT verified on hardware, and with
  * the UNVERIFIED placeholders below it cannot move; telemetry shows why (the status).
@@ -40,6 +46,17 @@ public class V2TeleOp extends OpMode {
     //   hive.setTarget(Aliance.BLUE, 0, x, y); hive.setTarget(Aliance.BLUE, 1, x, y);
     //   hive.setTarget(Aliance.RED,  0, x, y); hive.setTarget(Aliance.RED,  1, x, y);
 
+    // ── Intake / transfer / gate placeholders (ALL UNVERIFIED) ──
+    // Sensor thresholds live in BallSensors; transfer power in TransferMotor; gate positions in Gate.
+    private static final double PRESENT_DEBOUNCE_SEC = Double.NaN; // UNVERIFIED; NaN = unset
+    private static final double ABSENT_DEBOUNCE_SEC  = Double.NaN; // UNVERIFIED; NaN = unset
+    private static final double EMPTY_DEBOUNCE_SEC   = Double.NaN; // UNVERIFIED; NaN = unset
+    private static final double RUN_ON_SEC           = 0.0;        // UNVERIFIED (team default 0)
+    private static final double GATE_OPEN_DELAY_SEC  = 0.0;        // UNVERIFIED
+    private static final boolean REQUIRE_SHOOTER_READY   = false;  // shooter is a later stage
+    private static final boolean TRANSFER_WAITS_FOR_GATE = true;
+    private static final double TRIGGER_PRESSED = 0.3;
+
     private Aliance alliance = Aliance.BLUE;
     private RobotMode mode = RobotMode.INTAKE;
     private boolean lastToggle = false;
@@ -50,6 +67,12 @@ public class V2TeleOp extends OpMode {
     private boolean turretOk = false;
     private String turretError = "";
     private TurretTargetSelector.Result turretResult = null;
+
+    private boolean intakeOk = false, transferOk = false, gateOk = false, sensorsOk = false;
+    private String intakeError = "", transferError = "", gateError = "", sensorsError = "";
+    private IntakeTransferController itc;
+    private IntakeTransferController.Output itcOut = null;
+    private boolean lastCountReset = false;
 
     @Override
     public void init() {
@@ -70,6 +93,50 @@ public class V2TeleOp extends OpMode {
         }
 
         hive = new HiveTargets(INITIAL_UP_CELL_BLUE, INITIAL_UP_CELL_RED);
+
+        // Intake path: each part separately, so a missing one never blocks driving or the others.
+        // Intake and transfer send power 0 only; the gate sends NO position (G403).
+        try {
+            Intake.INSTANCE.init(hardwareMap);
+            intakeOk = true;
+        } catch (RuntimeException e) {
+            intakeOk = false;
+            intakeError = String.valueOf(e.getMessage());
+        }
+        try {
+            TransferMotor.INSTANCE.init(hardwareMap);
+            transferOk = true;
+        } catch (RuntimeException e) {
+            transferOk = false;
+            transferError = String.valueOf(e.getMessage());
+        }
+        try {
+            Gate.INSTANCE.init(hardwareMap);
+            gateOk = true;
+        } catch (RuntimeException e) {
+            gateOk = false;
+            gateError = String.valueOf(e.getMessage());
+        }
+        try {
+            BallSensors.INSTANCE.init(hardwareMap); // a missing sensor just reads NaN
+            sensorsOk = true;
+        } catch (RuntimeException e) {
+            sensorsOk = false;
+            sensorsError = String.valueOf(e.getMessage());
+        }
+
+        IntakeTransferController.Config c = new IntakeTransferController.Config();
+        c.sensor1ThresholdIn = BallSensors.SENSOR1_THRESHOLD_IN;
+        c.sensor2ThresholdIn = BallSensors.SENSOR2_THRESHOLD_IN;
+        c.presentDebounceSec = PRESENT_DEBOUNCE_SEC;
+        c.absentDebounceSec = ABSENT_DEBOUNCE_SEC;
+        c.emptyDebounceSec = EMPTY_DEBOUNCE_SEC;
+        c.runOnSec = RUN_ON_SEC;
+        c.gateOpenDelaySec = GATE_OPEN_DELAY_SEC;
+        c.requireShooterReady = REQUIRE_SHOOTER_READY;
+        c.transferWaitsForGate = TRANSFER_WAITS_FOR_GATE;
+        itc = new IntakeTransferController(c);
+        itcOut = null;
     }
 
     @Override
@@ -79,13 +146,20 @@ public class V2TeleOp extends OpMode {
         // Track buttons here so a press held through Start doesn't trigger an action.
         lastReset = gamepad1.dpad_up;
         lastCellToggle = gamepad1.left_bumper;
+        lastCountReset = gamepad1.triangle;
 
         Pinpoint.INSTANCE.periodic(); // sensor read only
+        // Ball sensors: reads only. No intake / transfer / gate calls during init (G403).
+        if (sensorsOk) BallSensors.INSTANCE.update();
 
-        // Hold Cross: turret is physically at HOME_ANGLE_DEG now. Reads the encoder; moves nothing.
         // periodic() is NOT called during init, because it sends power (even if 0).
-        if (turretOk && gamepad1.cross) {
-            TurretServos.INSTANCE.home(TurretEncoderTracker.HOME_ANGLE_DEG);
+        if (turretOk) {
+            // 1. Track the encoder every init loop, no power, so a hand-moved turret keeps its turn count.
+            TurretServos.INSTANCE.observe();
+            // 2. Hold Cross: turret is physically at HOME_ANGLE_DEG now. Reads the encoder; moves nothing.
+            if (gamepad1.cross) {
+                TurretServos.INSTANCE.home(TurretEncoderTracker.HOME_ANGLE_DEG);
+            }
         }
 
         telemetry.addLine("Dpad UP = Blue, Dpad DOWN = Red");
@@ -93,6 +167,7 @@ public class V2TeleOp extends OpMode {
         telemetry.addData("Alliance", alliance);
         addPoseTelemetry();
         addTurretTelemetry();
+        addIntakeTelemetry();
         telemetry.update();
     }
 
@@ -123,6 +198,38 @@ public class V2TeleOp extends OpMode {
         }
         lastCellToggle = cellPressed;
 
+        // Ball count reset with edge detection: once per Triangle press.
+        boolean countResetPressed = gamepad1.triangle;
+        if (countResetPressed && !lastCountReset) {
+            itc.resetCount();
+        }
+        lastCountReset = countResetPressed;
+
+        // Intake / transfer / gate. The controller may switch SHOOT -> INTAKE when the magazine empties.
+        if (sensorsOk) BallSensors.INSTANCE.update();
+        IntakeTransferController.Inputs in = new IntakeTransferController.Inputs();
+        in.mode = mode;
+        in.nowSec = getRuntime();
+        in.sensor1DistIn = sensorsOk ? BallSensors.INSTANCE.getDistance1In() : Double.NaN;
+        in.sensor2DistIn = sensorsOk ? BallSensors.INSTANCE.getDistance2In() : Double.NaN;
+        in.gateConfigured = gateOk && Gate.INSTANCE.isConfigured();
+        in.shooterReady = false; // no shooter yet (later stage)
+        in.manualIntake = gamepad1.right_trigger > TRIGGER_PRESSED;
+        in.intakeReverse = gamepad1.left_trigger > TRIGGER_PRESSED;
+        in.transferReverse = gamepad1.circle;
+        in.feed = gamepad1.square;
+        itcOut = itc.update(in);
+        mode = itcOut.requestedMode;
+
+        if (intakeOk) {
+            if (itcOut.intakePower > 0)      Intake.INSTANCE.on();
+            else if (itcOut.intakePower < 0) Intake.INSTANCE.reverse();
+            else                             Intake.INSTANCE.idle();
+        }
+        if (transferOk) TransferMotor.INSTANCE.setDir(itcOut.transferDir);
+        // First gate command goes out here, on the first loop after Start (never in init, G403).
+        if (gateOk) Gate.INSTANCE.command(itcOut.gate);
+
         if (turretOk) {
             TurretServos t = TurretServos.INSTANCE;
             turretResult = TurretTargetSelector.select(mode,
@@ -139,6 +246,7 @@ public class V2TeleOp extends OpMode {
         telemetry.addData("Mode", mode);
         addPoseTelemetry();
         addTurretTelemetry();
+        addIntakeTelemetry();
         telemetry.update();
     }
 
@@ -146,6 +254,47 @@ public class V2TeleOp extends OpMode {
     public void stop() {
         Drivetrain.getInstance().drive(0, 0, 0);
         if (turretOk) TurretServos.INSTANCE.stop();
+        if (intakeOk) Intake.INSTANCE.idle();
+        if (transferOk) TransferMotor.INSTANCE.stop();
+        // Gate: no command on stop.
+    }
+
+    private void addIntakeTelemetry() {
+        if (itcOut != null) {
+            telemetry.addData("Intake status", itcOut.status);
+            telemetry.addData("Balls", "%d / 4", itcOut.count);
+        } else {
+            telemetry.addData("Balls", "%d / 4", itc.getCount());
+        }
+        if (intakeOk) {
+            telemetry.addData("Intake power", itcOut == null ? "0 (init)" : String.valueOf(itcOut.intakePower));
+        } else {
+            telemetry.addLine("INTAKE: not configured (" + intakeError + ")");
+        }
+        if (!transferOk) {
+            telemetry.addLine("TRANSFER: not configured (" + transferError + ")");
+        } else if (!TransferMotor.isPowerSet()) {
+            telemetry.addData("Transfer power", "0 (POWER unset)");
+        } else {
+            telemetry.addData("Transfer power", "%.2f", TransferMotor.INSTANCE.getLastPower());
+        }
+        if (!gateOk) {
+            telemetry.addLine("GATE: not configured (" + gateError + ")");
+        } else if (!Gate.INSTANCE.isConfigured()) {
+            telemetry.addData("Gate", "nothing sent (positions unset)");
+        } else {
+            telemetry.addData("Gate", Gate.INSTANCE.getLastCommand() == null
+                    ? "no command yet" : String.valueOf(Gate.INSTANCE.getLastCommand()));
+        }
+        if (!sensorsOk) {
+            telemetry.addLine("BALL SENSORS: not configured (" + sensorsError + ")");
+        } else {
+            BallSensors b = BallSensors.INSTANCE;
+            telemetry.addData("Sensor 1 (in)", b.isSensor1Present()
+                    ? String.format("%.2f", b.getDistance1In()) : "missing (" + b.getError1() + ")");
+            telemetry.addData("Sensor 2 (in)", b.isSensor2Present()
+                    ? String.format("%.2f", b.getDistance2In()) : "missing (" + b.getError2() + ")");
+        }
     }
 
     private void addPoseTelemetry() {
