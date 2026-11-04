@@ -27,7 +27,7 @@ public class Pinpoint {
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
 
         // Set the physical offsets from the pinpoint sensor to the robot's center
-        pinpoint.setOffsets(4.5, -7.125, DistanceUnit.INCH);
+        pinpoint.setOffsets(4.5, -7.125, DistanceUnit.INCH); //TODO Actually tune this via pedros autotuning
 
         // Use GoBilda 4-bar odometry pods
         pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
