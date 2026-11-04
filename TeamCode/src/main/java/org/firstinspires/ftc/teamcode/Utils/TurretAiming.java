@@ -66,6 +66,21 @@ public final class TurretAiming {
             return normalizeDeg(fieldAngleDeg - robotHeadingDeg);
         }
 
+        /**
+         * Shot distance (Stage F5): turret pivot to this alliance's up CELL, inches. Never throws for
+         * unset values: NaN if the CELL point or the pivot offset is unset. Used by V2TeleOp and the
+         * shooter tuning OpMode, so both measure distance the same way.
+         * @throws IllegalArgumentException if hive or alliance is null
+         */
+        public static double distanceToUpCellIn(double robotX, double robotY, double robotHeadingDeg,
+                                                double pivotForwardIn, double pivotLeftIn,
+                                                HiveTargets hive, Aliance alliance) {
+            if (hive == null) throw new IllegalArgumentException("hive must not be null");
+            HiveTargets.Target t = hive.getTarget(alliance);
+            if (!t.isPresent() || Double.isNaN(pivotForwardIn) || Double.isNaN(pivotLeftIn)) return Double.NaN;
+            return distanceToTargetIn(robotX, robotY, robotHeadingDeg, pivotForwardIn, pivotLeftIn, t.x(), t.y());
+        }
+
         /** Straight-line distance in inches from the turret pivot to the target. */
         public static double distanceToTargetIn(double robotX, double robotY, double robotHeadingDeg,
                                                 double pivotForwardIn, double pivotLeftIn,
@@ -208,6 +223,23 @@ public final class TurretAiming {
             initialUp[0] = checkCell(initialUpCellBlue);
             initialUp[1] = checkCell(initialUpCellRed);
             reset();
+        }
+
+        // ── V2 field setup (Stage F5: moved here from V2TeleOp, shared with the tuning OpMode) ──
+        /** Which CELL (0 or 1) of each alliance's HIVE is up at the start. UNVERIFIED placeholders. */
+        public static final int V2_INITIAL_UP_CELL_BLUE = 0;
+        public static final int V2_INITIAL_UP_CELL_RED  = 0;
+
+        /**
+         * The V2 HIVE targets used by V2TeleOp and the shooter tuning OpMode.
+         * The 4 CELL target coordinates are UNSET (UNVERIFIED). When measured, add them here:
+         *   h.setTarget(Aliance.BLUE, 0, x, y); h.setTarget(Aliance.BLUE, 1, x, y);
+         *   h.setTarget(Aliance.RED,  0, x, y); h.setTarget(Aliance.RED,  1, x, y);
+         */
+        public static HiveTargets createV2() {
+            HiveTargets h = new HiveTargets(V2_INITIAL_UP_CELL_BLUE, V2_INITIAL_UP_CELL_RED);
+            // CELL points UNSET (UNVERIFIED): none set yet.
+            return h;
         }
 
         /**

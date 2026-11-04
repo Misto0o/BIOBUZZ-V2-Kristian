@@ -7,8 +7,8 @@ import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
  * NOT verified on the robot.
  *
  * Merged file (no behavior change): BallPassCounter, GateLogic, IntakeTransferController
- * (Stage E Part 1), each kept unchanged as a static nested class. SensorPairCombiner added in
- * Stage E1 (4 ball sensors).
+ * (Stage E Part 1), each a static nested class. SensorPairCombiner added in Stage E1 (4 ball
+ * sensors); IntakeTransferController's transferStartDelaySec added in Stage F Part 1.
  */
 public final class IntakeLogic {
 
@@ -171,6 +171,16 @@ public final class IntakeLogic {
             return open ? GateCommand.OPEN : GateCommand.CLOSED;
         }
 
+        /**
+         * Manual fire override (Stage F5): latch the gate open now, skipping the delay and shooterReady.
+         * Only after an update() in SHOOT; it then stays open until INTAKE, like a normal opening.
+         * @return true if the gate is open
+         */
+        public boolean forceOpen() {
+            if (lastMode == RobotMode.SHOOT) open = true;
+            return open;
+        }
+
         public boolean isOpen() { return open; }
         public double getOpenDelaySec() { return openDelaySec; }
         public boolean isShooterReadyRequired() { return requireShooterReady; }
@@ -198,14 +208,16 @@ public final class IntakeLogic {
             INTAKING,
             /** INTAKE, MAX_BALLS counted: intake stopped; transfer runs on for runOnSec. */
             FULL,
-            /** SHOOT: transfer held until the gate is open (and shooterReady, if required). */
+            /** SHOOT: transfer held until the gate is open and its start delay passed (and shooterReady, if required). */
             WAITING_FOR_GATE,
             /** SHOOT: gate not configured; transfer runs anyway (not held up). */
             GATE_UNCONFIGURED,
             /** SHOOT: transfer running until sensor 2 reads empty for emptyDebounceSec. */
             WAITING_FOR_EMPTY,
             /** SHOOT: empty confirmed this loop. Count reset; requestedMode = INTAKE. */
-            EMPTIED
+            EMPTIED,
+            /** SHOOT, fire override held (Stage F5): gate OPEN (latched), transfer +1, no auto-switch. */
+            FIRE_OVERRIDE
         }
 
         /** Configuration. Defaults: unknowns NaN (unset); team-given defaults as stated. */
@@ -227,6 +239,11 @@ public final class IntakeLogic {
             public boolean requireShooterReady = false;
             /** Transfer waits for the gate to open. Default true. */
             public boolean transferWaitsForGate = true;
+            /**
+             * Delay from the gate opening to the transfer starting, once per SHOOT entry (Stage F).
+             * Only used when the transfer waits for a configured gate. 0.0 = no delay, UNVERIFIED.
+             */
+            public double transferStartDelaySec = 0.0;
         }
 
         /** One loop's inputs. Fill every field each loop. */
@@ -243,6 +260,11 @@ public final class IntakeLogic {
             public boolean intakeReverse = false;
             public boolean transferReverse = false;
             public boolean feed = false;
+            /**
+             * Held manual fire override (Stage F5). In SHOOT: gate open and transfer +1 regardless of
+             * shooterReady, sensor 2, the gate delay and the transfer start delay. Ignored in INTAKE.
+             */
+            public boolean fireOverride = false;
         }
 
         public static final class Output {
@@ -280,6 +302,9 @@ public final class IntakeLogic {
         private RobotMode lastMode = null;
         private double fullSince = Double.NaN;
         private double emptySince = Double.NaN;
+        private final double transferStartDelaySec;
+        private double gateOpenSince = Double.NaN;
+        private boolean startDelayDone = false;
 
         /** @throws IllegalArgumentException if a value is out of range (NaN allowed where "unset" is) */
         public IntakeTransferController(Config c) {
@@ -291,6 +316,12 @@ public final class IntakeLogic {
                 throw new IllegalArgumentException("runOnSec must be finite >= 0, got " + c.runOnSec);
             }
             runOnSec = c.runOnSec;
+            if (Double.isNaN(c.transferStartDelaySec) || Double.isInfinite(c.transferStartDelaySec)
+                    || c.transferStartDelaySec < 0) {
+                throw new IllegalArgumentException(
+                        "transferStartDelaySec must be finite >= 0, got " + c.transferStartDelaySec);
+            }
+            transferStartDelaySec = c.transferStartDelaySec;
             requireShooterReady = c.requireShooterReady;
             transferWaitsForGate = c.transferWaitsForGate;
             counter = new BallPassCounter(c.presentDebounceSec, c.absentDebounceSec);
@@ -316,9 +347,11 @@ public final class IntakeLogic {
             if (mode != lastMode) {
                 fullSince = Double.NaN;
                 emptySince = Double.NaN;
+                resetStartDelay();
             }
             lastMode = mode;
             GateCommand gate = gateLogic.update(mode, now, in.shooterReady);
+            if (gate == GateCommand.OPEN && Double.isNaN(gateOpenSince)) gateOpenSince = now;
 
             // Manual reverse overrides everything, only while held. Resets the count.
             if (in.intakeReverse || in.transferReverse) {
@@ -346,9 +379,27 @@ public final class IntakeLogic {
 
             // SHOOT
             int intake = in.manualIntake ? 1 : 0;
+
+            // Manual fire override (Stage F5): only while held; manual reverse above still wins.
+            // Latches the gate open (stays open after release until INTAKE), skips every wait, and
+            // holds off the automatic EMPTIED switch while held.
+            if (in.fireOverride) {
+                gateLogic.forceOpen();
+                if (Double.isNaN(gateOpenSince)) gateOpenSince = now;
+                startDelayDone = true;
+                emptySince = Double.NaN;
+                return out(intake, 1, GateCommand.OPEN, mode, Status.FIRE_OVERRIDE);
+            }
             boolean gateOk = !transferWaitsForGate || !in.gateConfigured || gate == GateCommand.OPEN;
             boolean readyOk = !requireShooterReady || in.shooterReady;
-            boolean allowed = gateOk && readyOk;
+            // Transfer start delay after the gate opens: once per SHOOT entry, latched (not repeated
+            // when shooterReady drops and returns). Only when the transfer waits for a configured gate.
+            boolean delayOk = true;
+            if (transferWaitsForGate && in.gateConfigured && gate == GateCommand.OPEN) {
+                if (!startDelayDone && now - gateOpenSince >= transferStartDelaySec) startDelayDone = true;
+                delayOk = startDelayDone;
+            }
+            boolean allowed = gateOk && delayOk && readyOk;
 
             if (!isFinite(t2) || !isFinite(emptyDebounceSec) || !isFinite(in.sensor2DistIn)) {
                 emptySince = Double.NaN;
@@ -369,12 +420,18 @@ public final class IntakeLogic {
                     emptySince = Double.NaN;
                     fullSince = Double.NaN;
                     lastMode = RobotMode.INTAKE;
+                    resetStartDelay();
                     GateCommand closed = gateLogic.update(RobotMode.INTAKE, now, in.shooterReady);
                     return out(0, 0, closed, RobotMode.INTAKE, Status.EMPTIED);
                 }
             }
             return out(intake, 1, gate, mode,
                     in.gateConfigured ? Status.WAITING_FOR_EMPTY : Status.GATE_UNCONFIGURED);
+        }
+
+        private void resetStartDelay() {
+            gateOpenSince = Double.NaN;
+            startDelayDone = false;
         }
 
         private Output out(double intake, int transfer, GateCommand gate, RobotMode mode, Status s) {

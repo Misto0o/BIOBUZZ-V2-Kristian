@@ -12,16 +12,19 @@ Driver-controlled OpModes.
 
 A robot-centric TeleOp for the V2 robot. It drives, tracks position with
 Pinpoint, has an INTAKE/SHOOT mode switch, runs the V2 turret
-(`robot/TurretHardware.TurretServos`), and runs the intake, transfer and gate
-(Stage E). **With today's placeholders the turret, transfer and gate cannot
-move; the intake runs only while a trigger is held.** Telemetry shows the
+(`robot/TurretHardware.TurretServos`), runs the intake, transfer and gate
+(Stage E), and the shooter flywheel and hood (Stage F). **With today's
+placeholders the turret, transfer, gate, flywheel and hood cannot move; the
+intake runs only while a trigger is held.** Telemetry shows the
 reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 
 **Uses:** `robot/Drivetrain`, `robot/Pinpoint`, `robot/TurretHardware.TurretServos`,
 `Utils/Aliance`, `Utils/RobotMode`, `Utils/TurretAiming.HiveTargets`,
 `Utils/TurretAiming.TurretTargetSelector`, `Utils/TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
 `robot/Intake`, `robot/IntakeHardware.TransferMotor`, `robot/IntakeHardware.Gate`, `robot/IntakeHardware.BallSensors`,
-`Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.SensorPairCombiner`.
+`Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.SensorPairCombiner`,
+`robot/ShooterHardware.Flywheel` / `Hood`, `Utils/ShooterLogic` (`DistanceTable`,
+`ShotTables`, `FlywheelController`, `HoodSelector`), `Utils/TurretAiming.TurretAim` (distance).
 It does **not** start the old `robot/Turret` or `Vision/Limelight`, because
 their code is from the old robot and doesn't match V2 hardware.
 
@@ -29,7 +32,8 @@ their code is from the old robot and doesn't match V2 hardware.
 and the turret's **UNVERIFIED placeholders** `turretServoA`, `turretServoB`,
 `turretServoC`, `turretAbsEncoder`, and the intake path's **UNVERIFIED
 placeholders** `intake`, `transfer`, `gate`, `intakeColorSensor`,
-`intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2` (see `robot/README.md`). If any of these are missing
+`intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2`, and the shooter's
+**UNVERIFIED placeholders** `shoot1`, `shoot2`, `hood` (see `robot/README.md`). If any of these are missing
 from the configuration, that part shows "not configured" and the OpMode still
 runs and drives.
 
@@ -42,7 +46,7 @@ runs and drives.
 | Init (before Start) | **Hold Cross** (A on Xbox/Logitech) | Home the turret: tells the code the turret is at `HOME_ANGLE_DEG` (0° = facing robot-forward, UNVERIFIED) **right now**. Reads the encoder only; **moves nothing**. Re-homes every loop while held; the last one counts. |
 | Running | Left stick | Drive forward/back and strafe |
 | Running | Right stick X | Turn |
-| Running | Right bumper | Toggle mode INTAKE ↔ SHOOT (once per press) |
+| Running | Right bumper | Toggle mode INTAKE ↔ SHOOT (once per press). SHOOT also spins the flywheel; one rumble when it is READY. |
 | Running | Left bumper | Toggle which HIVE CELL is up for **our** alliance (once per press) |
 | Running | Dpad up | Reset pose to the alliance corner (once per press, see below) |
 | Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake. In INTAKE it only matters while sensor 1 is unset (then the intake runs only while held). |
@@ -50,6 +54,7 @@ runs and drives.
 | Running | **Circle** (hold) | Transfer reverse, only while held. **Resets the ball count to 0.** |
 | Running | **Square** (hold) | Feed: runs the transfer in SHOOT when sensor 2 is unset |
 | Running | **Triangle** | Reset the ball count to 0 (once per press) |
+| Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer runs regardless of flywheel READY, sensor 2 and the delays. Release = normal rules (the gate stays latched open until INTAKE). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
 
 ### Corner reset (Dpad up)
 Use this to fix drifted odometry during a match or practice:
@@ -103,10 +108,10 @@ even `PARKED` doesn't move it yet. CRServos at 0 power don't hold position.
 
 | Placeholder | Value | Meaning |
 |---|---|---|
-| `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint point, inches. |
+| `TurretServos.PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint point, inches. In `TurretServos` since Stage F5 (shared with the tuning OpMode). |
 | `TurretServos.MIN_DEG` / `MAX_DEG` | NaN | Turret limits. Kept in `TurretServos` only (one source). |
-| `INITIAL_UP_CELL_BLUE`, `INITIAL_UP_CELL_RED` | 0, 0 | Which CELL is up at the start. |
-| HIVE CELL coordinates (4) | unset | No `setTarget` calls; a comment in `V2TeleOp` shows where they go. |
+| `HiveTargets.V2_INITIAL_UP_CELL_BLUE` / `_RED` | 0, 0 | Which CELL is up at the start. |
+| HIVE CELL coordinates (4) | unset | No `setTarget` calls; they go in `HiveTargets.createV2()` (`Utils/TurretAiming`), shared with the tuning OpMode (Stage F5). |
 
 **Turret not configured:** if `TurretServos.init()` throws (e.g. a name is
 missing from the configuration), telemetry shows `TURRET: not configured (...)`
@@ -142,10 +147,12 @@ each needs its own I2C bus, see `robot/README.md`).
 | Placeholder | Value | Meaning |
 |---|---|---|
 | `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC` | NaN | Ball counter debounces |
-| `EMPTY_DEBOUNCE_SEC` | NaN | Sensor 2 must read empty this long |
+| `EMPTY_DEBOUNCE_SEC` | NaN | Sensor 2 must read empty this long. **Must cover the last ball's travel from sensor 2 through the gate into the flywheel** (see the note below) |
 | `RUN_ON_SEC` | 0.0 | Transfer run-on after the intake auto-stops |
 | `GATE_OPEN_DELAY_SEC` | 0.0 | Gate delay after entering SHOOT |
-| `REQUIRE_SHOOTER_READY` | false | No shooter yet; `shooterReady` is always false |
+| `TRANSFER_START_DELAY_SEC` | 0.0 | Delay from the gate opening to the transfer starting |
+| `REQUIRE_SHOOTER_READY` | **true** | Gate and transfer wait for flywheel READY. See "Shooter" below. |
+| `FEED_WITHOUT_SHOOTER` | **true** | Stage F5. Shooter motors missing from the config: true = SHOOT feeds without waiting (no-shooter behavior); **false = fail-closed** (never feeds; the fire override still works). Flip to false once the robot is wired. |
 | `TRANSFER_WAITS_FOR_GATE` | true | |
 | `BallSensors.SENSOR1/2_THRESHOLD_IN`, `GAIN` | NaN | Pick with **Tune: V2 Ball Sensors** |
 | `BallSensors.COMBINE_MODE`, `IGNORE_INVALID` | ANY, true | How each sensor pair is combined |
@@ -157,11 +164,74 @@ modes. **The intake motor really runs (+/-1.0) while Right / Left trigger is
 held**, which makes it the first V2 mechanism that can move. The transfer gets 0,
 and the gate gets no command.
 
+### Shooter: flywheel and hood (Stage F Part 4)
+**Status: compiles; logic unit-tested (`Utils/ShooterLogic`, `robot/ShooterHardware`
+helpers); NOT verified on the robot.** Rules and statuses are in
+[`Utils/README.md`](../Utils/README.md); the hardware in [`robot/README.md`](../robot/README.md).
+
+- **The flywheel runs only in SHOOT.** It spins up as soon as SHOOT is entered
+  (Right bumper) and gets power 0 in INTAKE, including on the same loop the
+  intake controller switches back to INTAKE (`EMPTIED`). No new button.
+- **Distance:** turret pivot → our up CELL (`TurretAim.distanceToTargetIn` with
+  the Pinpoint pose, `TurretServos.PIVOT_FORWARD_IN` / `PIVOT_LEFT_IN` and
+  `HiveTargets.createV2()`, through `TurretAim.distanceToUpCellIn`, the same
+  helper the shooter tuning OpMode uses).
+  NaN while the CELL point or the pivot offset is unset; then the flywheel uses
+  `FLYWHEEL_FALLBACK_TPS` (NaN = off, `NO_TARGET_DISTANCE`).
+- **Speed and hood** come from `ShotTables` (empty until collected with
+  **Tune: V2 Shooter Data**). The hood is sent only in `loop()` (first command
+  after Start), only in SHOOT with a known distance, a non-empty table and
+  `Hood.MIN_POS` / `MAX_POS` set; otherwise nothing is sent and it holds.
+- **READY feedback:** one rumble blip when the flywheel becomes READY (as on the
+  old robot).
+
+> **SHOOT now waits for READY.** With `REQUIRE_SHOOTER_READY = true`, the gate
+> opens and the transfer runs **only once the flywheel is READY** (the transfer
+> also pauses whenever READY drops). Without the flywheel motors in the config,
+> `FEED_WITHOUT_SHOOTER` decides: true (today) = the gate doesn't wait, false =
+> fail-closed, never feeds. Telemetry shows `SHOOTER NOT CONFIGURED` with which
+> one applies. **Cross (hold) = fire override** fires anyway (SHOOT only). **With today's empty tables and NaN settings the flywheel never
+> becomes READY, so in SHOOT the gate never opens and nothing is fed.** That is
+> intended: no feeding into a flywheel that isn't at speed.
+
+Telemetry: `Flywheel status` (with `(fallback)` when the fallback speed is
+used), target / measured (average of both motors) in ticks/s, motor 1 / motor 2,
+`FLYWHEEL ENCODER MISMATCH` warning, RPM (NaN while `TICKS_PER_REV` is unset),
+power, `Shooter ready (to gate)`, shot distance (or `NaN (no target / pivot
+unset)`), and the hood status and sent position (or `limits unset: nothing
+sent`). A missing motor or servo shows `FLYWHEEL / HOOD: not configured (...)`;
+any other shooter setup error shows `SHOOTER: error (...)`. Driving and the
+other parts keep working either way. Stage F5 adds `*** OVERRIDE: firing ... ***`
+while the fire override is active and `SHOOTER NOT CONFIGURED: feeding without
+shooter` / `feed blocked`.
+
+**One shared step:** the loop calls `Utils/ShooterLogic.cycleStep` (flywheel →
+intake / transfer / gate → flywheel power → hood), the same method the cycle test
+(`ShooterCycleTest`) drives, so the tested order is the real order.
+
+> **Empty hold time:** on the `EMPTIED` loop the gate closes and the flywheel gets
+> power 0 on the same loop as the switch to INTAKE. So `EMPTY_DEBOUNCE_SEC` must
+> cover the last ball's travel from sensor 2 through the gate into the flywheel,
+> or the last ball meets a closing gate / stopping flywheel.
+
+**Shooter placeholders, all UNVERIFIED** (top of `V2TeleOp` unless noted):
+
+| Placeholder | Value | Meaning |
+|---|---|---|
+| `FLYWHEEL_BANG_BAND_TPS` | NaN | Bang-bang half band. NaN = flywheel off (`CONFIG_UNSET`) |
+| `FLYWHEEL_READY_TOL_TPS`, `FLYWHEEL_DROP_TOL_TPS`, `FLYWHEEL_READY_HOLD_SEC` | NaN | Ready detector. NaN = never READY |
+| `FLYWHEEL_FALLBACK_TPS` | NaN | Speed for an unknown distance. NaN = off |
+| `ShotTables.loadSpeed` / `loadHood` | empty | `TABLE_EMPTY`: flywheel off, hood gets nothing |
+| `Flywheel` names, directions, `TICKS_PER_REV`, `MISMATCH_TPS` | see `robot/README.md` | |
+| `Hood.MIN_POS`, `MAX_POS` | NaN | Hood sends nothing until set (inside the gear-contact range) |
+
 ### What happens when
 - **Init:** gets the drive motors (BRAKE and directions only, no power), resets
   Pinpoint to 0, 0, 0, gets the turret servos and encoder (directions only,
   no power), gets the intake and transfer motors (**power 0** only), the gate
-  servo (**no position command**) and the color sensors. **Keep the robot
+  servo (**no position command**), the color sensors, the flywheel motors
+  (FLOAT, **power 0** only) and the hood servo (**no position command**), and
+  loads the shot tables. **Keep the robot
   still while pressing Init.** Nothing moves during init (match rule G403).
 - **Init loop:** reads dpad for the alliance, then for the turret: first
   `observe()` (reads the encoder and keeps turn counting, **no power**), then
@@ -170,15 +240,17 @@ and the gate gets no command.
   init. Because tracking runs every init loop, moving the turret by hand after
   homing is still counted, as long as it moves less than about 28.8° of turret
   (180 encoder degrees) between two loops. It also reads the ball sensors
-  (reads only, all 4) and shows their distances. No intake, transfer or gate
-  commands are sent during init.
+  (reads only, all 4) and the flywheel speeds (reads only), and shows them.
+  No intake, transfer, gate, flywheel or hood commands are sent during init.
 - **Running:** updates Pinpoint, drives, handles the mode, CELL and count-reset
-  buttons, runs the intake / transfer / gate controller (which may switch SHOOT
-  back to INTAKE), sends the first gate command on the first loop after Start,
+  buttons, computes the shot distance and the flywheel decision (READY),
+  runs the intake / transfer / gate controller with that READY (it may switch
+  SHOOT back to INTAKE), sends the first gate command on the first loop after
+  Start, sends flywheel power (0 unless still SHOOT) and the hood command,
   then runs the turret with the updated mode. Shows alliance, mode, X/Y
-  (inches), heading (degrees), turret, and intake telemetry.
-- **Stop:** sets drive, turret, intake and transfer power to 0. The gate gets
-  no command.
+  (inches), heading (degrees), turret, shooter and intake telemetry.
+- **Stop:** sets drive, turret, intake, transfer and flywheel power to 0. The
+  gate and hood get no command.
 
 ### Gotchas / TODO
 - **Start pose is 0, 0, 0.** TODO: set the real V2 start pose.
@@ -187,7 +259,11 @@ and the gate gets no command.
 - Before trusting the turret, check the servo directions (+ power must increase
   the angle) with low gains and a hand on the stop button. See `robot/README.md`.
 - If Left bumper or Triangle is held through Start, it won't act. Release and press again.
-- **Mode affects the turret, intake, transfer and gate.** The shooter doesn't exist yet.
+- **Mode affects the turret, intake, transfer, gate, flywheel and hood.**
+- **SHOOT can't feed until the flywheel is READY** (when the flywheel is
+  configured). With today's placeholders it never is: collect the tables and
+  set the flywheel constants first.
+- The gate does **not** wait for the turret to be on target yet (possible later step).
 - The intake path's hardware names, directions and all values are unverified.
   Test the intake with the robot on blocks first.
 - Drive motor directions and Pinpoint offsets come from the old robot and are

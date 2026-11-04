@@ -20,6 +20,11 @@ Small helper classes with no hardware of their own.
 | `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
 | `IntakeLogic.IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `IntakeLogic.SensorPairCombiner` | V2: combines the two ball sensors at one position into one distance (ANY / ALL). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/IntakeHardware.BallSensors`, `teleop/V2TeleOp`, `tuning/V2BallSensorTuning`. |
+| `ShooterLogic.DistanceTable` | V2: 1D distance → value table (linear, clamped). Lookups never throw. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp` and the tuning OpMode. |
+| `ShooterLogic.ShotTables` | V2: flywheel speed and hood tables by distance. | **Empty until collected on V2.** |
+| `ShooterLogic.FlywheelController` | V2: bang-bang flywheel control + ready detector with status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
+| `ShooterLogic.HoodSelector` | V2: hood position from the table, clamped; NaN = send nothing. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file since Stage F5 (moved out of `ShooterLogic`, no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
 | `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
 
 
@@ -84,7 +89,15 @@ exception until points are added.
 
 > **Status: Stage A, math only.** Unit-tested on a PC
 > (`TeamCode/src/test/.../Utils/TurretAimTest.java`). **NOT verified on the
-> robot.** It isn't used by any OpMode or by `robot/Turret` yet.
+> robot.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`.
+
+**Shot distance (Stage F5):** `distanceToUpCellIn(robotX, robotY, heading,
+pivotForwardIn, pivotLeftIn, hive, alliance)` = `distanceToTargetIn` to that
+alliance's **up CELL**, or **NaN** if the CELL point or the pivot offset is unset
+(never throws for unset values). V2TeleOp and the shooter tuning OpMode both call
+it with `TurretServos.PIVOT_FORWARD_IN` / `PIVOT_LEFT_IN` and
+`HiveTargets.createV2()`, so the tables are collected with the same distance the
+TeleOp looks up. Unit-tested in `SharedDistanceTest`.
 
 Pure math for aiming the V2 turret. It has no hardware imports, so it runs in
 plain JUnit tests. All methods are static.
@@ -132,6 +145,11 @@ plain JUnit tests. All methods are static.
 > **Status: Stage B, logic only.** Unit-tested on a PC
 > (`TeamCode/src/test/.../Utils/HiveTargetsTest.java`). **NOT verified on the
 > robot.** Used by `teleop/V2TeleOp` (Stage D) through `TurretTargetSelector`.
+
+**V2 setup (Stage F5):** `HiveTargets.createV2()` is the one place for the V2
+field targets, shared by V2TeleOp and the shooter tuning OpMode. The 4 CELL
+points are **UNSET** (UNVERIFIED; add `setTarget` calls there when measured), and
+the starting up CELLs are `V2_INITIAL_UP_CELL_BLUE` / `_RED` (0, UNVERIFIED).
 
 Keeps track of what the turret should shoot at. Each alliance's HIVE has two
 CELLs (index `0` and `1`). Exactly one CELL per HIVE is "up" at a time, and only
@@ -408,6 +426,9 @@ in as `nowSec`, so the tests control it.
     if required, `shooterReady` is true.
   - Once open it **stays open** until INTAKE, even if shooterReady drops,
     because closing on a ball could jam it. Re-entering SHOOT restarts the delay.
+- `forceOpen()` (Stage F5, fire override): after an `update()` in SHOOT, latch
+  the gate open now (skips the delay and shooterReady). It then stays open until
+  INTAKE like a normal opening. Does nothing in INTAKE.
 
 ### IntakeTransferController
 Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
@@ -419,8 +440,9 @@ Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
 | `emptyDebounceSec` | NaN | Sensor 2 must read empty this long. UNVERIFIED. |
 | `runOnSec` | 0.0 | Transfer keeps running after the intake auto-stops. Team default, UNVERIFIED. |
 | `gateOpenDelaySec` | 0.0 | Gate delay after entering SHOOT. UNVERIFIED. |
-| `requireShooterReady` | false | The shooter is a later stage. |
+| `requireShooterReady` | false | Default false. `teleop/V2TeleOp` sets it true when the flywheel is configured (Stage F Part 4). |
 | `transferWaitsForGate` | true | |
+| `transferStartDelaySec` | 0.0 | Delay from the gate opening to the transfer starting (Stage F Part 1). Once per SHOOT entry; only when the transfer waits for a configured gate. UNVERIFIED. |
 
 Each loop: fill an `Inputs` (mode, `nowSec`, both sensor distances (NaN if
 missing; with 4 sensors, each position's combined `SensorPairCombiner` distance), `gateConfigured`, `shooterReady`, and the held buttons
@@ -442,25 +464,46 @@ Status (first match wins):
 | `INTAKING` | INTAKE, count < 4 | +1 | +1 | counting |
 | `FULL` | INTAKE, count = 4 | 0 (manual intake ignored, G407) | +1 for `runOnSec`, then 0 | **no automatic switch to SHOOT** |
 | `SENSOR_UNCONFIGURED` | SHOOT, sensor 2 threshold / empty debounce / reading is NaN | +1 while manual intake held | +1 **only while feed held** (and allowed, below) | never switches automatically |
-| `WAITING_FOR_GATE` | SHOOT, transfer not allowed yet (gate not open, or shooterReady required and false) | manual | 0 | |
+| `WAITING_FOR_GATE` | SHOOT, transfer not allowed yet (gate not open, its `transferStartDelaySec` not passed, or shooterReady required and false) | manual | 0 | |
 | `GATE_UNCONFIGURED` | SHOOT, gate not configured; the transfer is **not** held up | manual | +1 | empty logic as below |
 | `WAITING_FOR_EMPTY` | SHOOT, transfer running, sensor 2 not yet empty for its debounce time | manual | +1 | |
 | `EMPTIED` | SHOOT, sensor 2 empty for `emptyDebounceSec` | 0 | 0 | **count reset to 0, `requestedMode` = INTAKE, gate CLOSED** |
+| `FIRE_OVERRIDE` | SHOOT, `fireOverride` held (checked first in SHOOT, after `MANUAL_REVERSE`) | manual | +1 | gate OPEN (latched); **no automatic EMPTIED while held** |
 
 Rules:
 - In SHOOT the transfer is allowed when `!transferWaitsForGate || !gateConfigured
   || gate OPEN`, **and** (`!requireShooterReady || shooterReady`).
+- **Transfer start delay:** when the transfer waits for a configured gate, it
+  also waits `transferStartDelaySec` from the first loop the gate is OPEN. The
+  delay is latched once passed: it does **not** repeat when `shooterReady`
+  drops and returns (the transfer just pauses). It restarts on each new SHOOT
+  entry. With the default 0 the behavior is the same as before (unit-tested in
+  `TransferStartDelayTest`; the existing tests are unchanged).
 - The empty timer only runs while the transfer runs, and restarts whenever
   sensor 2 sees a ball.
 - The counter only updates in INTAKE.
 - In SHOOT, manual intake runs whatever the count is. G407 there is up to the driver.
 - A **manual** switch back to INTAKE (driver) keeps the count; only `EMPTIED`
   resets it. The gate closes immediately either way.
+- **Fire override (Stage F5, `Inputs.fireOverride`, held):** in SHOOT the gate
+  opens and the transfer runs **regardless of** shooterReady, sensor 2 (also when
+  unconfigured), the gate open delay and the transfer start delay. Manual reverse
+  still wins. While held there is no automatic `EMPTIED` (the empty timer is
+  reset). On release the gate **stays latched open** until INTAKE and the
+  transfer goes back to its normal rules (waits for shooterReady again; the start
+  delay doesn't repeat). **Ignored in INTAKE**, so the 4-ball cap and the counter
+  are unaffected. Unit-tested in `FireOverrideTest`.
+
+> **Empty hold time (`emptyDebounceSec`, V2TeleOp `EMPTY_DEBOUNCE_SEC`) must cover
+> the last ball's travel** from sensor 2 through the gate into the flywheel. On the
+> `EMPTIED` loop the mode switches to INTAKE, and the gate closes and the flywheel
+> gets power 0 **on that same loop** (`ShooterLogic.cycleStep`). If the hold time is
+> shorter than the travel, the last ball meets a closing gate or a stopping flywheel.
 
 ### Open assumptions (all UNVERIFIED)
 - Every threshold and debounce time (NaN until measured with the Part 3
   tuning OpMode).
-- `runOnSec = 0`, `gateOpenDelaySec = 0`.
+- `runOnSec = 0`, `gateOpenDelaySec = 0`, `transferStartDelaySec = 0`.
 - That distance (not color) is reliable for "ball present" on both sensors.
 - Rule numbers G407 (4 balls) and R103.B (gate pre-position in AUTO init) as
   given by the team; not checked against the BIOBUZZ manual here.
@@ -509,3 +552,141 @@ Helps pick a "ball present" distance threshold for a ball sensor.
   touch or overlap. `reset()`.
 - The suggestion is a starting point only (UNVERIFIED); a person copies the
   chosen value into `robot/IntakeHardware.BallSensors`.
+
+---
+
+## V2 shooter logic (Stage F Part 1; all in `ShooterLogic.java`)
+
+> **Status: logic only, unit-tested (`DistanceTableTest`, `FlywheelControllerTest`,
+> `HoodSelectorTest`). NOT verified on the robot.** Used by `teleop/V2TeleOp` (`DistanceTable`,
+> `ShotTables`, `FlywheelController`, `HoodSelector`; Stage F Part 4) and
+> `tuning/V2ShooterDataCollection` (`FlywheelController`). `ShotLog` is now its own
+> file (`Utils/ShotLog.java`, Stage F5).
+
+Static nested classes, imported as e.g.
+`org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController`.
+**Units:** speeds are encoder **ticks per second** (as the old robot's
+`Turret.getVelocity()`); distances are **inches** from the turret pivot to the
+target (`TurretAim.distanceToTargetIn`). The old `ShooterTables`,
+`Interpolator` and `robot/Turret` are **not** used and stay unchanged.
+
+Hardware this is written for (all **UNVERIFIED** until the robot exists): 2
+flywheel motors that spin only in SHOOT, a hood servo, and speed / hood
+position from tables built by distance. The gate opens only once the flywheel
+is ready (wired in Part 4 with `requireShooterReady`).
+
+### DistanceTable
+A 1D table, distance (in) → value, **shared by both alliances** (the distance
+is already measured to that alliance's target).
+- `addPoint(distIn, value)`: points may be added in any order. Throws for a
+  negative or non-finite distance, a non-finite value, or a duplicate distance.
+- `get(distIn)` **never throws**: NaN if the table is empty or the distance is
+  NaN / infinite. Linear interpolation between the two neighbouring points;
+  **clamped to the end values** outside the measured range; one point = that value.
+- `isEmpty()`, `size()`, `minDistIn()`, `maxDistIn()` (NaN when empty).
+
+### ShotTables
+`loadSpeed(DistanceTable)` (ticks/s) and `loadHood(DistanceTable)` (servo 0–1).
+**Both empty** until data is collected on V2; the Part 3 tuning OpMode will print
+`t.addPoint(distIn, value);` lines to paste here. With empty tables the flywheel
+stays off (`TABLE_EMPTY`) and the hood gets nothing.
+
+### FlywheelController
+`new FlywheelController(config, speedTable)`; the table is read every update, so
+it may be filled later. `update(mode, nowSec, distanceIn, measuredTps)` returns
+`Output {status, targetTps, power, ready}`. Power is **0 or 1** (magnitude);
+motor directions belong to the hardware wrapper (Part 2).
+
+**Control (old robot style, `robot/Turret.periodic`):** bang-bang. Power 1 below
+`target − bangBandTps`, power 0 above `target + bangBandTps`, the previous power
+in between (the band is the hysteresis).
+
+**Ready detector:** while not ready, `|error| ≤ readyTolTps` must hold for
+`readyHoldSec` (leaving the band restarts the timer). Once ready, it drops only
+when `|error| > dropTolTps`, and then needs the full hold time again.
+
+| Config | Default | Meaning |
+|---|---|---|
+| `bangBandTps` | NaN | Bang-bang half band, ticks/s. Old robot used 10 (**reference only**). UNVERIFIED |
+| `readyTolTps` | NaN | Becomes ready within this error. UNVERIFIED |
+| `dropTolTps` | NaN | Stops being ready beyond this error; must be ≥ `readyTolTps`. UNVERIFIED |
+| `readyHoldSec` | NaN | How long the error must stay within `readyTolTps`. UNVERIFIED |
+| `fallbackTps` | NaN | Target when the distance is unknown (Stage F Part 2). NaN = flywheel off (`NO_TARGET_DISTANCE`). UNVERIFIED |
+
+A set value must be finite and > 0 (hold time ≥ 0), else the constructor throws.
+
+Status (first match wins; Stage F Part 2 order, `TABLE_EMPTY` before the distance):
+
+| Status | When | Power | Ready |
+|---|---|---|---|
+| `NOT_SHOOT_MODE` | mode is not SHOOT | 0 | no |
+| `TABLE_EMPTY` | speed table has no points (checked **before** any lookup; no data at all = always off, even with a fallback) | 0 | no |
+| `NO_TARGET_DISTANCE` | distance NaN / infinite **and** `fallbackTps` NaN (also mid-shot: **stops**) | 0 | no |
+| `CONFIG_UNSET` | `bangBandTps` NaN | 0 | no |
+| `SPINNING_UP` | measured speed NaN (no feedback) | 0 | no |
+| `CONFIG_UNSET` | a ready setting is NaN: flywheel **runs**, never ready | bang-bang | no |
+| `SPINNING_UP` | running, not ready yet | bang-bang | no |
+| `READY` | ready (see detector above) | bang-bang | yes |
+
+The first five reset the ready state and the bang-bang memory (power 0).
+A new distance gives a new target straight away.
+
+**Fallback (Stage F Part 2):** with the distance unknown and `fallbackTps` set,
+`fallbackTps` is the target and the rows below `NO_TARGET_DISTANCE` apply as
+normal (it can reach `READY`); `Output.usingFallback` is true. This lets the
+flywheel spin as soon as SHOOT is entered, before a distance is known. The hood
+has **no** fallback: with an unknown distance it gets nothing. Unit-tested in
+`FlywheelFallbackTest`.
+
+### HoodSelector
+`new HoodSelector(minPos, maxPos)` (both NaN, UNVERIFIED; a set limit must be
+within 0–1 and min ≤ max). `select(mode, distanceIn, hoodTable)` returns
+`Result {status, position}`. **NaN position = send nothing** (the servo holds
+its last position). Lookups never throw.
+
+| Status | When | Position |
+|---|---|---|
+| `NOT_SHOOT_MODE` | mode is not SHOOT (nothing sent outside SHOOT) | NaN |
+| `LIMITS_UNSET` | `minPos` or `maxPos` NaN | NaN |
+| `NO_TARGET_DISTANCE` | distance NaN / infinite | NaN |
+| `TABLE_EMPTY` | hood table has no points | NaN |
+| `OK` | table value within the limits | table value |
+| `CLAMPED` | table value outside the limits | nearest limit |
+
+### cycleStep (Stage F5)
+`ShooterLogic.cycleStep(mode, nowSec, distanceIn, measuredTps, inputs, itc,
+flywheel, hood, hoodTable)` runs **one V2TeleOp loop** of the shooter + intake
+path and returns `CycleResult {mode, intake, flywheel, flywheelPower, hood,
+shooterReady}`. V2TeleOp calls it, and so does `ShooterCycleTest`, so the test
+uses the real order:
+1. `FlywheelController.update` with the current mode → `shooterReady`.
+2. `IntakeTransferController.update` with that `shooterReady` (sets `mode`,
+   `nowSec`, `shooterReady` in the inputs; may switch SHOOT → INTAKE).
+3. `flywheelPower` = the flywheel's power **only if the mode is still SHOOT**,
+   else 0, so the flywheel stops on the same loop as `EMPTIED`.
+4. `HoodSelector.select` with the final mode.
+
+Pass `flywheel`, `hood`, `hoodTable` all null when there is no shooter
+(`shooterReady` false, power 0). `ShooterCycleTest` drives a full cycle: 4 balls
+in INTAKE, SHOOT, fake speed ramp, READY after the hold time, gate open,
+transfer start delay, balls leave, empty hold, back to INTAKE with flywheel power
+0 on the same loop, gate closed, count 0.
+
+### ShotLog (Stage F Part 3; own file `Utils/ShotLog.java` since Stage F5)
+The logged points of the data-collection tuning OpMode (`tuning/V2ShooterDataCollection`).
+- `add(distIn, tps, hoodPos)`: distance finite ≥ 0, speed finite > 0, hood within
+  0–1, else throws. The distance is **rounded to 0.1 in**; logging the same
+  rounded distance again **replaces** the earlier point (returns true), so the
+  lines never hold a duplicate distance.
+- `undo()`: removes the most recently logged point (false if empty). After a
+  replace it removes the new point; the replaced one is not restored.
+- `speedLines()` / `hoodLines()`: `t.addPoint(%.1f, %.0f);` and
+  `t.addPoint(%.1f, %.3f);`, sorted by distance, `Locale.US`, ready to paste into
+  `ShotTables.loadSpeed` / `loadHood`. `ShotLogTest` checks they load into a
+  `DistanceTable` without throwing.
+
+### Open assumptions (all UNVERIFIED)
+- Every Config value (including `fallbackTps`) and both hood limits (NaN until measured).
+- That one distance table per quantity works for both alliances.
+- That bang-bang control (as on the old robot) suits the V2 flywheel.
+- That motor 1's encoder speed represents the flywheel (Part 2).

@@ -11,6 +11,12 @@ import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner;
 import org.firstinspires.ftc.teamcode.Utils.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotTables;
+import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretTargetSelector;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
@@ -19,11 +25,15 @@ import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.Intake;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
+import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
 import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
 
 /**
  * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos)
- * + intake / transfer / gate / ball sensors (Stage E Part 4; 4 ball sensors in Stage E1).
+ * + intake / transfer / gate / ball sensors (Stage E Part 4; 4 ball sensors in Stage E1)
+ * + shooter flywheel and hood (Stage F Part 4): the flywheel runs only in SHOOT, and the gate /
+ * transfer wait for the flywheel to be READY (when the flywheel is configured).
  * The old robot/Turret and Vision/Limelight are intentionally NOT initialized.
  * No actuator moves during init (G403). The turret is NOT verified on hardware, and with
  * the UNVERIFIED placeholders below it cannot move; telemetry shows why (the status).
@@ -35,17 +45,10 @@ public class V2TeleOp extends OpMode {
     private static final Pose2D BLUE_CORNER = new Pose2D(DistanceUnit.INCH, 135.5, 9, AngleUnit.DEGREES, 0);
     private static final Pose2D RED_CORNER  = new Pose2D(DistanceUnit.INCH, 8.5,   9, AngleUnit.DEGREES, 180);
 
-    // ── Turret placeholders (ALL UNVERIFIED) ──
-    // Turret pivot offset from the Pinpoint tracking point, inches (forward +, left +). NaN = unset.
-    private static final double PIVOT_FORWARD_IN = Double.NaN; // UNVERIFIED
-    private static final double PIVOT_LEFT_IN    = Double.NaN; // UNVERIFIED
-    // Which CELL (0 or 1) of each alliance's HIVE is up at the start. UNVERIFIED placeholder.
-    private static final int INITIAL_UP_CELL_BLUE = 0; // UNVERIFIED
-    private static final int INITIAL_UP_CELL_RED  = 0; // UNVERIFIED
-    // Turret limits: TurretServos.MIN_DEG / MAX_DEG (NaN, UNVERIFIED). Kept there, not duplicated.
-    // The 4 HIVE CELL target coordinates are UNSET (UNVERIFIED). When measured, add here in init():
-    //   hive.setTarget(Aliance.BLUE, 0, x, y); hive.setTarget(Aliance.BLUE, 1, x, y);
-    //   hive.setTarget(Aliance.RED,  0, x, y); hive.setTarget(Aliance.RED,  1, x, y);
+    // ── Turret / target placeholders (ALL UNVERIFIED) ──
+    // Pivot offset: TurretServos.PIVOT_FORWARD_IN / PIVOT_LEFT_IN. Turret limits: TurretServos.MIN_DEG /
+    // MAX_DEG. HIVE CELL points and initial up CELLs: HiveTargets.createV2() in Utils/TurretAiming.
+    // Shared there with the shooter tuning OpMode (Stage F5), not duplicated here.
 
     // ── Intake / transfer / gate placeholders (ALL UNVERIFIED) ──
     // Sensor thresholds live in BallSensors; transfer power in TransferMotor; gate positions in Gate.
@@ -54,9 +57,22 @@ public class V2TeleOp extends OpMode {
     private static final double EMPTY_DEBOUNCE_SEC   = Double.NaN; // UNVERIFIED; NaN = unset
     private static final double RUN_ON_SEC           = 0.0;        // UNVERIFIED (team default 0)
     private static final double GATE_OPEN_DELAY_SEC  = 0.0;        // UNVERIFIED
-    private static final boolean REQUIRE_SHOOTER_READY   = false;  // shooter is a later stage
+    private static final double TRANSFER_START_DELAY_SEC = 0.0;     // UNVERIFIED; after the gate opens
+    // Gate / transfer wait for flywheel READY. Only applied when the flywheel is configured (Stage F).
+    private static final boolean REQUIRE_SHOOTER_READY   = true;
+    // Shooter motors missing from the config: true = feed without waiting (current behavior),
+    // false = fail-closed. UNVERIFIED; flip to false once the robot is wired (Stage F5).
+    private static final boolean FEED_WITHOUT_SHOOTER    = true;
     private static final boolean TRANSFER_WAITS_FOR_GATE = true;
     private static final double TRIGGER_PRESSED = 0.3;
+
+    // ── Shooter placeholders (ALL UNVERIFIED; find with "Tune: V2 Shooter Data") ──
+    // Motor names/directions and hood limits live in robot/ShooterHardware; tables in ShotTables.
+    private static final double FLYWHEEL_BANG_BAND_TPS  = Double.NaN; // UNVERIFIED; NaN = flywheel off
+    private static final double FLYWHEEL_READY_TOL_TPS  = Double.NaN; // UNVERIFIED; NaN = never READY
+    private static final double FLYWHEEL_DROP_TOL_TPS   = Double.NaN; // UNVERIFIED; NaN = never READY
+    private static final double FLYWHEEL_READY_HOLD_SEC = Double.NaN; // UNVERIFIED; NaN = never READY
+    private static final double FLYWHEEL_FALLBACK_TPS   = Double.NaN; // UNVERIFIED; unknown distance, NaN = off
 
     private Aliance alliance = Aliance.BLUE;
     private RobotMode mode = RobotMode.INTAKE;
@@ -76,6 +92,16 @@ public class V2TeleOp extends OpMode {
     private boolean lastCountReset = false;
     private long lastLoopNanos = 0; // telemetry only
 
+    private boolean shooterOk = false;
+    private String shooterError = "";
+    private DistanceTable speedTable, hoodTable;
+    private FlywheelController flywheel;
+    private HoodSelector hoodSelector;
+    private FlywheelController.Output flyOut = null;
+    private HoodSelector.Result hoodResult = null;
+    private double shotDistanceIn = Double.NaN;
+    private boolean wasShooterReady = false;
+
     @Override
     public void init() {
         // Only gets hardware and sets BRAKE/directions; no power is applied.
@@ -94,7 +120,7 @@ public class V2TeleOp extends OpMode {
             turretError = String.valueOf(e.getMessage());
         }
 
-        hive = new HiveTargets(INITIAL_UP_CELL_BLUE, INITIAL_UP_CELL_RED);
+        hive = HiveTargets.createV2(); // shared V2 targets (UNSET, UNVERIFIED)
 
         // Intake path: each part separately, so a missing one never blocks driving or the others.
         // Intake and transfer send power 0 only; the gate sends NO position (G403).
@@ -127,6 +153,30 @@ public class V2TeleOp extends OpMode {
             sensorsError = String.valueOf(e.getMessage());
         }
 
+        // Shooter: the flywheel sends power 0 only, the hood sends NO position (G403). Anything that
+        // goes wrong here (missing config, bad constant) disables the shooter only; driving still works.
+        try {
+            Flywheel.INSTANCE.init(hardwareMap); // never throws for a missing motor
+            Hood.INSTANCE.init(hardwareMap);     // never throws for a missing servo
+            speedTable = new DistanceTable();
+            hoodTable = new DistanceTable();
+            ShotTables.loadSpeed(speedTable);
+            ShotTables.loadHood(hoodTable);
+            FlywheelController.Config fc = new FlywheelController.Config();
+            fc.bangBandTps = FLYWHEEL_BANG_BAND_TPS;
+            fc.readyTolTps = FLYWHEEL_READY_TOL_TPS;
+            fc.dropTolTps = FLYWHEEL_DROP_TOL_TPS;
+            fc.readyHoldSec = FLYWHEEL_READY_HOLD_SEC;
+            fc.fallbackTps = FLYWHEEL_FALLBACK_TPS;
+            flywheel = new FlywheelController(fc, speedTable);
+            hoodSelector = new HoodSelector(Hood.MIN_POS, Hood.MAX_POS);
+            shooterOk = true;
+        } catch (RuntimeException e) {
+            shooterOk = false;
+            shooterError = String.valueOf(e.getMessage());
+        }
+        boolean flywheelConfigured = shooterOk && Flywheel.INSTANCE.isConfigured();
+
         IntakeTransferController.Config c = new IntakeTransferController.Config();
         c.sensor1ThresholdIn = BallSensors.SENSOR1_THRESHOLD_IN;
         c.sensor2ThresholdIn = BallSensors.SENSOR2_THRESHOLD_IN;
@@ -135,8 +185,12 @@ public class V2TeleOp extends OpMode {
         c.emptyDebounceSec = EMPTY_DEBOUNCE_SEC;
         c.runOnSec = RUN_ON_SEC;
         c.gateOpenDelaySec = GATE_OPEN_DELAY_SEC;
-        c.requireShooterReady = REQUIRE_SHOOTER_READY;
+        // Without a configured flywheel: FEED_WITHOUT_SHOOTER true keeps the no-shooter behavior (gate
+        // doesn't wait); false = fail-closed (shooterReady is never true, so SHOOT never feeds;
+        // the fire override still works).
+        c.requireShooterReady = REQUIRE_SHOOTER_READY && (flywheelConfigured || !FEED_WITHOUT_SHOOTER);
         c.transferWaitsForGate = TRANSFER_WAITS_FOR_GATE;
+        c.transferStartDelaySec = TRANSFER_START_DELAY_SEC;
         itc = new IntakeTransferController(c);
         itcOut = null;
     }
@@ -153,6 +207,8 @@ public class V2TeleOp extends OpMode {
         Pinpoint.INSTANCE.periodic(); // sensor read only
         // Ball sensors: reads only. No intake / transfer / gate calls during init (G403).
         if (sensorsOk) BallSensors.INSTANCE.update();
+        // Flywheel: reads speeds only (no setPower). Hood: no command until Start (G403).
+        if (shooterOk) Flywheel.INSTANCE.update();
 
         // periodic() is NOT called during init, because it sends power (even if 0).
         if (turretOk) {
@@ -169,6 +225,7 @@ public class V2TeleOp extends OpMode {
         telemetry.addData("Alliance", alliance);
         addPoseTelemetry();
         addTurretTelemetry();
+        addShooterTelemetry();
         addIntakeTelemetry();
         telemetry.update();
     }
@@ -207,22 +264,36 @@ public class V2TeleOp extends OpMode {
         }
         lastCountReset = countResetPressed;
 
-        // Intake / transfer / gate. The controller may switch SHOOT -> INTAKE when the magazine empties.
+        // Shooter + intake / transfer / gate, in one shared step (ShooterLogic.cycleStep, Stage F5):
+        // flywheel decision -> shooterReady -> intake controller (may switch SHOOT -> INTAKE when the
+        // magazine empties) -> flywheel power 0 unless still SHOOT -> hood with the final mode.
         if (sensorsOk) BallSensors.INSTANCE.update();
+        double measuredTps = Double.NaN;
+        if (shooterOk) {
+            shotDistanceIn = TurretAim.distanceToUpCellIn(Pinpoint.INSTANCE.getPosX(), Pinpoint.INSTANCE.getPosY(),
+                    Pinpoint.INSTANCE.getHeading(), TurretServos.PIVOT_FORWARD_IN, TurretServos.PIVOT_LEFT_IN,
+                    hive, alliance);
+            Flywheel.INSTANCE.update();
+            measuredTps = Flywheel.INSTANCE.getMeasuredTps();
+        }
         IntakeTransferController.Inputs in = new IntakeTransferController.Inputs();
-        in.mode = mode;
-        in.nowSec = getRuntime();
         // Each position's two sensors combined into one distance (SensorPairCombiner, Stage E1).
         in.sensor1DistIn = sensorsOk ? BallSensors.INSTANCE.getEntry().distIn : Double.NaN;
         in.sensor2DistIn = sensorsOk ? BallSensors.INSTANCE.getTop().distIn : Double.NaN;
         in.gateConfigured = gateOk && Gate.INSTANCE.isConfigured();
-        in.shooterReady = false; // no shooter yet (later stage)
         in.manualIntake = gamepad1.right_trigger > TRIGGER_PRESSED;
         in.intakeReverse = gamepad1.left_trigger > TRIGGER_PRESSED;
         in.transferReverse = gamepad1.circle;
         in.feed = gamepad1.square;
-        itcOut = itc.update(in);
-        mode = itcOut.requestedMode;
+        in.fireOverride = gamepad1.cross; // Stage F5: held manual fire override (SHOOT only)
+        ShooterLogic.CycleResult cycle = ShooterLogic.cycleStep(mode, getRuntime(), shotDistanceIn, measuredTps,
+                in, itc, shooterOk ? flywheel : null, shooterOk ? hoodSelector : null, shooterOk ? hoodTable : null);
+        itcOut = cycle.intake;
+        flyOut = cycle.flywheel;
+        hoodResult = cycle.hood;
+        mode = cycle.mode;
+        if (cycle.shooterReady && !wasShooterReady) gamepad1.rumbleBlips(1); // READY feedback (old robot)
+        wasShooterReady = cycle.shooterReady;
 
         if (intakeOk) {
             if (itcOut.intakePower > 0)      Intake.INSTANCE.on();
@@ -233,12 +304,19 @@ public class V2TeleOp extends OpMode {
         // First gate command goes out here, on the first loop after Start (never in init, G403).
         if (gateOk) Gate.INSTANCE.command(itcOut.gate);
 
+        if (shooterOk) {
+            // Flywheel only in SHOOT (cycleStep gives 0 on the loop the controller switched to INTAKE).
+            Flywheel.INSTANCE.setPower(cycle.flywheelPower);
+            // Hood: first command after Start; NaN (not SHOOT, no distance, no table, limits unset) = nothing.
+            Hood.INSTANCE.command(hoodResult.position);
+        }
+
         if (turretOk) {
             TurretServos t = TurretServos.INSTANCE;
             turretResult = TurretTargetSelector.select(mode,
                     Pinpoint.INSTANCE.getPosX(), Pinpoint.INSTANCE.getPosY(), Pinpoint.INSTANCE.getHeading(),
                     alliance, hive,
-                    PIVOT_FORWARD_IN, PIVOT_LEFT_IN,
+                    TurretServos.PIVOT_FORWARD_IN, TurretServos.PIVOT_LEFT_IN,
                     TurretServos.MIN_DEG, TurretServos.MAX_DEG,
                     t.getAngleDeg(), t.isHomed());
             t.setTargetDeg(turretResult.targetDeg); // NaN = no target = 0 power
@@ -254,6 +332,7 @@ public class V2TeleOp extends OpMode {
         telemetry.addData("Mode", mode);
         addPoseTelemetry();
         addTurretTelemetry();
+        addShooterTelemetry();
         addIntakeTelemetry();
         telemetry.update();
     }
@@ -262,6 +341,8 @@ public class V2TeleOp extends OpMode {
     public void stop() {
         Drivetrain.getInstance().drive(0, 0, 0);
         if (turretOk) TurretServos.INSTANCE.stop();
+        if (shooterOk) Flywheel.INSTANCE.stop();
+        // Hood: no command on stop.
         if (intakeOk) Intake.INSTANCE.idle();
         if (transferOk) TransferMotor.INSTANCE.stop();
         // Gate: no command on stop.
@@ -312,6 +393,46 @@ public class V2TeleOp extends OpMode {
     private void addCombinedTelemetry(String label, SensorPairCombiner.Result r, double thresholdIn) {
         telemetry.addData(label + " combined (" + BallSensors.COMBINE_MODE + ")", "%.2f in, %s, present %s",
                 r.distIn, r.status, Double.isNaN(thresholdIn) ? "threshold unset" : String.valueOf(r.present(thresholdIn)));
+    }
+
+    private void addShooterTelemetry() {
+        if (itcOut != null && itcOut.status == IntakeTransferController.Status.FIRE_OVERRIDE) {
+            telemetry.addLine("*** OVERRIDE: firing (gate open, transfer on) ***");
+        }
+        boolean flywheelConfigured = shooterOk && Flywheel.INSTANCE.isConfigured();
+        if (!flywheelConfigured) {
+            telemetry.addLine("SHOOTER NOT CONFIGURED: " + (FEED_WITHOUT_SHOOTER
+                    ? "feeding without shooter (FEED_WITHOUT_SHOOTER)" : "feed blocked (FEED_WITHOUT_SHOOTER false)"));
+        }
+        if (!shooterOk) {
+            telemetry.addLine("SHOOTER: error (" + shooterError + ")");
+            return;
+        }
+        Flywheel f = Flywheel.INSTANCE;
+        if (!f.isConfigured()) {
+            telemetry.addLine("FLYWHEEL: not configured (" + f.getError() + ")");
+        } else {
+            telemetry.addData("Flywheel status", flyOut == null ? "- (init)"
+                    : flyOut.status + (flyOut.usingFallback ? " (fallback)" : ""));
+            telemetry.addData("Flywheel target / measured (tps)", "%.0f / %.0f",
+                    flyOut == null ? Double.NaN : flyOut.targetTps, f.getMeasuredTps());
+            telemetry.addData("Flywheel motor 1 / 2 (tps)", "%.0f / %.0f", f.getVelocity1Tps(), f.getVelocity2Tps());
+            if (f.isMismatch()) telemetry.addLine("FLYWHEEL ENCODER MISMATCH: power 0");
+            telemetry.addData("Flywheel RPM", "%.0f", f.getRpm());
+            telemetry.addData("Flywheel power", "%.2f", f.getLastPower());
+            telemetry.addData("Shooter ready (to gate)", flyOut != null && flyOut.ready);
+        }
+        telemetry.addData("Shot distance (in)", Double.isNaN(shotDistanceIn)
+                ? "NaN (no target / pivot unset)" : String.format("%.1f", shotDistanceIn));
+        Hood h = Hood.INSTANCE;
+        if (!h.isPresent()) {
+            telemetry.addLine("HOOD: not configured (" + h.getError() + ")");
+        } else if (!h.isConfigured()) {
+            telemetry.addData("Hood", "limits unset: nothing sent");
+        } else {
+            telemetry.addData("Hood", "%s, sent %.3f",
+                    hoodResult == null ? "- (init)" : String.valueOf(hoodResult.status), h.getLastPosition());
+        }
     }
 
     private void addPoseTelemetry() {

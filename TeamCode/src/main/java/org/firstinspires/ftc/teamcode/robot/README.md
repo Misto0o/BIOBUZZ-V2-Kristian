@@ -13,6 +13,8 @@ one copy, which you get through a static field or method instead of `new`.
 | `Intake` | `Intake.INSTANCE` | **Copied unchanged** from the old robot (Stage E Part 2). Name `intake` UNVERIFIED on V2. Used by `teleop/V2TeleOp`. |
 | `IntakeHardware.TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
 | `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (4).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
+| `ShooterHardware.Flywheel` | `Flywheel.INSTANCE` | **V2 flywheel (2 motors).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
+| `ShooterHardware.Hood` | `Hood.INSTANCE` | **V2 hood servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (limits are NaN). Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `IntakeHardware.Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
 
 Singletons keep their state between OpModes for as long as the app is running,
@@ -157,6 +159,7 @@ robot configuration, or be changed here.
 | `RATIO` | 6.25 | Encoder turns per turret turn (100T / 16T). |
 | `ENCODER_SIGN` | +1 | Flip to −1 if the angle goes the wrong way. |
 | `MIN_DEG`, `MAX_DEG` | NaN | Software limits. **NaN = unset = the turret will not move.** |
+| `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint point, inches (forward +, left +). Moved here from V2TeleOp in Stage F5 so V2TeleOp (aim + shot distance) and the shooter tuning OpMode use the same value. UNVERIFIED |
 | `KP`, `KD`, `MAX_POWER` | 0.0 | **Placeholders, not tuned values.** 0 means no output even when homed. |
 
 **Key methods**
@@ -327,3 +330,93 @@ One servo that blocks balls.
 - Intake direction (fixed by the copied file), transfer direction and `POWER`.
 - Both position thresholds, the gain, `COMBINE_MODE` and `IGNORE_INVALID`.
 - Gate `OPEN_POS` / `CLOSED_POS`.
+
+---
+
+## V2 shooter hardware (Stage F Part 2; all in `ShooterHardware.java`)
+
+> **Status: compiles; pure helpers unit-tested (`ShooterHardwareTest`). NOT
+> verified on hardware.** Used by `teleop/V2TeleOp` (Part 4) and `tuning/V2ShooterDataCollection` (Part 3).
+> Control decisions live in `Utils/ShooterLogic`; these wrappers only send and
+> read. No FTC Dashboard. A missing config never throws.
+
+Import as e.g. `org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel`.
+Team facts (UNVERIFIED until built): 2 flywheel motors **with encoders**, a hood
+servo that moves over the gear-contact range.
+
+### Flywheel (in `ShooterHardware.java`)
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `MOTOR1_NAME`, `MOTOR2_NAME` | `shoot1`, `shoot2` (`DcMotorEx`) | The old robot's names. UNVERIFIED |
+| `MOTOR1_DIRECTION` | `REVERSE` | Same effect as the old robot's `-power` on motor 1. UNVERIFIED |
+| `MOTOR2_DIRECTION` | `FORWARD` | Same effect as the old robot's `+power` on motor 2. UNVERIFIED |
+| `TICKS_PER_REV` | **NaN** | Telemetry RPM only; NaN shows RPM as NaN. |
+| `MISMATCH_TPS` | **NaN** | Max allowed \|v1 − v2\| (ticks/s). NaN = check disabled. |
+
+- `init(HardwareMap)`: gets **both** motors in one try/catch. If either is
+  missing, `isConfigured()` is false, `getError()` says why, and **nothing is ever
+  sent** (never one motor alone). Sets **FLOAT** (as the old robot), the two
+  directions (one constant per motor, no sign tricks) and `RUN_WITHOUT_ENCODER`,
+  then sends **power 0 only** (G403).
+- `update()`: call once per loop. Reads `abs(getVelocity())` (ticks/s) from
+  **both** motors. `getMeasuredTps()` is their **average**, or NaN if not
+  configured or `isMismatch()` (both readings differ by more than `MISMATCH_TPS`,
+  e.g. an unplugged encoder reading 0). NaN makes the controller send 0.
+- `setPower(0..1)`: the same power to both motors; NaN sends 0; outside 0..1
+  throws. `stop()` = `setPower(0)`. Getters: `getVelocity1Tps()`,
+  `getVelocity2Tps()`, `getRpm()`, `getLastPower()`.
+- Pure helpers `measuredTps`, `isMismatch`, `powerFor`, `rpm` are unit-tested.
+
+**Changes from the old robot (flagged):**
+- Speed is read from **both** motors and the **average** is used for control;
+  the old `Turret.getVelocity()` read **motor 1 only**. Telemetry (Part 4) shows both.
+- The run mode is set to `RUN_WITHOUT_ENCODER` explicitly; the old code never
+  set a run mode. The encoder is still read.
+- Directions are set with `setDirection` instead of sending `-power` / `+power`.
+
+### Hood (in `ShooterHardware.java`)
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `NAME` | `hood` (`Servo`) | The old robot's name. UNVERIFIED |
+| `MIN_POS`, `MAX_POS` | **NaN** | Servo limits. **While either is NaN, nothing is ever sent.** |
+
+> **Never drive the hood into the gear hard stop.** A plain `Servo` has no
+> position feedback, so the code can't detect the stop: `MIN_POS` / `MAX_POS`
+> are the only protection. Measure them **inside** the gear-contact range, with
+> margin from the hard stop, before setting them.
+
+- `init(HardwareMap)`: gets the servo and sends **no position** (G403). A
+  missing servo is caught (`isPresent()` false, `getError()`); it never throws.
+- `isConfigured()`: servo found **and** both limits set.
+- `command(pos)`: sends nothing if not configured or `pos` is NaN; otherwise
+  clamps to `[MIN_POS, MAX_POS]` **again** (second guard after
+  `Utils/ShooterLogic.HoodSelector`) and sends only when the position changes.
+  The OpMode must not call it in init or init_loop, so **the first hood command
+  is sent on Start**.
+- `getLastPosition()`: last position actually sent (NaN if none).
+- `positionFor(pos, min, max)` is the pure helper, unit-tested.
+
+### Hood re-zero after a gear slip (old robot procedure, reference only)
+
+> **Old robot, `TestHood.java`, reference only. Not adapted to V2 yet.** V2 has no
+> `TestHood` OpMode yet, the positions 0 and 0.5 below are **old-robot values**, and
+> the V2 `Hood` wrapper sends nothing while `MIN_POS` / `MAX_POS` are NaN (and clamps
+> to them otherwise). A V2 hood re-zero OpMode is a possible later step. Re-measure
+> `MIN_POS` / `MAX_POS` (inside the gear-contact range) after any re-zero.
+
+Copied from the old robot's README ("Re-Zeroing the Hood (`TestHood.java`)"):
+
+If the hood gear slips or the physical zero shifts:
+1. Open **FTC Dashboard** and run `TestHood.java`.
+2. Physically detach the hood from its driving gear.
+3. In Dashboard, set `hoodPosition` to **0**.
+4. Set `hoodPosition` to **0.5**.
+5. While the servo is moving toward the 0.5 position, physically slide the hood back into the gears.
+6. Verify range of motion in Dashboard.
+
+### Open assumptions (all UNVERIFIED)
+- Names `shoot1`, `shoot2`, `hood`; both motor directions; ticks per rev.
+- That both motors drive the flywheel together (so the average is the flywheel speed).
+- `MISMATCH_TPS`, `MIN_POS`, `MAX_POS`, and where the gear-contact range ends.

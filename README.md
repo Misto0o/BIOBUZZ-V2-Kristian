@@ -20,11 +20,11 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 
 | Folder | What's in it |
 |---|---|
-| [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret wiring). |
-| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified). |
+| [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret, intake path and shooter wiring). |
+| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper). |
-| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"). The only V2 code that uses FTC Dashboard. |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log). |
+| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"). The only V2 code that uses FTC Dashboard. |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -80,6 +80,9 @@ Nothing in this repo has been tested on the V2 robot yet.
   trigger = manual intake, Left trigger = intake reverse, Circle = transfer
   reverse, Square = feed, Triangle = reset ball count. With today's
   placeholders only the **intake** can move, and only while a trigger is held.
+  **The shooter is wired in (Stage F Part 4):** SHOOT spins the flywheel, and
+  the gate / transfer wait for flywheel READY (rumble on READY). With today's
+  placeholders the flywheel and hood can't move, so SHOOT doesn't feed yet.
   No Autonomous yet.
 - **Pedro is not configured.** `pedro/Constants.create()` returns `null`, and
   `pedro/Tuning` is an empty placeholder.
@@ -103,6 +106,32 @@ Nothing in this repo has been tested on the V2 robot yet.
     encoder type and direction, turret limits, home angle, gains, handoff
     tolerance, the pivot offset, the 4 CELL target coordinates, and each
     alliance's starting up CELL.
+- **V2 shooter: logic only (Stage F Part 1), unit-tested, NOT verified on the
+  robot.** Wired into `V2TeleOp` (Stage F Part 4) and the shooter tuning OpMode. `Utils/ShooterLogic.java`: distance
+  tables (lookups never throw), bang-bang flywheel control with a ready
+  detector and status, hood selector. All tolerances, timings and hood limits
+  are NaN, and the V2 shot tables are **empty**, so the flywheel would stay off
+  (`TABLE_EMPTY`). The old `ShooterTables` / `Turret` are unchanged and unused by V2.
+  - Fallback speed for an unknown distance (Stage F Part 2): `fallbackTps`, NaN = off.
+  - Hardware (Stage F Part 2), compiles, NOT verified: `robot/ShooterHardware.java`
+    (nested classes): `Flywheel` (2 motors, FLOAT, power 0 in init, speed =
+    average of both encoders) and `Hood` (limits NaN, so it sends nothing).
+    Used by `V2TeleOp` and the tuning OpMode.
+  - TeleOp (Stage F Part 4): the flywheel runs only in SHOOT; **the gate and
+    transfer wait for flywheel READY** when the flywheel is configured. With
+    today's empty tables and NaN settings it never becomes READY, so SHOOT
+    doesn't feed yet. One rumble on READY; telemetry for status, speeds, target
+    and hood. A missing shooter never blocks driving.
+  - Stage F5: **Cross (hold) = fire override** in SHOOT (logic in
+    `IntakeLogic`, tested); `FEED_WITHOUT_SHOOTER` (true, UNVERIFIED) decides
+    whether SHOOT feeds when the shooter motors are missing; the loop runs
+    through `ShooterLogic.cycleStep`, which the full-cycle unit test
+    (`ShooterCycleTest`) also drives; TeleOp and the tuning OpMode share one
+    distance helper, pivot offset (`TurretServos`) and targets (`HiveTargets.createV2()`).
+  - Tuning (Stage F Part 3): **Tune: V2 Shooter Data** (`tuning/`) collects
+    distance → speed / hood points (tape distance, or the shared odometry distance), prints lines to
+    paste into `ShotTables` and saves them to `/sdcard/FIRST/v2_shot_points.txt`.
+    Compiles; NOT verified on hardware. The hood needs `Hood.MIN_POS` / `MAX_POS` first.
 - **V2 intake / transfer / gate: logic only (Stage E Part 1), unit-tested, NOT
   verified on the robot.** `Utils/IntakeLogic.java` (nested classes
   `BallPassCounter`, `GateLogic`, `IntakeTransferController`, and since Stage E1

@@ -54,6 +54,12 @@ public final class TurretHardware {
         public static final double MIN_DEG = Double.NaN;
         public static final double MAX_DEG = Double.NaN;
 
+        // ── Turret pivot offset from the Pinpoint tracking point, inches (forward +, left +) ──
+        // UNVERIFIED; NaN = unset. Shared by V2TeleOp (aiming + shot distance) and the shooter
+        // tuning OpMode (Stage F5: moved here from V2TeleOp so both use the same value).
+        public static final double PIVOT_FORWARD_IN = Double.NaN;
+        public static final double PIVOT_LEFT_IN    = Double.NaN;
+
         // ── Controller gains (UNTUNED placeholders; 0 = no output even when homed) ──
         public static final double KP = 0.0;
         public static final double KD = 0.0;
