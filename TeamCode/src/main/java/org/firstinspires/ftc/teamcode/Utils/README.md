@@ -19,6 +19,7 @@ Small helper classes with no hardware of their own.
 | `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the intake entry sensor (max 4). | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
 | `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
 | `IntakeLogic.IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `IntakeLogic.SensorPairCombiner` | V2: combines the two ball sensors at one position into one distance (ANY / ALL). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/IntakeHardware.BallSensors`, `teleop/V2TeleOp`, `tuning/V2BallSensorTuning`. |
 | `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
 
 
@@ -376,12 +377,14 @@ and `org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand`.
 `ThresholdCapture` stays in its own file.
 
 > **Status: logic only, unit-tested (`BallPassCounterTest`, `GateLogicTest`,
-> `IntakeTransferControllerTest`). NOT verified on the robot.** Used by
+> `IntakeTransferControllerTest`, `SensorPairCombinerTest`). NOT verified on the robot.** Used by
 > `teleop/V2TeleOp` (Stage E Part 4) with the `robot/` hardware classes.
 
 Hardware these are written for (all **UNVERIFIED** until the robot exists):
-two REV Color Sensor V3. **Sensor 1** sits at the intake entry and counts
-balls. **Sensor 2** sits at the top of the magazine and detects empty. A ball
+four REV Color Sensor V3, two per position (Stage E1). **Sensor 1** (the
+entry pair, combined into one distance by `SensorPairCombiner`) sits at the
+intake entry and counts balls. **Sensor 2** (the top pair, combined) sits at
+the top of the magazine and detects empty. A ball
 is "present" when the sensor's **distance ≤ threshold** (the SDK says the
 sensor reads 0.25–6.0 in, and 6.0 when it sees nothing). Time is always passed
 in as `nowSec`, so the tests control it.
@@ -420,7 +423,7 @@ Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
 | `transferWaitsForGate` | true | |
 
 Each loop: fill an `Inputs` (mode, `nowSec`, both sensor distances (NaN if
-missing), `gateConfigured`, `shooterReady`, and the held buttons
+missing; with 4 sensors, each position's combined `SensorPairCombiner` distance), `gateConfigured`, `shooterReady`, and the held buttons
 `manualIntake`, `intakeReverse`, `transferReverse`, `feed`) and call
 `update(inputs)`. The `Output` has:
 - `intakePower`: −1 / 0 / +1 (matches `Intake.reverse()` / `idle()` / `on()`).
@@ -465,6 +468,31 @@ Rules:
 **Run the tests:** `./gradlew :TeamCode:testDebugUnitTest`
 
 ---
+
+### SensorPairCombiner (Stage E1)
+Turns the two readings at one position (A, B) into **one distance**, which goes
+into `IntakeTransferController.Inputs.sensor1DistIn` / `sensor2DistIn`
+unchanged. The counter and the controller have **no other logic change**.
+Because the result is a distance, both sensors at a position share that
+position's threshold.
+
+- `combine(aIn, bIn, mode, ignoreInvalid)` returns `Result {distIn, status}`.
+  A reading is **invalid** if it is NaN, infinite or negative (a missing
+  sensor reads NaN). Only a null mode throws.
+- `Result.present(thresholdIn)`: `distIn ≤ threshold`; false if either is NaN.
+
+| Readings | `ANY` | `ALL` | Status |
+|---|---|---|---|
+| both valid | smaller (present if **either** sees a ball) | larger (present only if **both** do) | `BOTH_OK` |
+| only A valid | A if `ignoreInvalid`, else NaN | same | `ONLY_A` |
+| only B valid | B if `ignoreInvalid`, else NaN | same | `ONLY_B` |
+| neither valid | NaN | NaN | `BOTH_INVALID` |
+
+NaN makes the controller report its existing `SENSOR_UNCONFIGURED` (manual
+fallback). **Single-sensor case:** `combine(a, NaN, mode, true)` returns
+exactly `a`, so with only one sensor per position the behavior is the same as
+before; `SensorPairCombinerTest.singleSensorBehavesExactlyAsBefore` runs two
+controllers side by side to check it.
 
 ## ThresholdCapture (Stage E Part 3)
 

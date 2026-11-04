@@ -12,7 +12,7 @@ one copy, which you get through a static field or method instead of `new`.
 | `TurretHardware.AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
 | `Intake` | `Intake.INSTANCE` | **Copied unchanged** from the old robot (Stage E Part 2). Name `intake` UNVERIFIED on V2. Used by `teleop/V2TeleOp`. |
 | `IntakeHardware.TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
-| `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (2).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
+| `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (4).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
 | `IntakeHardware.Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
 
 Singletons keep their state between OpModes for as long as the app is running,
@@ -258,28 +258,47 @@ One motor that moves balls from the intake up to the magazine.
 - `powerFor(dir, power)` is the pure helper, unit-tested in `TransferMotorTest`.
 
 ### BallSensors (in `IntakeHardware.java`)
-Two **REV Color Sensor V3** (configure them as "REV Color Sensor V3").
+Four **REV Color Sensor V3** (configure them as "REV Color Sensor V3"): two
+(A, B) at the intake entry and two at the top of the magazine (Stage E1;
+placement UNVERIFIED until built). Indexes `ENTRY_A = 0`, `ENTRY_B = 1`,
+`TOP_A = 2`, `TOP_B = 3`; `NAMES[i]` gives the config name.
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `SENSOR1_NAME` | `intakeColorSensor` | Intake entry; counts balls. UNVERIFIED |
-| `SENSOR2_NAME` | `magazineColorSensor` | Top of the magazine; detects empty. UNVERIFIED |
-| `SENSOR1_THRESHOLD_IN`, `SENSOR2_THRESHOLD_IN` | **NaN** | "Ball present" when distance ≤ threshold, inches. Pick with **Tune: V2 Ball Sensors** (`tuning/`). |
+| `SENSOR1_NAME` | `intakeColorSensor` | Entry A; counts balls. UNVERIFIED (existing name) |
+| `SENSOR1B_NAME` | `intakeColorSensor2` | Entry B. UNVERIFIED |
+| `SENSOR2_NAME` | `magazineColorSensor` | Top A; detects empty. UNVERIFIED (existing name) |
+| `SENSOR2B_NAME` | `magazineColorSensor2` | Top B. UNVERIFIED |
+| `SENSOR1_THRESHOLD_IN`, `SENSOR2_THRESHOLD_IN` | **NaN** | "Ball present" when the **combined** distance ≤ threshold, inches. One threshold per position, shared by its A and B sensors. Pick with **Tune: V2 Ball Sensors** (`tuning/`). |
+| `COMBINE_MODE` | `ANY` | How A and B are combined (`Utils/IntakeLogic.SensorPairCombiner`). ANY = either sees a ball; ALL = both must. Team default, UNVERIFIED |
+| `IGNORE_INVALID` | `true` | A missing or dead sensor falls back to the other one at its position. UNVERIFIED |
 | `GAIN` | **NaN** | NaN = `setGain` is never called (sensor default). The old robot used 2, **reference only**. |
 
-- `init(HardwareMap)`: gets **each sensor in its own try/catch**, so a missing
-  sensor only makes **its** reading NaN (the controller then shows
-  `SENSOR_UNCONFIGURED`). It never throws for a missing sensor, and it moves
-  nothing.
-- `update()`: call once per loop. Reads **distance only** (inches).
-- `getDistance1In()` / `getDistance2In()`: NaN if that sensor is missing.
-- `isSensor1Present()` / `isSensor2Present()`, `getError1()` / `getError2()`.
-- `readHsv(1 | 2, float[3])`: hue / saturation / value, for tuning.
+- `init(HardwareMap)`: gets **each of the 4 sensors in its own try/catch**, so a
+  missing sensor only makes **its** reading NaN and never disables the others.
+  With `IGNORE_INVALID`, the other sensor at that position takes over; if both
+  are missing, the controller shows `SENSOR_UNCONFIGURED`. It never throws for a
+  missing sensor, and it moves nothing.
+- `update()`: call once per loop. Reads **distance only** (inches), one I2C
+  read per present sensor.
+- `getDistanceIn(i)`: NaN if that sensor is missing. `isPresent(i)`, `getError(i)`.
+- `getEntry()` / `getTop()`: that position's A and B combined with
+  `COMBINE_MODE` / `IGNORE_INVALID`. The result's `distIn` goes to the
+  controller's `sensor1DistIn` / `sensor2DistIn`.
+- `readHsv(0..3, float[3])`: hue / saturation / value, for tuning.
+- With only the two existing sensors configured (B sensors missing), the
+  behavior is exactly as before Stage E1 (unit-tested in `SensorPairCombinerTest`).
 - **SDK facts (from the SDK 12 source):** `getDistance()` always returns
   **0.25–6.0 in**, and **6.0** when it sees nothing. The SDK says accuracy
   depends on the surface and should be checked by experiment.
-- **Loop time:** each distance read is an I2C read (a few ms per sensor; not
-  measured on V2).
+
+**I2C note (UNVERIFIED until wired):** every REV Color Sensor V3 has the same
+fixed I2C address, so **each of the 4 sensors needs its own I2C bus (port)**;
+two V3 on one bus won't work. The Control Hub has 4 I2C buses. The Pinpoint is
+also I2C but has a different address, so it can share a bus with one color
+sensor (check this when wiring). Each present sensor adds one I2C read per
+loop: **measure the loop time on the robot with all 4 sensors** (`Loop (ms)` in
+V2 TeleOp and in the tuning OpMode) before trusting the debounce times.
 
 ### Gate (in `IntakeHardware.java`)
 One servo that blocks balls.
@@ -302,7 +321,9 @@ One servo that blocks balls.
   that yet.
 
 ### Open assumptions (all UNVERIFIED)
-- Names `intake`, `transfer`, `intakeColorSensor`, `magazineColorSensor`, `gate`.
+- Names `intake`, `transfer`, `intakeColorSensor`, `intakeColorSensor2`,
+  `magazineColorSensor`, `magazineColorSensor2`, `gate`.
+- 4 sensors (two per position), their placement and I2C wiring.
 - Intake direction (fixed by the copied file), transfer direction and `POWER`.
-- Both sensor thresholds and the gain.
+- Both position thresholds, the gain, `COMBINE_MODE` and `IGNORE_INVALID`.
 - Gate `OPEN_POS` / `CLOSED_POS`.

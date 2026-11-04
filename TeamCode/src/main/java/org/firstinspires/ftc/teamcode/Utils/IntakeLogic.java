@@ -7,7 +7,8 @@ import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
  * NOT verified on the robot.
  *
  * Merged file (no behavior change): BallPassCounter, GateLogic, IntakeTransferController
- * (Stage E Part 1), each kept unchanged as a static nested class.
+ * (Stage E Part 1), each kept unchanged as a static nested class. SensorPairCombiner added in
+ * Stage E1 (4 ball sensors).
  */
 public final class IntakeLogic {
 
@@ -389,6 +390,77 @@ public final class IntakeLogic {
 
         private static boolean isFinite(double v) {
             return !Double.isNaN(v) && !Double.isInfinite(v);
+        }
+    }
+
+    /**
+     * Combines the two ball sensors at one position into one distance (Stage E1): pure logic,
+     * unit-tested on a PC. NOT verified on the robot.
+     *
+     * The result goes into IntakeTransferController.Inputs.sensor1DistIn / sensor2DistIn unchanged,
+     * so both sensors at a position share that position's threshold ("present" = distance <= threshold):
+     * - ANY: smaller valid distance, so present if at least one sensor sees a ball.
+     * - ALL: larger valid distance, so present only if both sensors see a ball.
+     * A reading is invalid if it is NaN, infinite or negative (a missing sensor reads NaN).
+     * With ignoreInvalid, an invalid sensor falls back to the other one; without it, any invalid
+     * reading gives NaN (the controller then reports SENSOR_UNCONFIGURED). Both invalid gives NaN.
+     * Single sensor: combine(a, NaN, mode, true) returns exactly a.
+     */
+    public static final class SensorPairCombiner {
+
+        public enum Mode { ANY, ALL }
+
+        public enum Status {
+            /** Both readings valid. */
+            BOTH_OK,
+            /** Only sensor A valid (B ignored, or result NaN if ignoreInvalid is false). */
+            ONLY_A,
+            /** Only sensor B valid (A ignored, or result NaN if ignoreInvalid is false). */
+            ONLY_B,
+            /** Neither reading valid: result NaN. */
+            BOTH_INVALID
+        }
+
+        public static final class Result {
+            /** Combined distance in inches, or NaN. */
+            public final double distIn;
+            public final Status status;
+
+            private Result(double distIn, Status status) {
+                this.distIn = distIn;
+                this.status = status;
+            }
+
+            /** distIn <= thresholdIn; false if either is NaN. For telemetry. */
+            public boolean present(double thresholdIn) {
+                return !Double.isNaN(distIn) && !Double.isNaN(thresholdIn) && distIn <= thresholdIn;
+            }
+
+            @Override
+            public String toString() {
+                return "Result{" + status + ", distIn=" + distIn + "}";
+            }
+        }
+
+        private SensorPairCombiner() {}
+
+        /** @throws IllegalArgumentException if mode is null */
+        public static Result combine(double aIn, double bIn, Mode mode, boolean ignoreInvalid) {
+            if (mode == null) throw new IllegalArgumentException("mode must not be null");
+            boolean aOk = isValid(aIn);
+            boolean bOk = isValid(bIn);
+            if (aOk && bOk) {
+                return new Result(mode == Mode.ANY ? Math.min(aIn, bIn) : Math.max(aIn, bIn),
+                        Status.BOTH_OK);
+            }
+            if (aOk) return new Result(ignoreInvalid ? aIn : Double.NaN, Status.ONLY_A);
+            if (bOk) return new Result(ignoreInvalid ? bIn : Double.NaN, Status.ONLY_B);
+            return new Result(Double.NaN, Status.BOTH_INVALID);
+        }
+
+        /** Valid = finite and >= 0. */
+        public static boolean isValid(double v) {
+            return !Double.isNaN(v) && !Double.isInfinite(v) && v >= 0;
         }
     }
 }

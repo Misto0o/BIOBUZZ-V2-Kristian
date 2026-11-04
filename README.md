@@ -23,7 +23,7 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 | [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret wiring). |
 | [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`), `ThresholdCapture` (sensor threshold helper). |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper). |
 | [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"). The only V2 code that uses FTC Dashboard. |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
@@ -105,12 +105,14 @@ Nothing in this repo has been tested on the V2 robot yet.
     alliance's starting up CELL.
 - **V2 intake / transfer / gate: logic only (Stage E Part 1), unit-tested, NOT
   verified on the robot.** `Utils/IntakeLogic.java` (nested classes
-  `BallPassCounter`, `GateLogic`, `IntakeTransferController`). All sensor thresholds and debounce times are NaN
+  `BallPassCounter`, `GateLogic`, `IntakeTransferController`, and since Stage E1
+  `SensorPairCombiner`). All sensor thresholds and debounce times are NaN
   (unset) until measured.
   - Hardware (Stage E Part 2), compiles, NOT verified: `robot/Intake` (copied
     unchanged) and `robot/IntakeHardware.java` (nested classes): `TransferMotor`
     (`POWER` NaN, so it can't run), `BallSensors`
-    (2 color sensors, each optional), `Gate` (positions NaN, so it sends
+    (4 color sensors, two per position combined ANY/ALL, each optional; each
+    needs its own I2C bus, loop time to be checked on the robot), `Gate` (positions NaN, so it sends
     nothing). Used by `V2TeleOp`, each part optional.
   - Tuning (Stage E Part 3): **Tune: V2 Ball Sensors** (`tuning/`) shows the
     sensor readings and suggests thresholds. Compiles; NOT verified on hardware.

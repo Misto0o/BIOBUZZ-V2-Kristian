@@ -9,6 +9,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner;
 import org.firstinspires.ftc.teamcode.Utils.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretTargetSelector;
@@ -22,7 +23,7 @@ import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
 
 /**
  * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos)
- * + intake / transfer / gate / ball sensors (Stage E Part 4).
+ * + intake / transfer / gate / ball sensors (Stage E Part 4; 4 ball sensors in Stage E1).
  * The old robot/Turret and Vision/Limelight are intentionally NOT initialized.
  * No actuator moves during init (G403). The turret is NOT verified on hardware, and with
  * the UNVERIFIED placeholders below it cannot move; telemetry shows why (the status).
@@ -73,6 +74,7 @@ public class V2TeleOp extends OpMode {
     private IntakeTransferController itc;
     private IntakeTransferController.Output itcOut = null;
     private boolean lastCountReset = false;
+    private long lastLoopNanos = 0; // telemetry only
 
     @Override
     public void init() {
@@ -210,8 +212,9 @@ public class V2TeleOp extends OpMode {
         IntakeTransferController.Inputs in = new IntakeTransferController.Inputs();
         in.mode = mode;
         in.nowSec = getRuntime();
-        in.sensor1DistIn = sensorsOk ? BallSensors.INSTANCE.getDistance1In() : Double.NaN;
-        in.sensor2DistIn = sensorsOk ? BallSensors.INSTANCE.getDistance2In() : Double.NaN;
+        // Each position's two sensors combined into one distance (SensorPairCombiner, Stage E1).
+        in.sensor1DistIn = sensorsOk ? BallSensors.INSTANCE.getEntry().distIn : Double.NaN;
+        in.sensor2DistIn = sensorsOk ? BallSensors.INSTANCE.getTop().distIn : Double.NaN;
         in.gateConfigured = gateOk && Gate.INSTANCE.isConfigured();
         in.shooterReady = false; // no shooter yet (later stage)
         in.manualIntake = gamepad1.right_trigger > TRIGGER_PRESSED;
@@ -242,6 +245,11 @@ public class V2TeleOp extends OpMode {
             t.periodic();
         }
 
+        long nowNanos = System.nanoTime();
+        double loopMs = lastLoopNanos == 0 ? Double.NaN : (nowNanos - lastLoopNanos) / 1e6;
+        lastLoopNanos = nowNanos;
+
+        telemetry.addData("Loop (ms)", "%.1f", loopMs); // check on the robot with all 4 ball sensors
         telemetry.addData("Alliance", alliance);
         telemetry.addData("Mode", mode);
         addPoseTelemetry();
@@ -290,11 +298,20 @@ public class V2TeleOp extends OpMode {
             telemetry.addLine("BALL SENSORS: not configured (" + sensorsError + ")");
         } else {
             BallSensors b = BallSensors.INSTANCE;
-            telemetry.addData("Sensor 1 (in)", b.isSensor1Present()
-                    ? String.format("%.2f", b.getDistance1In()) : "missing (" + b.getError1() + ")");
-            telemetry.addData("Sensor 2 (in)", b.isSensor2Present()
-                    ? String.format("%.2f", b.getDistance2In()) : "missing (" + b.getError2() + ")");
+            for (int i = 0; i < BallSensors.COUNT; i++) {
+                telemetry.addData(SENSOR_LABELS[i] + " (in)", b.isPresent(i)
+                        ? String.format("%.2f", b.getDistanceIn(i)) : "missing (" + b.getError(i) + ")");
+            }
+            addCombinedTelemetry("Entry", b.getEntry(), BallSensors.SENSOR1_THRESHOLD_IN);
+            addCombinedTelemetry("Top", b.getTop(), BallSensors.SENSOR2_THRESHOLD_IN);
         }
+    }
+
+    private static final String[] SENSOR_LABELS = { "Entry A", "Entry B", "Top A", "Top B" };
+
+    private void addCombinedTelemetry(String label, SensorPairCombiner.Result r, double thresholdIn) {
+        telemetry.addData(label + " combined (" + BallSensors.COMBINE_MODE + ")", "%.2f in, %s, present %s",
+                r.distIn, r.status, Double.isNaN(thresholdIn) ? "threshold unset" : String.valueOf(r.present(thresholdIn)));
     }
 
     private void addPoseTelemetry() {

@@ -10,13 +10,14 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner;
 
 /**
- * V2 intake-path hardware: transfer motor, ball gate servo, two ball sensors.
+ * V2 intake-path hardware: transfer motor, ball gate servo, four ball sensors.
  * Compiles; NOT verified on hardware. (Intake.java is separate: an unchanged copy.)
  *
  * Merged file (no behavior change): TransferMotor, Gate, BallSensors (Stage E Part 2),
- * each kept unchanged as a static nested class.
+ * each a static nested class. BallSensors extended to 4 sensors in Stage E1.
  */
 public final class IntakeHardware {
 
@@ -139,84 +140,104 @@ public final class IntakeHardware {
     }
 
     /**
-     * V2 ball sensors: two REV Color Sensor V3 (Stage E Part 2). Compiles; NOT verified on hardware.
-     * Not used by any OpMode yet.
+     * V2 ball sensors: four REV Color Sensor V3 (Stage E Part 2, 4 sensors in Stage E1).
+     * Compiles; NOT verified on hardware.
      *
-     * Sensor 1 sits at the intake entry (counts balls); sensor 2 at the top of the magazine
-     * (detects empty). Each sensor is fetched in its own try/catch: a missing sensor just reads NaN.
-     * This class only reads distances; "ball present" is decided by Utils/IntakeTransferController
-     * using the thresholds below.
+     * Two sensors (A, B) at the intake entry (count balls) and two at the top of the magazine
+     * (detect empty). Each sensor is fetched in its own try/catch: a missing sensor just reads NaN
+     * and never disables the others. This class only reads distances; the two readings per position
+     * are combined by Utils/IntakeLogic.SensorPairCombiner, and "ball present" is decided by
+     * Utils/IntakeTransferController using the per-position thresholds below.
+     * Each V3 has the same fixed I2C address, so each needs its own I2C bus (see README).
      */
     public static final class BallSensors {
 
+        /** Sensor indexes. */
+        public static final int ENTRY_A = 0, ENTRY_B = 1, TOP_A = 2, TOP_B = 3;
+        public static final int COUNT = 4;
+
         // ── Config (ALL UNVERIFIED placeholders) ──
-        public static final String SENSOR1_NAME = "intakeColorSensor";
-        public static final String SENSOR2_NAME = "magazineColorSensor";
-        /** "Ball present" when distance <= threshold, inches. NaN = unset. */
-        public static final double SENSOR1_THRESHOLD_IN = Double.NaN;
-        public static final double SENSOR2_THRESHOLD_IN = Double.NaN;
+        public static final String SENSOR1_NAME  = "intakeColorSensor";    // entry A (existing name)
+        public static final String SENSOR1B_NAME = "intakeColorSensor2";   // entry B
+        public static final String SENSOR2_NAME  = "magazineColorSensor";  // top A (existing name)
+        public static final String SENSOR2B_NAME = "magazineColorSensor2"; // top B
+        /** Config names by index (ENTRY_A, ENTRY_B, TOP_A, TOP_B). */
+        public static final String[] NAMES = { SENSOR1_NAME, SENSOR1B_NAME, SENSOR2_NAME, SENSOR2B_NAME };
+        /** "Ball present" when combined distance <= threshold, inches. Shared by both sensors of a position. NaN = unset. */
+        public static final double SENSOR1_THRESHOLD_IN = Double.NaN; // intake entry pair
+        public static final double SENSOR2_THRESHOLD_IN = Double.NaN; // magazine top pair
         /** Sensor gain. NaN = never call setGain (sensor keeps its default). Old robot used 2 (reference only). */
         public static final float GAIN = Float.NaN;
+        /** How the two readings per position are combined. Team default ANY, UNVERIFIED. */
+        public static final SensorPairCombiner.Mode COMBINE_MODE = SensorPairCombiner.Mode.ANY;
+        /** A missing/dead sensor falls back to the other one at its position. UNVERIFIED. */
+        public static final boolean IGNORE_INVALID = true;
 
         public static final BallSensors INSTANCE = new BallSensors();
         private BallSensors() {}
 
-        private RevColorSensorV3 s1, s2;
-        private String error1 = "", error2 = "";
-        private double dist1In = Double.NaN, dist2In = Double.NaN;
+        private final RevColorSensorV3[] sensors = new RevColorSensorV3[COUNT];
+        private final String[] errors = { "", "", "", "" };
+        private final double[] distIn = { Double.NaN, Double.NaN, Double.NaN, Double.NaN };
 
         /** Gets each sensor separately; never throws for a missing sensor. Sends no actuator command. */
         public void init(HardwareMap hardwareMap) {
-            s1 = null;
-            s2 = null;
-            error1 = "";
-            error2 = "";
-            dist1In = Double.NaN;
-            dist2In = Double.NaN;
-            try {
-                s1 = hardwareMap.get(RevColorSensorV3.class, SENSOR1_NAME);
-            } catch (RuntimeException e) {
-                error1 = String.valueOf(e.getMessage());
-            }
-            try {
-                s2 = hardwareMap.get(RevColorSensorV3.class, SENSOR2_NAME);
-            } catch (RuntimeException e) {
-                error2 = String.valueOf(e.getMessage());
+            for (int i = 0; i < COUNT; i++) {
+                sensors[i] = null;
+                errors[i] = "";
+                distIn[i] = Double.NaN;
+                try {
+                    sensors[i] = hardwareMap.get(RevColorSensorV3.class, NAMES[i]);
+                } catch (RuntimeException e) {
+                    errors[i] = String.valueOf(e.getMessage());
+                }
             }
             if (!Float.isNaN(GAIN)) {
-                if (s1 != null) s1.setGain(GAIN);
-                if (s2 != null) s2.setGain(GAIN);
+                for (RevColorSensorV3 s : sensors) {
+                    if (s != null) s.setGain(GAIN);
+                }
             }
         }
 
         /** Reads distance only, once per loop (one I2C read per present sensor). */
         public void update() {
-            dist1In = s1 == null ? Double.NaN : s1.getDistance(DistanceUnit.INCH);
-            dist2In = s2 == null ? Double.NaN : s2.getDistance(DistanceUnit.INCH);
+            for (int i = 0; i < COUNT; i++) {
+                distIn[i] = sensors[i] == null ? Double.NaN : sensors[i].getDistance(DistanceUnit.INCH);
+            }
         }
 
-        /** Last distance from sensor 1 in inches, NaN if missing. */
-        public double getDistance1In() { return dist1In; }
-        /** Last distance from sensor 2 in inches, NaN if missing. */
-        public double getDistance2In() { return dist2In; }
+        /** Last distance from sensor i in inches, NaN if missing. */
+        public double getDistanceIn(int i) { return distIn[check(i)]; }
+        public boolean isPresent(int i) { return sensors[check(i)] != null; }
+        public String getError(int i) { return errors[check(i)]; }
 
-        public boolean isSensor1Present() { return s1 != null; }
-        public boolean isSensor2Present() { return s2 != null; }
-        public String getError1() { return error1; }
-        public String getError2() { return error2; }
+        /** Intake entry pair combined with COMBINE_MODE / IGNORE_INVALID. */
+        public SensorPairCombiner.Result getEntry() {
+            return SensorPairCombiner.combine(distIn[ENTRY_A], distIn[ENTRY_B], COMBINE_MODE, IGNORE_INVALID);
+        }
+
+        /** Magazine top pair combined with COMBINE_MODE / IGNORE_INVALID. */
+        public SensorPairCombiner.Result getTop() {
+            return SensorPairCombiner.combine(distIn[TOP_A], distIn[TOP_B], COMBINE_MODE, IGNORE_INVALID);
+        }
 
         /**
          * Reads hue (0-360), saturation and value (0-1) into hsvOut, for tuning.
          * @return false (hsvOut untouched) if that sensor is missing
-         * @throws IllegalArgumentException if which is not 1 or 2, or hsvOut is not length 3
+         * @throws IllegalArgumentException if i is not 0-3, or hsvOut is not length 3
          */
-        public boolean readHsv(int which, float[] hsvOut) {
-            if (which != 1 && which != 2) throw new IllegalArgumentException("which must be 1 or 2, got " + which);
+        public boolean readHsv(int i, float[] hsvOut) {
+            check(i);
             if (hsvOut == null || hsvOut.length != 3) throw new IllegalArgumentException("hsvOut must be float[3]");
-            RevColorSensorV3 s = which == 1 ? s1 : s2;
+            RevColorSensorV3 s = sensors[i];
             if (s == null) return false;
             Color.colorToHSV(s.getNormalizedColors().toColor(), hsvOut);
             return true;
+        }
+
+        private static int check(int i) {
+            if (i < 0 || i >= COUNT) throw new IllegalArgumentException("sensor index must be 0-3, got " + i);
+            return i;
         }
     }
 }

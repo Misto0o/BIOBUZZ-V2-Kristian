@@ -21,7 +21,7 @@ reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 `Utils/Aliance`, `Utils/RobotMode`, `Utils/TurretAiming.HiveTargets`,
 `Utils/TurretAiming.TurretTargetSelector`, `Utils/TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
 `robot/Intake`, `robot/IntakeHardware.TransferMotor`, `robot/IntakeHardware.Gate`, `robot/IntakeHardware.BallSensors`,
-`Utils/IntakeLogic.IntakeTransferController`.
+`Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.SensorPairCombiner`.
 It does **not** start the old `robot/Turret` or `Vision/Limelight`, because
 their code is from the old robot and doesn't match V2 hardware.
 
@@ -29,7 +29,7 @@ their code is from the old robot and doesn't match V2 hardware.
 and the turret's **UNVERIFIED placeholders** `turretServoA`, `turretServoB`,
 `turretServoC`, `turretAbsEncoder`, and the intake path's **UNVERIFIED
 placeholders** `intake`, `transfer`, `gate`, `intakeColorSensor`,
-`magazineColorSensor` (see `robot/README.md`). If any of these are missing
+`intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2` (see `robot/README.md`). If any of these are missing
 from the configuration, that part shows "not configured" and the OpMode still
 runs and drives.
 
@@ -124,10 +124,18 @@ gate opens (after its delay), the transfer runs until sensor 2 reads empty for
 its debounce time (`EMPTIED`), then the mode switches back to INTAKE by itself
 and the count resets. A manual switch back to INTAKE keeps the count.
 
-Telemetry: `Intake status`, `Balls n / 4`, intake power, transfer power,
-gate, and both sensor distances. A missing part shows `INTAKE / TRANSFER /
-GATE / BALL SENSORS: not configured (...)`; a missing color sensor shows
-`missing`.
+**Ball sensors (Stage E1):** 4 sensors, two per position. Each position's pair
+is combined into one distance (`BallSensors.getEntry()` / `getTop()`,
+`COMBINE_MODE` ANY by default) and fed to the controller as sensor 1 / sensor 2.
+A missing sensor falls back to the other one at its position.
+
+Telemetry: `Loop (ms)`, `Intake status`, `Balls n / 4`, intake power,
+transfer power, gate, all 4 sensor distances (`Entry A`, `Entry B`, `Top A`,
+`Top B`), and per position the combined distance, combiner status and
+present flag. A missing part shows `INTAKE / TRANSFER / GATE / BALL SENSORS:
+not configured (...)`; a missing color sensor shows `missing`. **Check the
+loop time on the robot with all 4 sensors** (each is one I2C read per loop;
+each needs its own I2C bus, see `robot/README.md`).
 
 **Placeholders, all UNVERIFIED** (top of `V2TeleOp` unless noted):
 
@@ -140,6 +148,7 @@ GATE / BALL SENSORS: not configured (...)`; a missing color sensor shows
 | `REQUIRE_SHOOTER_READY` | false | No shooter yet; `shooterReady` is always false |
 | `TRANSFER_WAITS_FOR_GATE` | true | |
 | `BallSensors.SENSOR1/2_THRESHOLD_IN`, `GAIN` | NaN | Pick with **Tune: V2 Ball Sensors** |
+| `BallSensors.COMBINE_MODE`, `IGNORE_INVALID` | ANY, true | How each sensor pair is combined |
 | `TransferMotor.POWER` | NaN | Transfer always gets 0 until set |
 | `Gate.OPEN_POS`, `CLOSED_POS` | NaN | Gate sends nothing until set |
 
@@ -161,7 +170,7 @@ and the gate gets no command.
   init. Because tracking runs every init loop, moving the turret by hand after
   homing is still counted, as long as it moves less than about 28.8° of turret
   (180 encoder degrees) between two loops. It also reads the ball sensors
-  (reads only) and shows their distances. No intake, transfer or gate
+  (reads only, all 4) and shows their distances. No intake, transfer or gate
   commands are sent during init.
 - **Running:** updates Pinpoint, drives, handles the mode, CELL and count-reset
   buttons, runs the intake / transfer / gate controller (which may switch SHOOT
