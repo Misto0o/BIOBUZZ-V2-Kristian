@@ -10,6 +10,10 @@
 | **Tune: V2 Shooter Data** (group `Tuning`) | `V2ShooterDataCollection` | Compiles; **NOT verified on hardware.** |
 | **Tune: V2 Turret** (group `Tuning`) | `V2TurretTuning` | Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Wedge** (group `Tuning`) | `V2WedgeTuning` | Compiles; logic unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Config Check** (group `Tuning`) | `V2ConfigCheck` | Bring-up (Stage J). Compiles; **NOT verified on hardware.** No Dashboard. |
+| **Tune: V2 Pinpoint Check** (group `Tuning`) | `V2PinpointCheck` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Drive Test** (group `Tuning`) | `V2DriveTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Mechanism Test** (group `Tuning`) | `V2MechanismTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 
 ---
 
@@ -382,3 +386,111 @@ recorded). A missing servo shows `WEDGE: not configured (...)`.
    the stop. Use the trims so both sides line up without fighting. Press Triangle.
 5. Step to the deployed position the same way and press Cross.
 6. Paste the four lines into `robot/Wedge`.
+
+---
+
+## Bring-up tools (Stage J)
+
+> **TUNING ONLY.** Compiles; logic unit-tested (`Utils/BringUpLogic`,
+> `HardwareNamesSyncTest`); **NOT verified on hardware.** Use them in the order
+> of [`BUILD_DAY_CHECKLIST.md`](../../../../../../../../../BUILD_DAY_CHECKLIST.md):
+> Config Check → Pinpoint Check → Mechanism Test (flywheel step 1) → Drive Test →
+> Mechanism Test.
+
+> **These tools BYPASS the robot wrappers.** `V2DriveTest` runs single drive
+> motors directly; `V2MechanismTest` gets the `intake`, `transfer`, `gate` and
+> `hood` hardware by name (the wrappers can't run at a capped power or send unset
+> positions). What they find must still be pasted into the real classes, and
+> protected files (`Drivetrain`, `Pinpoint`, `Intake`, `Limelight`) need asking
+> first.
+
+**Names kept in sync.** Names that exist only as strings inside protected files
+are in `Utils/BringUpLogic.ProtectedNames`. `HardwareNamesSyncTest` reads the
+source text of `Drivetrain.java`, `Pinpoint.java`, `Intake.java` and
+`Limelight.java` and fails (naming the file and line) if a name or a drivetrain
+`setDirection` line drifts. Everything else uses the public robot constants.
+
+**Common safety:** nothing moves in init; every power cap / speed cap /
+threshold starts **NaN = disabled**; motors run only while a button is **held**,
+ramp up, and drop to 0 on release; more than one button held = nothing runs.
+Servos send nothing until a start position is typed, then one step per press
+(stall warning, R502). The Driver Station STOP is the real stop.
+
+### V2ConfigCheck ("Tune: V2 Config Check")
+
+For each of the **22 names** (checklist §0.1), in its own try/catch, it shows
+**FOUND / MISSING / WRONG TYPE** (with the actual type) and the expected type.
+**No actuator commands at all** (no `setPower`, `setPosition`, `setDirection`,
+`setMode`). Live readings: motor encoder counts, color sensor distances (in),
+analog encoder volts and raw degrees (`AnalogTurretEncoder.voltsToDegrees`),
+Pinpoint status and raw encoders. Also: found / expected totals (motors, servos,
+I2C, analog, Limelight), the R503 check, and configured names the code doesn't
+use (this list can include hubs and built-in devices).
+
+**Limelight:** Triangle calls `start()` (needed for `isConnected()`), Square
+reads `getStatus()` **once** (it is a network request). `stop()` is always
+called on exit if it was started. No Dashboard in this OpMode.
+
+### V2PinpointCheck ("Tune: V2 Pinpoint Check")
+
+**Read-only** (no actuator). Calls the unchanged `Pinpoint.INSTANCE.init()`
+(which resets position and IMU: **robot still**), then reads the same `pinpoint`
+device for raw encoder X / Y, device status and loop time. `Pinpoint.java` is not
+edited.
+
+| Control | Test | Expected |
+|---|---|---|
+| Dpad ↑ | PUSH FORWARD | x rises |
+| Dpad ← | PUSH LEFT | y rises |
+| Triangle | ROTATE CCW (from above) | heading rises; x / y should barely move |
+
+Each press restarts that test. Verdicts need `MIN_MOVE_IN` / `MIN_TURN_DEG`
+(Dashboard, NaN = changes only). Advice: x fell → flip the **X (first)**
+argument of `setEncoderDirections`; y fell → flip the **Y (second)** argument;
+the other axis moved more → pods may be swapped; heading fell → **no constant in
+`Pinpoint.java` sets this, investigate**. Rotating in place with large Δx / Δy
+means the offsets are off; **no tool computes the offset values yet** (Pedro's
+tuner once Pedro is configured).
+
+### V2DriveTest ("Tune: V2 Drive Test")
+
+`Drivetrain.init()` (unchanged) sets directions and BRAKE; the test then gets the
+same 4 motors. Robot **on blocks**. Options switches mode only while nothing is
+held.
+
+| Mode | Hold | Then |
+|---|---|---|
+| **SINGLE** | Dpad ↑ fl, ↓ bl, ← fr, → br: that motor alone at `DRIVE_TEST_POWER` × its stick-forward sign from `drive()` | Triangle = the wheel rolled the robot **FORWARD**, Cross = **BACKWARD** |
+| **COMPOSITE** | Dpad ↑ forward, Dpad → strafe right, RB turn clockwise: the **real `Drivetrain.drive()`** at `COMPOSITE_INPUT` | Triangle = **PASS**, Cross = **FAIL** |
+
+Dashboard: `DRIVE_TEST_POWER`, `COMPOSITE_INPUT`, `RAMP_PER_SEC` (all NaN =
+disabled). Telemetry: each motor's name, direction (as the motor reports it),
+encoder count, power, and its result **by name**.
+
+**Advice order:** a wheel that rolls the wrong way alone → flip **that motor's**
+`setDirection` line (printed exactly) in `robot/Drivetrain.java` (protected: ask
+first), then **re-run the composite test**. If every wheel passes alone but a
+composite test fails → the cause is the **signs inside `Drivetrain.drive()`**
+(protected: ask first). The stick-forward signs (fl +, bl −, fr −, br +) are
+copied from `drive()` in `BringUpLogic.DriveCheck.FORWARD_SIGNS`.
+
+### V2MechanismTest ("Tune: V2 Mechanism Test")
+
+One mechanism at a time; a banner shows which. **Options switches only while no
+control button is held**, and switching sends 0 first.
+
+| Mechanism | Controls | Result printed |
+|---|---|---|
+| INTAKE (`intake`, by name) | Hold RB forward / LB reverse (≤ `MOTOR_POWER_CAP`, ramp `MOTOR_RAMP_PER_SEC`); after a forward run, Triangle = right way, Cross = wrong way | Observation only: `robot/Intake.java` is protected (powers 1.0 / −1.0, no direction set) |
+| TRANSFER (`TransferMotor.NAME`, `DIRECTION` applied) | Same | `TransferMotor.DIRECTION` (flipped if wrong) and `POWER` = the cap you tested |
+| GATE (`Gate.NAME`) | Type `GATE_START_POS` = physical position; Dpad ↑/↓ ± `SERVO_STEP`; Triangle = OPEN, Cross = CLOSED | `OPEN_POS`, `CLOSED_POS` |
+| HOOD (`Hood.NAME`) | Type `HOOD_START_POS`; Dpad ↑/↓; Triangle = MAX, Cross = MIN (inside the gear-contact range) | `MIN_POS`, `MAX_POS` |
+| FLYWHEEL (`Flywheel` wrapper) | **Step 1, no power** (works in init too): spin by hand the shooting way; both encoders ≥ `MIN_CHECK_TPS`, both positive = PASS. **Step 2, only after step 1 passed this session:** hold RB (≤ `FLYWHEEL_POWER_CAP`, ramp `FLYWHEEL_RAMP_PER_SEC`); power 0 above `FLYWHEEL_SPEED_CAP_TPS` or with no reading | `MOTOR1_DIRECTION` / `MOTOR2_DIRECTION` from the last hand-spin result; the largest motor 1 − motor 2 difference seen (data for `MISMATCH_TPS`, **not** a recommendation) |
+
+Flywheel telemetry: **"KEEP CLEAR: the flywheel coasts after release"**, and
+the time since power-off while the speed is above `COAST_THRESHOLD_TPS` (NaN =
+not shown). `SERVO_STEP = 0.01` is a UI choice, not a robot value. Wiring copied
+from the wrappers: intake `RUN_WITHOUT_ENCODER` with no direction (as
+`Intake.init`); transfer `TransferMotor.DIRECTION` + `RUN_WITHOUT_ENCODER` (as
+`TransferMotor.init`). Init sends no power except `Flywheel.init()`'s power 0 (as
+every OpMode).

@@ -27,6 +27,7 @@ Small helper classes with no hardware of their own.
 | `ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file since Stage F5 (moved out of `ShooterLogic`, no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
 | `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
 | `WedgeLogic` | V2 flower wedge (Stage H): `WedgeToggle` (edge-detected toggle, UNKNOWN until the first press after Start), `WedgeState`, `outputFor` (a position per servo or nothing), tuning helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/Wedge`, `teleop/V2TeleOp`, `tuning/V2WedgeTuning`. |
+| `BringUpLogic` | Bring-up tool logic (Stage J): `ProtectedNames`, `DriveCheck`, `PushTest`, `encoderPair`, `speedAllowed`, `CoastTimer`, `Tally`, helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by the 4 bring-up OpModes in `tuning/`. |
 | `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning` only. |
 
 
@@ -752,3 +753,34 @@ first press. An **Autonomous that deploys the wedge** must hand its state to
 TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
 
 Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the placeholders.
+
+---
+
+## Bring-up tool logic (Stage J; `BringUpLogic.java`)
+
+> **Logic only, unit-tested (`BringUpLogicTest`). NOT verified on the robot.**
+> Used by `tuning/V2ConfigCheck`, `V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest`.
+
+- `ProtectedNames`: `DRIVE` (`fl`, `bl`, `fr`, `br`), `PINPOINT`, `INTAKE`,
+  `LIMELIGHT`: names that exist only as strings in protected files. Checked
+  against their source text by `tuning/HardwareNamesSyncTest`.
+- `singlePressed(...)` (index of the only held button, −1 for none or several),
+  `anyPressed(...)`.
+- `DriveCheck`: `FIELD_NAMES` and `FORWARD_SIGNS` (+1, −1, −1, +1, copied from
+  `Drivetrain.drive()` for stick forward), `flipLine(name, dir)` (the exact
+  `setDirection` line to change), `Results` (per motor **by name** and per
+  composite test, with advice: flip that motor first, then re-run the composite;
+  all wheels OK alone but composite fails → the signs in `drive()`).
+- `trend(delta, min)` (RISING / FALLING / TOO_SMALL / UNSET), `angleDiffDeg`,
+  `PushTest` (forward → x, left → y, CCW → heading summed loop to loop so it is
+  wrap-safe; swapped-axis check; advice).
+- `encoderPair(v1, v2, minTps)` + `encoderPairAdvice`: hand-spin flywheel check
+  (PASS, BOTH / MOTOR1 / MOTOR2_NEGATIVE, TOO_SLOW, NO_READING, UNSET).
+- `speedAllowed(speed, cap)`: false when the cap is unset, the speed is NaN or
+  above the cap.
+- `CoastTimer`: seconds since power-off while the speed is above a threshold.
+- `Tally` (motors, servos = SERVO + CRSERVO, I2C = COLOR_V3 + PINPOINT, analog,
+  Limelight; `r503Ok()`), `firstDuplicate`, `num3`, `flipDirection`.
+
+The power ramp in these tools reuses `TurretTuning.JogRamp`; servo stepping
+reuses `WedgeLogic.step` / `validPosition`.

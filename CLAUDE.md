@@ -13,6 +13,8 @@ C:\Users\cryst\StudioProjects\FTC6183-Offseason-Kristian
   marked UNVERIFIED. Never invent values; use NaN or a clearly labelled placeholder.
 - For what is built and its status, read the root README.md and the README in each folder.
 
+- Vision/Limelight.java: the team lead approved editing it for V2 (update tag IDs and other DECODE constants (Do NOT change the Loclaization Code), remove the neural detector). Still plan first and wait for approval; never invent field values.
+
 ## Checks
 
 - Compile: `./gradlew :TeamCode:compileDebugJavaWithJavac`

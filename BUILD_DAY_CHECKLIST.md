@@ -14,6 +14,11 @@ How to read this document:
 | **Open question** | Not settled; ask the event FTA or the official Q&A. |
 | **Future wiring** | Not built yet. Needs code in a later stage. |
 
+**Bring-up tools (Stage J, all TUNING ONLY, NOT verified on hardware):** **Tune: V2 Config Check**
+(Phase 0), **Tune: V2 Pinpoint Check** (A.1), **Tune: V2 Mechanism Test** (A.4 flywheel
+step 1; B.2-B.4, C.2, C.3), **Tune: V2 Drive Test** (B.1). They bypass the robot wrappers;
+see `tuning/README.md`.
+
 Rules for using it:
 - Do the phases **in order**: 0 (config) → A (no movement) → B (low-power motion) → C (tuning).
 - "No tool yet" means the repo has no OpMode or written procedure for that item. Don't make one up on the day.
@@ -79,6 +84,7 @@ OpMode initializes: `turret` (DcMotor) and `turretEncoder` (AnalogInput). It als
 `shoot1`, `shoot2` and `hood`, the same names as the V2 shooter (see Appendix C).
 
 - [ ] All 22 names created on the Control Hub with the device types above.
+- [ ] **Tune: V2 Config Check** shows every name FOUND (no MISSING / WRONG TYPE), with no actuator commands.
 - [ ] Hub/port column filled in from the real wiring.
 - [ ] Robot Controller named `6183-RC` and Driver Station `6183-DS` (rule text, R705, TU08 p. 141).
 
@@ -148,6 +154,7 @@ Every class that has `@Config` or a Dashboard import:
 | `tuning/V2ShooterDataCollection` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
 | `tuning/V2TurretTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
 | `tuning/V2WedgeTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
+| `tuning/V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J) | `@Config`, `FtcDashboard`, `MultipleTelemetry` | themselves | Tuning-only |
 | `robot/Turret` (legacy) | `@Config`, 12 public static fields exposed | **no OpMode** | Unused / legacy |
 | `Vision/Limelight` | `@Config`, 4 public static fields exposed (camera geometry) | **no OpMode** | Unused / legacy |
 
@@ -155,7 +162,8 @@ Every class that has `@Config` or a Dashboard import:
 searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCameraStream`,
 `MultipleTelemetry`, `getTelemetry()` and `acmerobotics`:
 - `FtcDashboard.getInstance().getTelemetry()` wrapped in `MultipleTelemetry` appears **only**
-  in the 4 tuning OpModes (one line each, in `init()`).
+  in tuning OpModes (one line each, in `init()`): the 4 above plus the Stage J bring-up tools
+  `V2PinpointCheck`, `V2DriveTest` and `V2MechanismTest`. `V2ConfigCheck` uses no Dashboard.
 - `TelemetryPacket`, `sendTelemetryPacket` and `startCameraStream`: **no matches anywhere.**
 - **`teleop/V2TeleOp` has no Dashboard import and no Dashboard call.** It uses only the
   plain Driver Station `telemetry`. None of the classes it uses sends Dashboard data.
@@ -233,7 +241,9 @@ twitch or move** (G403).
   approved stage.
 
 - [ ] Robot on blocks. INIT **V2 TeleOp**: no motor or servo moves or twitches. Wait 10 s in init_loop.
-- [ ] Same for **Tune: V2 Shooter Data**, **Tune: V2 Turret**, **Tune: V2 Wedge**, **Tune: V2 Ball Sensors**.
+- [ ] Same for **Tune: V2 Shooter Data**, **Tune: V2 Turret**, **Tune: V2 Wedge**, **Tune: V2 Ball Sensors**,
+      **Tune: V2 Config Check**, **Tune: V2 Pinpoint Check**, **Tune: V2 Drive Test**, **Tune: V2 Mechanism Test**
+      (the last one's init sends only `Flywheel.init()`'s power 0, as every OpMode).
 - [ ] Pressing Start in V2 TeleOp with no buttons held: nothing moves except as the controls say.
 
 ### A.1 Pinpoint (`robot/Pinpoint.java`, protected)
@@ -241,9 +251,9 @@ Config names: `pinpoint`.
 
 | Constant / setting | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `setOffsets(x, y)` | 4.5, −7.125 in (old robot; code TODO: "Actually tune this via pedros autotuning") | Pod offsets from the robot's tracking center | **No working tool yet.** `pedro/procedures/PinpointTuner.java` exists, but Pedro is not configured (`pedro/Constants.create()` returns `null`, and `pedro/Tuning` is empty). | Phase 0 |
+| `setOffsets(x, y)` | 4.5, −7.125 in (old robot; code TODO: "Actually tune this via pedros autotuning") | Pod offsets from the robot's tracking center | **No tool for the values yet.** `pedro/procedures/PinpointTuner.java` exists, but Pedro is not configured (`pedro/Constants.create()` returns `null`, and `pedro/Tuning` is empty). **Tune: V2 Pinpoint Check** (ROTATE) only shows *that* they are off (x / y drift while turning in place). | Phase 0 |
 | `setEncoderResolution` | `goBILDA_4_BAR_POD` | That the V2 pods are this type | No tool (check the part) | — |
-| `setEncoderDirections` | FORWARD, REVERSED (old robot) | Pushing the robot forward and left gives +X / +Y as expected | No tool yet. V2 TeleOp shows X, Y and heading in init and running. | Phase 0 |
+| `setEncoderDirections` | FORWARD, REVERSED (old robot) | Pushing the robot forward and left gives +X / +Y as expected | **Tune: V2 Pinpoint Check** (push forward / left / rotate CCW; prints which argument to flip) | Phase 0 |
 | `resetPosAndIMU()` in init | runs on every init | The robot must be still at INIT | — | — |
 
 - [ ] Offsets, pod type and directions confirmed. `robot/README.md` updated.
@@ -273,8 +283,10 @@ Config names: `turretAbsEncoder` (and the servos in B.6).
 
 ### A.4 Flywheel encoders, no power (`robot/ShooterHardware.java`, `Flywheel`)
 Config names: `shoot1`, `shoot2`. Motor directions and speed are in C.3.
-- Repo fact: V2 TeleOp init telemetry shows motor 1 / motor 2 speeds without sending power
-  (`Flywheel.update()` in init_loop). **No written procedure.**
+- Tool: **Tune: V2 Mechanism Test**, FLYWHEEL **step 1** (no power, works in init): spin by hand
+  the shooting way; both encoders ≥ `MIN_CHECK_TPS` and positive = PASS, otherwise it prints which
+  `MOTOR1/2_DIRECTION` to flip. Step 2 (powered) is locked until this passes.
+- [ ] Flywheel encoder check PASSED.
 
 ### A.5 Limelight (`Vision/Limelight.java`, protected) — NOT wired into any OpMode
 Config names: `limelight`.
@@ -285,6 +297,7 @@ Config names: `limelight`.
 | `BLUE_GOAL_ID`, `RED_GOAL_ID`, `GPP/PGP/PPG_PATTERN_ID` | 20, 24, 21, 22, 23 (DECODE) | BIOBUZZ tag IDs, if any | No tool yet | game manual |
 | `DETECTOR_PIPELINE`, `FIDUCIAL_PIPELINE` | 9, 0 | Pipelines set up on the camera | No tool yet | camera setup |
 - [ ] Camera is a Limelight 3A (R702, §1.5). It's `@Config` but unused (§1.2).
+- [ ] Connection: **Tune: V2 Config Check**, Triangle = `start()`, Square = `getStatus()` once (geometry, IDs and pipelines still have no tool).
 
 ---
 
@@ -295,7 +308,7 @@ Config names: `fl`, `bl`, `fr`, `br`.
 
 | Constant / setting | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| Directions fl / bl / fr / br | FORWARD / REVERSE / FORWARD / FORWARD (old robot) | Stick forward turns every wheel forward; strafe and turn are correct | **No tuning tool.** Drive V2 TeleOp on blocks (robot-centric). | A.0 |
+| Directions fl / bl / fr / br | FORWARD / REVERSE / FORWARD / FORWARD (old robot) | Stick forward turns every wheel forward; strafe and turn are correct | **Tune: V2 Drive Test**: SINGLE (each motor alone, verdict by name, prints the `setDirection` line), then COMPOSITE (real `drive()`: forward, strafe right, turn CW) | A.0 |
 | Zero-power behavior | BRAKE (all 4) | Wanted on V2 | — | — |
 | `turnSpeed` | 1 (private; `setTurnSpeed` is not called by any OpMode) | — | — | — |
 
@@ -304,16 +317,16 @@ Config names: `intake`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `POWER_ON` / `POWER_OFF` / `POWER_REVERSE` | 1.0 / 0.0 / −1.0 (private, old robot) | Full power is safe and the direction pulls balls in | **No tuning tool.** V2 TeleOp: Right trigger (in), Left trigger (reverse). | A.0 |
-| Motor direction | not set in code (SDK default) | + power pulls balls in | No tool yet | — |
+| `POWER_ON` / `POWER_OFF` / `POWER_REVERSE` | 1.0 / 0.0 / −1.0 (private, old robot) | Full power is safe and the direction pulls balls in | **Tune: V2 Mechanism Test**, INTAKE (capped, held; observation only, the constants are in protected `Intake.java`) | A.0 |
+| Motor direction | not set in code (SDK default) | + power pulls balls in | **Tune: V2 Mechanism Test**, INTAKE (right / wrong way verdict) | — |
 
 ### B.3 Transfer (`robot/IntakeHardware.java`, `TransferMotor`)
 Config names: `transfer`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `DIRECTION` | FORWARD | dir +1 moves balls toward the shooter | No tool yet. V2 TeleOp Circle = reverse, Square = feed (SHOOT). | `POWER` set |
-| `POWER` | NaN (the transfer sends 0) | Start low | No tool yet | A.0 |
+| `DIRECTION` | FORWARD | dir +1 moves balls toward the shooter | **Tune: V2 Mechanism Test**, TRANSFER (prints `DIRECTION`) | — |
+| `POWER` | NaN (the transfer sends 0) | Start low | **Tune: V2 Mechanism Test**, TRANSFER (prints `POWER` = the cap you tested) | A.0 |
 | `TRANSFER_START_DELAY_SEC` (V2TeleOp) | 0.0 | Delay after the gate opens | No tool yet | gate |
 | `TRANSFER_WAITS_FOR_GATE` (V2TeleOp) | true | Wanted behavior | — | — |
 
@@ -322,7 +335,7 @@ Config names: `gate`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `OPEN_POS`, `CLOSED_POS` | NaN (nothing sent) | Positions short of any stop | **No tool yet** | A.0 |
+| `OPEN_POS`, `CLOSED_POS` | NaN (nothing sent) | Positions short of any stop | **Tune: V2 Mechanism Test**, GATE (`GATE_START_POS` first) | A.0 |
 | `GATE_OPEN_DELAY_SEC` (V2TeleOp) | 0.0 | Delay after entering SHOOT | No tool yet | positions |
 
 ### B.5 Wedge (`robot/Wedge.java`)
@@ -363,7 +376,7 @@ Config names: `hood`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `MIN_POS`, `MAX_POS` | NaN (nothing sent) | Limits inside the gear-contact range, never into the stop | **No V2 tool yet.** `robot/README.md` describes the old robot's `TestHood.java` (reference only, not in this repo). | A.0 |
+| `MIN_POS`, `MAX_POS` | NaN (nothing sent) | Limits inside the gear-contact range, never into the stop | **Tune: V2 Mechanism Test**, HOOD (`HOOD_START_POS` first; prints `MIN_POS` / `MAX_POS`). The old `TestHood.java` in `robot/README.md` is reference only. | A.0 |
 | `ShotTables.loadHood` (`Utils/ShooterLogic`) | empty | distance → hood points | **Tune: V2 Shooter Data** | limits, C.3 |
 
 ### C.3 Shooter / flywheel (`robot/ShooterHardware.java`, `Flywheel`; `teleop/V2TeleOp.java`)
@@ -371,9 +384,9 @@ Config names: `shoot1`, `shoot2`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `MOTOR1_DIRECTION`, `MOTOR2_DIRECTION` | REVERSE, FORWARD | Both spin the flywheel the same way, with + speed on both encoders | No tool yet (see A.4) | A.0 |
+| `MOTOR1_DIRECTION`, `MOTOR2_DIRECTION` | REVERSE, FORWARD | Both spin the flywheel the same way, with + speed on both encoders | **Tune: V2 Mechanism Test**, FLYWHEEL step 1 (A.4) | A.0 |
 | `TICKS_PER_REV` | NaN (RPM shows NaN) | Encoder ticks per flywheel rev (telemetry only) | No tool yet (motor/gearing spec) | — |
-| `MISMATCH_TPS` | NaN (check off) | Allowed difference between the two encoders | No tool yet. **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
+| `MISMATCH_TPS` | NaN (check off) | Allowed difference between the two encoders | No tool for the value. **Tune: V2 Mechanism Test** FLYWHEEL step 2 shows the largest difference seen (data only); **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
 | `FLYWHEEL_BANG_BAND_TPS`, `_READY_TOL_TPS`, `_DROP_TOL_TPS`, `_READY_HOLD_SEC` (V2TeleOp) | NaN | Bang-bang band and ready detector | **Tune: V2 Shooter Data** (`bangBandTps`, `readyTolTps`, `dropTolTps`, `readyHoldSec`) | directions |
 | `FLYWHEEL_FALLBACK_TPS` (V2TeleOp) | NaN (off) | Speed for an unknown distance | No tool yet | tables |
 | `ShotTables.loadSpeed` | empty | distance → speed points | **Tune: V2 Shooter Data** | settings above, C.4 |
