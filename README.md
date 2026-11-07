@@ -11,6 +11,12 @@ Robot code for FTC Team 6183's **V2 robot** in the **BIOBUZZ (2026–2027)** sea
 > [`SDK_README.md`](SDK_README.md).
 
 New to the code? Read this page, then the README in each folder below.
+
+**Build day:** [`BUILD_DAY_CHECKLIST.md`](BUILD_DAY_CHECKLIST.md) lists every
+UNVERIFIED value, placeholder and hardware-config name in the code (22 names),
+in a safe bring-up order (config → no-movement checks → low-power motion →
+tuning), with the match-rule checks (G403, R503, R704, G407) and the open
+Dashboard question for the FTA.
 Rules for working on the code (for people and AI assistants) are in
 [`CLAUDE.md`](CLAUDE.md).
 
@@ -20,11 +26,11 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 
 | Folder | What's in it |
 |---|---|
-| [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret, intake path and shooter wiring). |
-| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified). |
+| [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret, intake path, shooter and flower wedge wiring). |
+| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified), `Wedge` (V2 flower wedge: 2 mirrored servos, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests). |
-| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"). The only V2 code that uses FTC Dashboard. |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests), `WedgeLogic` (V2 flower wedge toggle and positions). |
+| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"), `V2WedgeTuning` ("Tune: V2 Wedge"). The only V2 code that uses FTC Dashboard. |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -154,6 +160,16 @@ Nothing in this repo has been tested on the V2 robot yet.
     nothing). Used by `V2TeleOp`, each part optional.
   - Tuning (Stage E Part 3): **Tune: V2 Ball Sensors** (`tuning/`) shows the
     sensor readings and suggests thresholds. Compiles; NOT verified on hardware.
+- **V2 flower wedge (Stage H): logic unit-tested, hardware compiles, NOT
+  verified on the robot.** `Utils/WedgeLogic` has the toggle, the state (UP / DOWN /
+  UNKNOWN) and a position per servo. `robot/Wedge` has the 2 mirrored servos,
+  `wedgeLeft` / `wedgeRight` (names UNVERIFIED, no command in init). In `V2TeleOp`,
+  **Dpad right** toggles it in both modes. Nothing is sent until the first press,
+  which goes to `FIRST_PRESS_STATE` (DOWN = deployed, UNVERIFIED). All four
+  positions are NaN, so telemetry shows `WEDGE POSITIONS UNSET`. Tuning: **Tune:
+  V2 Wedge** (`tuning/`), with the servos treated as linked. There is no feedback:
+  the state is assumed from the last command, and an Autonomous that deploys the
+  wedge must hand its state to TeleOp (Autonomous stage). Servo count: **7 of 8** (R503).
 - **Old-robot constants are unverified on V2:** Pinpoint pod offsets and encoder
   directions, Drivetrain motor directions, and Limelight camera/AprilTag
   constants all come from the previous robot.

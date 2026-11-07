@@ -1,0 +1,451 @@
+# Build-day checklist (V2 robot)
+
+Generated from the code on branch `v2-teleop-docs` (Stage I, 2026-11-06). **Nothing in
+this repo has run on the V2 robot.** Every value below is a placeholder until it is
+checked off on the real robot.
+
+How to read this document:
+
+| Label | Meaning |
+|---|---|
+| **Repo fact** | Checked against the source code in this repo. |
+| **Rule text** | Quoted from the 2026-2027 Competition Manual, **Version TU08** (Section 12), with the page number. |
+| **Team interpretation** | The team's reading. **Not an official ruling.** |
+| **Open question** | Not settled; ask the event FTA or the official Q&A. |
+| **Future wiring** | Not built yet. Needs code in a later stage. |
+
+Rules for using it:
+- Do the phases **in order**: 0 (config) → A (no movement) → B (low-power motion) → C (tuning).
+- "No tool yet" means the repo has no OpMode or written procedure for that item. Don't make one up on the day.
+- `robot/Drivetrain.java`, `robot/Pinpoint.java`, `robot/Intake.java` and `Vision/Limelight.java` are **protected** (CLAUDE.md): ask before editing them.
+- When a value is measured, change it in the file named, update that folder's README, and tick the box here.
+
+---
+
+## Phase 0: Control Hub configuration
+
+### 0.1 Configuration names (exactly as in the code)
+
+**Repo fact:** the code looks up **22 configuration names**: 8 motors, 7 servos, 5 I2C
+devices, 1 analog input and 1 Limelight. The last two columns are for build day. They are
+deliberately empty: **no hub, port or bus is assigned in the code, and nothing has been
+wired or verified.**
+
+| # | Name | Device type in code | Code location | Hub/port (assign when wired) | Wired and verified |
+|---|---|---|---|---|---|
+| 1 | `fl` | DcMotorEx | `robot/Drivetrain.java` (string in `init`) | | [ ] |
+| 2 | `bl` | DcMotorEx | `robot/Drivetrain.java` | | [ ] |
+| 3 | `fr` | DcMotorEx | `robot/Drivetrain.java` | | [ ] |
+| 4 | `br` | DcMotorEx | `robot/Drivetrain.java` | | [ ] |
+| 5 | `intake` | DcMotor | `robot/Intake.java` (string in `init`) | | [ ] |
+| 6 | `transfer` | DcMotor | `robot/IntakeHardware.java` `TransferMotor.NAME` | | [ ] |
+| 7 | `shoot1` | DcMotorEx | `robot/ShooterHardware.java` `Flywheel.MOTOR1_NAME` | | [ ] |
+| 8 | `shoot2` | DcMotorEx | `robot/ShooterHardware.java` `Flywheel.MOTOR2_NAME` | | [ ] |
+| 9 | `turretServoA` | CRServo | `robot/TurretHardware.java` `TurretServos.SERVO_NAMES[0]` | | [ ] |
+| 10 | `turretServoB` | CRServo | `TurretServos.SERVO_NAMES[1]` | | [ ] |
+| 11 | `turretServoC` | CRServo | `TurretServos.SERVO_NAMES[2]` | | [ ] |
+| 12 | `gate` | Servo | `robot/IntakeHardware.java` `Gate.NAME` | | [ ] |
+| 13 | `hood` | Servo | `robot/ShooterHardware.java` `Hood.NAME` | | [ ] |
+| 14 | `wedgeLeft` | Servo | `robot/Wedge.java` `LEFT_NAME` | | [ ] |
+| 15 | `wedgeRight` | Servo | `robot/Wedge.java` `RIGHT_NAME` | | [ ] |
+| 16 | `pinpoint` | GoBildaPinpointDriver (I2C) | `robot/Pinpoint.java` (string in `init`) | | [ ] |
+| 17 | `intakeColorSensor` | RevColorSensorV3 (I2C) | `robot/IntakeHardware.java` `BallSensors.SENSOR1_NAME` (entry A) | | [ ] |
+| 18 | `intakeColorSensor2` | RevColorSensorV3 (I2C) | `BallSensors.SENSOR1B_NAME` (entry B) | | [ ] |
+| 19 | `magazineColorSensor` | RevColorSensorV3 (I2C) | `BallSensors.SENSOR2_NAME` (top A) | | [ ] |
+| 20 | `magazineColorSensor2` | RevColorSensorV3 (I2C) | `BallSensors.SENSOR2B_NAME` (top B) | | [ ] |
+| 21 | `turretAbsEncoder` | AnalogInput | `robot/TurretHardware.java` `TurretServos.ENCODER_NAME` | | [ ] |
+| 22 | `limelight` | Limelight3A | `Vision/Limelight.java` (string in `initialize`) | | [ ] |
+
+**Counts (repo fact):**
+- Motors **8**: `fl`, `bl`, `fr`, `br`, `intake`, `transfer`, `shoot1`, `shoot2`.
+- Servos **7**: 3 turret CRServos, plus `gate`, `hood`, `wedgeLeft` and `wedgeRight`.
+- I2C devices **5**: `pinpoint` and the 4 color sensors.
+- Analog inputs **1**: `turretAbsEncoder`.
+- Limelight **1**: `limelight` (a Limelight3A, so not I2C or analog). The repo does not
+  document how it connects.
+
+**Capacity note.** The team supplied this note. The repo has no hub inventory, so it can't
+be checked here.
+
+| Item | Team note | What the repo shows |
+|---|---|---|
+| 8 motors | At the R503 limit (§1.3). | Repo fact: 8 motor names. |
+| 7 servos | **Exceeds the Servo Hub's 6 available ports**, so a second source of servo ports is needed. | Repo fact: 7 servo names. The servo ports on each hub are not in the repo. |
+| 5 I2C devices | **Each requires its own bus.** | **Differs from the repo.** `robot/README.md` ("I2C note (UNVERIFIED until wired)") says each REV Color Sensor V3 has the same fixed I2C address, so the 4 V3s each need their own bus, and that "The Control Hub has 4 I2C buses". It also says Pinpoint "has a different address, so it can share a bus with one color sensor (check this when wiring)". By the team note, 5 buses are needed; by the README, 4 are enough. **Resolve this when wiring** (see Appendix C). |
+| 1 analog input | 1 analog port. | Repo fact: 1 analog name. |
+
+**Do NOT create these names.** They belong to the legacy `robot/Turret.java`, which no
+OpMode initializes: `turret` (DcMotor) and `turretEncoder` (AnalogInput). It also uses
+`shoot1`, `shoot2` and `hood`, the same names as the V2 shooter (see Appendix C).
+
+- [ ] All 22 names created on the Control Hub with the device types above.
+- [ ] Hub/port column filled in from the real wiring.
+- [ ] Robot Controller named `6183-RC` and Driver Station `6183-DS` (rule text, R705, TU08 p. 141).
+
+---
+
+## 1. Match-rule checks
+
+### 1.1 G403: no powered movement in INIT (see Phase A, A.0)
+Source: CLAUDE.md ("No powered movement in TeleOp init or init_loop (G403). Servo commands
+start on Start."). The G403 text itself was not quoted here (it isn't in Section 12).
+
+### 1.2 R704: networks, laptops and Dashboard
+
+**Rule text (TU08, Section 12, p. 141), verbatim:**
+
+> **R704** \*Use networks and bandwidth as directed. Teams and ROBOTS must use Wi-Fi
+> networks and bandwidth in a way that enables fair play and does not interfere with other
+> teams or ARENA operations. Teams must abide by the following guidelines:
+>
+> C. Ensure all programming laptops and other devices (other than the DRIVER STATION
+> device) are disconnected from the ROBOT CONTROLLER Wi-Fi network during MATCH play.
+>
+> D. Software with access to the ROBOT CONTROLLER Wi-Fi network must limit the amount of
+> data being streamed (i.e., continuous transmission of data) over Wi-Fi. Software may only
+> stream robot control data, debugging data, and telemetry to and from the ROBOT using the
+> FTC Driver Station Application. Additional logging/streaming services, such as those
+> hosted by third party plugins and tools such as FTC Dashboard, FTControl Panels, and
+> others are prohibited. No continuous video stream is allowed.
+
+(R704.A, B and E are about other wireless communication, network interference and
+event-assigned channels.)
+
+**What this means for us:**
+- **R704.C:** no programming laptop (so no Dashboard browser) may be on the robot Wi-Fi
+  during a match. Only the Driver Station.
+- **R704.D:** match data may only go through the FTC Driver Station app. FTC Dashboard is
+  named as a prohibited logging/streaming service. No continuous video stream.
+- **Open question:** **it is not confirmed whether just having the FTC Dashboard
+  library/dependency in the competition code is a violation**, even when no laptop is
+  connected and nothing is sent. Also unchecked: whether Dashboard 0.6.0 starts its own
+  server when the Robot Controller app starts, whatever OpMode runs. The repo can't show
+  that (it is library behavior).
+- **Team interpretation (NOT an official ruling):** Dashboard may stay in the code for pit
+  tuning, but must not be used during matches. This document does **not** recommend
+  removing `@Config` from the competition classes.
+
+**Question for the event FTA / official Q&A** (ask before the first event):
+
+> "Does the presence of the FTC Dashboard library in the competition robot code constitute a
+> violation of R704.C or R704.D if no laptop is connected and no Dashboard telemetry,
+> packets, or camera streams are transmitted during a match?"
+
+- [ ] Question asked; answer and date recorded here: ______________________
+
+#### Dashboard / `@Config` audit (repo fact)
+
+The dependency is in `build.dependencies.gradle` line 22:
+`implementation('com.acmerobotics.dashboard:dashboard:0.6.0')`.
+
+Every class that has `@Config` or a Dashboard import:
+
+| Class | Dashboard usage in the class | Used by which OpModes | Classification |
+|---|---|---|---|
+| `robot/Drivetrain` | Imports `com.acmerobotics.dashboard.config.Config` and is annotated `@Config`. **It has no public static non-final fields, so nothing is exposed to edit.** No telemetry or packets. | `V2TeleOp`, `V2ShooterDataCollection` | **Competition-used** |
+| `robot/Pinpoint` | Same: `@Config` import and annotation only. **No public static non-final fields.** No telemetry or packets. | `V2TeleOp`, `V2ShooterDataCollection` | **Competition-used** |
+| `tuning/V2BallSensorTuning` | `FtcDashboard` + `MultipleTelemetry` (sends Dashboard telemetry). No `@Config`. | itself | Tuning-only |
+| `tuning/V2ShooterDataCollection` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
+| `tuning/V2TurretTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
+| `tuning/V2WedgeTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
+| `robot/Turret` (legacy) | `@Config`, 12 public static fields exposed | **no OpMode** | Unused / legacy |
+| `Vision/Limelight` | `@Config`, 4 public static fields exposed (camera geometry) | **no OpMode** | Unused / legacy |
+
+**Search for Dashboard data actually being sent (repo fact).** The whole TeamCode tree was
+searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCameraStream`,
+`MultipleTelemetry`, `getTelemetry()` and `acmerobotics`:
+- `FtcDashboard.getInstance().getTelemetry()` wrapped in `MultipleTelemetry` appears **only**
+  in the 4 tuning OpModes (one line each, in `init()`).
+- `TelemetryPacket`, `sendTelemetryPacket` and `startCameraStream`: **no matches anywhere.**
+- **`teleop/V2TeleOp` has no Dashboard import and no Dashboard call.** It uses only the
+  plain Driver Station `telemetry`. None of the classes it uses sends Dashboard data.
+  Drivetrain and Pinpoint only carry the `@Config` annotation, and neither exposes a field.
+- So: **Dashboard configuration support** (the `@Config` annotation on Drivetrain and
+  Pinpoint) is present in competition code. **Actively sending Dashboard data** happens only
+  in the TUNING ONLY OpModes.
+
+### 1.3 R503: 8 motors and 8 servos
+
+**Rule text (TU08, Section 12, p. 134):**
+
+> **R503** \*ROBOTS are limited to a total of 8 motors and 8 servos. A ROBOT may not have
+> more than 8 motors and 8 servos from the allowable actuator lists per R501 and R502 for
+> all MECHANISMS used in all configurations.
+
+- Repo fact: **8 of 8 motors (at the limit)** and **7 of 8 servos**. Adding any motor needs
+  one removed first. If the legacy `Turret` were initialized, it would add a 9th motor
+  (`turret`).
+- [ ] Physical count on the robot matches: 8 motors, 7 servos.
+
+### 1.4 G407: at most 4 scoring elements controlled
+Source: CLAUDE.md ("A robot may control at most 4 scoring elements (G407)"). The G407 text
+itself was not quoted here.
+- Repo fact: `Utils/IntakeLogic.BallPassCounter.MAX_BALLS = 4`. At count 4, the controller
+  status is `FULL` and manual intake is ignored. The count depends on the entry sensor
+  thresholds (Phase C), so **it is unverified until the sensors are tuned**. See Appendix B
+  for the AUTO → TeleOp count.
+- [ ] Checked on the robot: the intake stops at 4 balls.
+
+### 1.5 R702: Limelight legality (rule text, TU08 p. 140)
+Table 12-9 lists the **Limelight Vision Limelight 3A (`LL_3A`)** as a supported
+programmable vision coprocessor. Example 6 names the **Limelight 3G** as prohibited. The
+code uses `Limelight3A`.
+- [ ] The camera on the robot is a Limelight 3A (not a 3G).
+
+### 1.6 Pre-match checklist (every match)
+- [ ] **Laptop and Dashboard disconnected before every match.**
+- [ ] Driver Station runs **V2 TeleOp** (not a `Tune:` OpMode).
+- [ ] INIT pressed with the robot still: nothing twitches (A.0). Turret homed if needed (hold Cross in init).
+- [ ] Robot starts inside the size limit, with the wedge raised (assumption, see Wedge group).
+
+---
+
+## Phase A: no movement (sensors, encoders, init safety)
+
+### A.0 INIT safety (G403) — do this first, for every OpMode
+
+**Requirement:** pressing INIT (and the time in init_loop) **must not make any actuator
+twitch or move** (G403).
+
+**Repo fact: what each init sends.**
+- **`setPower(0)` is sent in init by:**
+  - `robot/Intake.init` (`intakeMotor.setPower(0)`)
+  - `robot/IntakeHardware.TransferMotor.init` (`m.setPower(0)`)
+  - `robot/ShooterHardware.Flywheel.init` (`a.setPower(0)` and `b.setPower(0)`)
+
+  These are called from `V2TeleOp` and `V2ShooterDataCollection`.
+- **Directions and zero-power behavior only (no power):**
+  - `Drivetrain.init`: directions and BRAKE
+  - `TurretServos.init` and `V2TurretTuning.init`: CRServo directions
+  - `Flywheel`: FLOAT
+  - `Wedge.init`: servo directions
+- **No position sent:** `Gate.init`, `Hood.init`, `Wedge.init`.
+- **Other:** `Pinpoint.init` calls `resetPosAndIMU()`, so the robot must be still. `V2TeleOp`
+  init_loop only reads (turret `observe`/`home`, ball sensors, flywheel speeds, Pinpoint).
+
+**What this means (nothing changed in code):**
+- A power-0 command to a stopped motor is intended to cause no motion, but **this has not
+  been checked on hardware**. Watch the intake, transfer and both flywheel motors at INIT.
+- Not checkable from the repo: whether a hub sends any servo signal before the first
+  command, and whether a CRServo at power 0 holds still (a servo whose neutral is off can
+  creep; see `tuning/README.md`, V2TurretTuning safety rule 10). **Check on the robot.**
+- If anything twitches, stop and fix it before any other test. Changing Java needs its own
+  approved stage.
+
+- [ ] Robot on blocks. INIT **V2 TeleOp**: no motor or servo moves or twitches. Wait 10 s in init_loop.
+- [ ] Same for **Tune: V2 Shooter Data**, **Tune: V2 Turret**, **Tune: V2 Wedge**, **Tune: V2 Ball Sensors**.
+- [ ] Pressing Start in V2 TeleOp with no buttons held: nothing moves except as the controls say.
+
+### A.1 Pinpoint (`robot/Pinpoint.java`, protected)
+Config names: `pinpoint`.
+
+| Constant / setting | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `setOffsets(x, y)` | 4.5, −7.125 in (old robot; code TODO: "Actually tune this via pedros autotuning") | Pod offsets from the robot's tracking center | **No working tool yet.** `pedro/procedures/PinpointTuner.java` exists, but Pedro is not configured (`pedro/Constants.create()` returns `null`, and `pedro/Tuning` is empty). | Phase 0 |
+| `setEncoderResolution` | `goBILDA_4_BAR_POD` | That the V2 pods are this type | No tool (check the part) | — |
+| `setEncoderDirections` | FORWARD, REVERSED (old robot) | Pushing the robot forward and left gives +X / +Y as expected | No tool yet. V2 TeleOp shows X, Y and heading in init and running. | Phase 0 |
+| `resetPosAndIMU()` in init | runs on every init | The robot must be still at INIT | — | — |
+
+- [ ] Offsets, pod type and directions confirmed. `robot/README.md` updated.
+
+### A.2 Ball sensors (`robot/IntakeHardware.java`, `BallSensors`)
+Config names: `intakeColorSensor`, `intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| Names / buses | 4 × RevColorSensorV3 | Each V3 on its own I2C bus (same fixed address, per `robot/README.md`). Check the loop time. | **Tune: V2 Ball Sensors** (shows each sensor and the loop time) | Phase 0 |
+| `GAIN` | `Float.NaN` (never sets gain; old robot used 2, reference only) | Gain that separates empty from ball | **Tune: V2 Ball Sensors** | names |
+| `SENSOR1_THRESHOLD_IN` | NaN | Entry-pair "ball present" distance | **Tune: V2 Ball Sensors** (suggested threshold) | `GAIN` |
+| `SENSOR2_THRESHOLD_IN` | NaN | Top-pair "ball present" distance | **Tune: V2 Ball Sensors** | `GAIN` |
+| `COMBINE_MODE` | `ANY` (team default) | ANY or ALL for each pair | **Tune: V2 Ball Sensors** (shows both) | thresholds |
+| `IGNORE_INVALID` | `true` | A dead sensor falls back to its partner | No tool yet | names |
+
+### A.3 Turret encoder, no power (`robot/TurretHardware.java`, `Utils/TurretControl.java`)
+Config names: `turretAbsEncoder` (and the servos in B.6).
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| Encoder type | **assumed analog** (`AnalogTurretEncoder`) | The V2 encoder really is analog | No tool (check the part). If it isn't, a new `RawAngleSource` is needed (future wiring). | Phase 0 |
+| `HOME_ANGLE_DEG` (`TurretEncoderTracker`) | 0.0 (facing robot-forward) | The home pose the team will park in | **Tune: V2 Turret** (hold Cross to home) | encoder type |
+| `ENCODER_SIGN` | 1 | Pushing CCW (from above) increases the angle | **Tune: V2 Turret**, HAND mode | home |
+| `RATIO` | 6.25 (100T:16T, `DEFAULT_RATIO`) | Measured ratio against a protractor | **Tune: V2 Turret** (ratio check, `protractorDeg`) | sign |
+| `MIN_DEG`, `MAX_DEG` | NaN | Limits short of the hard stops (the paste lines take off the margin) | **Tune: V2 Turret**, HAND mode, Dpad ←/→ | ratio, sign |
+
+### A.4 Flywheel encoders, no power (`robot/ShooterHardware.java`, `Flywheel`)
+Config names: `shoot1`, `shoot2`. Motor directions and speed are in C.3.
+- Repo fact: V2 TeleOp init telemetry shows motor 1 / motor 2 speeds without sending power
+  (`Flywheel.update()` in init_loop). **No written procedure.**
+
+### A.5 Limelight (`Vision/Limelight.java`, protected) — NOT wired into any OpMode
+Config names: `limelight`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `CAMERA_HEIGHT_IN`, `TAG_HEIGHT_IN`, `CAMERA_TILT_DEG`, `CAMERA_RADIUS_INCHES` | 17.5, 29.5, 12.07, 6.0 (old robot; code comment: "Used for just testing and a KeepSake") | V2 camera mount and BIOBUZZ tag height | No tool yet | V2 vision plan (future wiring) |
+| `BLUE_GOAL_ID`, `RED_GOAL_ID`, `GPP/PGP/PPG_PATTERN_ID` | 20, 24, 21, 22, 23 (DECODE) | BIOBUZZ tag IDs, if any | No tool yet | game manual |
+| `DETECTOR_PIPELINE`, `FIDUCIAL_PIPELINE` | 9, 0 | Pipelines set up on the camera | No tool yet | camera setup |
+- [ ] Camera is a Limelight 3A (R702, §1.5). It's `@Config` but unused (§1.2).
+
+---
+
+## Phase B: low-power motion (robot on blocks, hand on STOP)
+
+### B.1 Drivetrain (`robot/Drivetrain.java`, protected)
+Config names: `fl`, `bl`, `fr`, `br`.
+
+| Constant / setting | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| Directions fl / bl / fr / br | FORWARD / REVERSE / FORWARD / FORWARD (old robot) | Stick forward turns every wheel forward; strafe and turn are correct | **No tuning tool.** Drive V2 TeleOp on blocks (robot-centric). | A.0 |
+| Zero-power behavior | BRAKE (all 4) | Wanted on V2 | — | — |
+| `turnSpeed` | 1 (private; `setTurnSpeed` is not called by any OpMode) | — | — | — |
+
+### B.2 Intake (`robot/Intake.java`, protected, copied from the old robot)
+Config names: `intake`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `POWER_ON` / `POWER_OFF` / `POWER_REVERSE` | 1.0 / 0.0 / −1.0 (private, old robot) | Full power is safe and the direction pulls balls in | **No tuning tool.** V2 TeleOp: Right trigger (in), Left trigger (reverse). | A.0 |
+| Motor direction | not set in code (SDK default) | + power pulls balls in | No tool yet | — |
+
+### B.3 Transfer (`robot/IntakeHardware.java`, `TransferMotor`)
+Config names: `transfer`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `DIRECTION` | FORWARD | dir +1 moves balls toward the shooter | No tool yet. V2 TeleOp Circle = reverse, Square = feed (SHOOT). | `POWER` set |
+| `POWER` | NaN (the transfer sends 0) | Start low | No tool yet | A.0 |
+| `TRANSFER_START_DELAY_SEC` (V2TeleOp) | 0.0 | Delay after the gate opens | No tool yet | gate |
+| `TRANSFER_WAITS_FOR_GATE` (V2TeleOp) | true | Wanted behavior | — | — |
+
+### B.4 Gate (`robot/IntakeHardware.java`, `Gate`)
+Config names: `gate`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `OPEN_POS`, `CLOSED_POS` | NaN (nothing sent) | Positions short of any stop | **No tool yet** | A.0 |
+| `GATE_OPEN_DELAY_SEC` (V2TeleOp) | 0.0 | Delay after entering SHOOT | No tool yet | positions |
+
+### B.5 Wedge (`robot/Wedge.java`)
+Config names: `wedgeLeft`, `wedgeRight`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `LEFT_DIRECTION`, `RIGHT_DIRECTION` | FORWARD, REVERSE (mirrored) | Both move the wedge the same way for the same logical position | **Tune: V2 Wedge** (linkage free / one horn off first) | A.0 |
+| `LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`, `RIGHT_DOWN` | NaN (nothing sent) | Positions short of the stops, sides not fighting | **Tune: V2 Wedge** (set `startPos` = physical position) | directions |
+| Linked servos | treated as LINKED | Mech team confirms linked or independent | — (if independent, the tuning OpMode changes) | — |
+| `FIRST_PRESS_STATE` | DOWN (deployed) | The wedge starts raised to fit R102 | No tool (rules / mech check) | — |
+| TeleOp button | Dpad right (`wedgeButton()`) | The drivers agree | — | — |
+
+### B.6 Turret motion (`robot/TurretHardware.java`)
+Config names: `turretServoA`, `turretServoB`, `turretServoC`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `SERVO_DIRECTIONS` | FORWARD × 3 | + power increases the angle; no servo fights the others | **Tune: V2 Turret** DIR TEST (all three, then each servo) | A.3 complete, `LIMIT_MARGIN_DEG` set |
+| Servo neutral | — | No creep at power 0 | **Tune: V2 Turret** HAND mode (watch the angle) | A.3 |
+| JOG check | — | Stops at the safe limits | **Tune: V2 Turret** JOG | direction test passed |
+
+Note (repo fact): `V2TurretTuning` copies the wiring in `TurretServos.init()`. Keep the two the same.
+
+---
+
+## Phase C: tuning
+
+### C.1 Turret gains and geometry (`robot/TurretHardware.java`)
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `KP`, `KD`, `MAX_POWER` | 0.0, 0.0, 0.0 (no output) | Step response without large overshoot | **Tune: V2 Turret** GAINS | B.6 |
+| `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint tracking point | **No tool yet** (measure) | A.1 |
+
+### C.2 Hood (`robot/ShooterHardware.java`, `Hood`)
+Config names: `hood`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `MIN_POS`, `MAX_POS` | NaN (nothing sent) | Limits inside the gear-contact range, never into the stop | **No V2 tool yet.** `robot/README.md` describes the old robot's `TestHood.java` (reference only, not in this repo). | A.0 |
+| `ShotTables.loadHood` (`Utils/ShooterLogic`) | empty | distance → hood points | **Tune: V2 Shooter Data** | limits, C.3 |
+
+### C.3 Shooter / flywheel (`robot/ShooterHardware.java`, `Flywheel`; `teleop/V2TeleOp.java`)
+Config names: `shoot1`, `shoot2`.
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `MOTOR1_DIRECTION`, `MOTOR2_DIRECTION` | REVERSE, FORWARD | Both spin the flywheel the same way, with + speed on both encoders | No tool yet (see A.4) | A.0 |
+| `TICKS_PER_REV` | NaN (RPM shows NaN) | Encoder ticks per flywheel rev (telemetry only) | No tool yet (motor/gearing spec) | — |
+| `MISMATCH_TPS` | NaN (check off) | Allowed difference between the two encoders | No tool yet. **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
+| `FLYWHEEL_BANG_BAND_TPS`, `_READY_TOL_TPS`, `_DROP_TOL_TPS`, `_READY_HOLD_SEC` (V2TeleOp) | NaN | Bang-bang band and ready detector | **Tune: V2 Shooter Data** (`bangBandTps`, `readyTolTps`, `dropTolTps`, `readyHoldSec`) | directions |
+| `FLYWHEEL_FALLBACK_TPS` (V2TeleOp) | NaN (off) | Speed for an unknown distance | No tool yet | tables |
+| `ShotTables.loadSpeed` | empty | distance → speed points | **Tune: V2 Shooter Data** | settings above, C.4 |
+| `FEED_WITHOUT_SHOOTER` (V2TeleOp) | true (code: "flip to false once the robot is wired") | Set false once wired | — | shooter wired |
+| `REQUIRE_SHOOTER_READY` (V2TeleOp) | true | Wanted behavior | — | — |
+
+### C.4 Field and match setup (`teleop/V2TeleOp.java`, `Utils/TurretAiming.java`)
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| Start pose | 0, 0, 0 (code TODO: "set real start pose for V2") | Real V2 start pose | No tool yet | A.1 |
+| `BLUE_CORNER`, `RED_CORNER` | (135.5, 9, 0°), (8.5, 9, 180°): "Proven on RI5W/DECODE; confirm on BIOBUZZ field" | BIOBUZZ corner poses | No tool yet | A.1 |
+| `HiveTargets.createV2()` CELL points | 4 points **unset** | Field coordinates of the 4 CELLs | No tool yet | game manual / field |
+| `V2_INITIAL_UP_CELL_BLUE`, `_RED` | 0, 0 | Which CELL is up at the start | No tool yet | game manual |
+| Intake timing: `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`, `EMPTY_DEBOUNCE_SEC` | NaN | Debounces for counting and the empty check | No tool yet (V2 TeleOp telemetry shows status and count) | A.2 |
+| `RUN_ON_SEC` | 0.0 (team default) | Transfer run-on after the intake stops | No tool yet | B.3 |
+
+---
+
+## Appendix A: in the code but not wired into any OpMode (repo fact)
+
+| Item | Where | Note |
+|---|---|---|
+| `Limelight` | `Vision/Limelight.java` | No OpMode calls `initialize`. `V2TeleOp` says it is "intentionally NOT initialized". |
+| Legacy `Turret` | `robot/Turret.java` | Old robot. Names `shoot1`, `shoot2`, `turret`, `hood`, `turretEncoder`. To be retired. |
+| `ShooterTables`, `Interpolator` | `Utils/` | Used only by the legacy `Turret`. |
+| `Drivetrain.setTurnSpeed` / `getTurnSpeed` | `robot/Drivetrain.java` | Not called by any OpMode. |
+| Turret `snapshot()` / `restore()` | `TurretServos`, `TurretLoop`, `TurretEncoderTracker` | Not called anywhere (no Autonomous). See Appendix B. |
+| `BallPassCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exists, but `IntakeTransferController` exposes only `resetCount()`. Not used by any OpMode. |
+| Pedro | `pedro/Constants.java` (`create()` returns `null`), `pedro/Tuning.java` (empty), `pedro/procedures/*` | Pedro is not configured, so its tuners can't run. |
+| Autonomous | — | **No `@Autonomous` OpMode exists.** |
+
+---
+
+## Appendix B: AUTO → TeleOp handoff (future wiring; none of this is wired)
+
+**Repo fact:** there is no Autonomous OpMode, and no code passes state from one OpMode to
+another. Every item below is **future wiring**. Nothing here is implemented end to end or
+verified.
+
+| State | What exists in code today | What is missing |
+|---|---|---|
+| **Turret** homed angle | `TurretServos.snapshot()` / `restore(snap, toleranceDeg)` (logic in `TurretEncoderTracker`, unit-tested on a PC). `restore` refuses if the encoder moved more than `toleranceDeg`. A move of a whole encoder turn (57.6° of turret) can't be detected (documented in code). | Nothing calls them. There is no storage between OpModes. **The tolerance is unset: no constant exists.** Until wired, TeleOp starts unhomed and must be homed in init. |
+| **Wedge** up/down | `WedgeToggle` starts `UNKNOWN` in TeleOp; nothing is sent until the first press. | **No feedback:** the state is assumed from the last command. An Autonomous that deploys the wedge must hand its state to TeleOp. Until then, the first TeleOp press always goes to `FIRST_PRESS_STATE`. |
+| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallPassCounter.setCount(n)` exists but is not reachable through the controller. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. |
+
+---
+
+## Appendix C: inconsistencies and things to watch (repo fact)
+
+1. **Dashboard in competition classes:** `Drivetrain` and `Pinpoint` have `@Config` (with no
+   fields exposed) and are used by `V2TeleOp`. See §1.2 for the open question and the
+   team's interpretation.
+2. **Legacy names overlap the V2 names:** the legacy `Turret` uses `shoot1`, `shoot2` and
+   `hood`, the same names (and devices) as `ShooterHardware`. It also uses `turret` and
+   `turretEncoder`, which V2 replaces with `turretServoA-C` and `turretAbsEncoder`. No
+   conflict while the legacy `Turret` stays uninitialized.
+3. **Duplicated turret wiring:** `tuning/V2TurretTuning.init()` copies `TurretServos.init()`.
+4. **The READMEs and the code agree on every device name** (all 22 checked).
+5. **Motors are at the limit:** 8 of 8 (R503).
+6. **I2C bus count:** the team's note (5 I2C devices, each on its own bus) disagrees with
+   `robot/README.md`, which says Pinpoint can share a bus with one color sensor, so 4 buses
+   would do. Neither has been checked on hardware.
+
+---
+
+## Not verified (could not be checked from the repo)
+- Hub inventory: servo ports per hub (the team's "Servo Hub has 6" is not in the repo) and
+  whether Pinpoint can really share a bus. `robot/README.md` says it can, and that the
+  Control Hub has 4 I2C buses; both are unverified on hardware.
+- How the Limelight 3A connects to the robot.
+- Whether Dashboard 0.6.0 runs a server when the Robot Controller app starts, and whether
+  having it at all is legal (§1.2 open question).
+- The G403, G407 and R102 rule text (not in Section 12). Their wording here comes from CLAUDE.md.
+- Any behavior on real hardware: every item in this document.

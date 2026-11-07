@@ -4,7 +4,7 @@ Driver-controlled OpModes.
 
 | OpMode (Driver Station name) | Class | Status |
 |---|---|---|
-| **V2 TeleOp** (group `V2`) | `V2TeleOp` | Drive, odometry, V2 turret, and intake / transfer / gate wiring. Compiles; logic unit-tested; **not yet tested on the robot.** |
+| **V2 TeleOp** (group `V2`) | `V2TeleOp` | Drive, odometry, V2 turret, intake / transfer / gate, shooter and flower wedge wiring. Compiles; logic unit-tested; **not yet tested on the robot.** |
 
 ---
 
@@ -24,7 +24,8 @@ reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 `robot/Intake`, `robot/IntakeHardware.TransferMotor`, `robot/IntakeHardware.Gate`, `robot/IntakeHardware.BallSensors`,
 `Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.SensorPairCombiner`,
 `robot/ShooterHardware.Flywheel` / `Hood`, `Utils/ShooterLogic` (`DistanceTable`,
-`ShotTables`, `FlywheelController`, `HoodSelector`), `Utils/TurretAiming.TurretAim` (distance).
+`ShotTables`, `FlywheelController`, `HoodSelector`), `Utils/TurretAiming.TurretAim` (distance),
+`robot/Wedge`, `Utils/WedgeLogic` (flower wedge, Stage H).
 It does **not** start the old `robot/Turret` or `Vision/Limelight`, because
 their code is from the old robot and doesn't match V2 hardware.
 
@@ -33,7 +34,7 @@ and the turret's **UNVERIFIED placeholders** `turretServoA`, `turretServoB`,
 `turretServoC`, `turretAbsEncoder`, and the intake path's **UNVERIFIED
 placeholders** `intake`, `transfer`, `gate`, `intakeColorSensor`,
 `intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2`, and the shooter's
-**UNVERIFIED placeholders** `shoot1`, `shoot2`, `hood` (see `robot/README.md`). If any of these are missing
+**UNVERIFIED placeholders** `shoot1`, `shoot2`, `hood`, and the wedge's `wedgeLeft`, `wedgeRight` (see `robot/README.md`). If any of these are missing
 from the configuration, that part shows "not configured" and the OpMode still
 runs and drives.
 
@@ -54,6 +55,7 @@ runs and drives.
 | Running | **Circle** (hold) | Transfer reverse, only while held. **Resets the ball count to 0.** |
 | Running | **Square** (hold) | Feed: runs the transfer in SHOOT when sensor 2 is unset |
 | Running | **Triangle** | Reset the ball count to 0 (once per press) |
+| Running | **Dpad right** | Toggle the flower wedge (once per press, INTAKE and SHOOT). The first press goes to `Wedge.FIRST_PRESS_STATE` (DOWN = deployed). The drivers chose this button: to change it, edit `WEDGE_BUTTON_LABEL` and `wedgeButton()`. |
 | Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer runs regardless of flywheel READY, sensor 2 and the delays. Release = normal rules (the gate stays latched open until INTAKE). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
 
 ### Corner reset (Dpad up)
@@ -252,13 +254,31 @@ intake / transfer / gate → flywheel power → hood), the same method the cycle
 - **Stop:** sets drive, turret, intake, transfer and flywheel power to 0. The
   gate and hood get no command.
 
+### Flower wedge (Stage H)
+
+Dpad right toggles the wedge in **both** modes. It doesn't interact with the
+intake, shooter or turret. It is `UNKNOWN` at Start, and **nothing is sent until
+the first press**, which goes to `Wedge.FIRST_PRESS_STATE` (DOWN = deployed;
+UNVERIFIED, assumes it starts raised for R102). After that, each press flips
+UP ↔ DOWN. Nothing is sent in init (G403) or on stop. With today's placeholders
+the positions are NaN, so telemetry shows **`WEDGE POSITIONS UNSET`** and nothing
+moves. A missing servo shows `WEDGE: not configured (...)`, and driving still works.
+
+**Telemetry:** the state (`UNKNOWN`, or the assumed UP / DOWN with its status),
+and the positions sent to the left / right servos (NaN until sent).
+
+**No feedback:** servos report no position, so the wedge state is **assumed
+from the last command**. TeleOp starts `UNKNOWN` and sends nothing until the
+first press. An **Autonomous that deploys the wedge** must hand its state to
+TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
+
 ### Gotchas / TODO
 - **Start pose is 0, 0, 0.** TODO: set the real V2 start pose.
 - **The turret can't move** until the limits, pivot offset, CELL coordinates
   and gains are measured/tuned. Nothing about it has run on the robot.
 - Before trusting the turret, check the servo directions (+ power must increase
   the angle) with low gains and a hand on the stop button. See `robot/README.md`.
-- If Left bumper or Triangle is held through Start, it won't act. Release and press again.
+- If Left bumper, Triangle or Dpad right is held through Start, it won't act. Release and press again.
 - **Mode affects the turret, intake, transfer, gate, flywheel and hood.**
 - **SHOOT can't feed until the flywheel is READY** (when the flywheel is
   configured). With today's placeholders it never is: collect the tables and

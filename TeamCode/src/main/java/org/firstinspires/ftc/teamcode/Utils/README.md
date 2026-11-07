@@ -26,6 +26,7 @@ Small helper classes with no hardware of their own.
 | `ShooterLogic.HoodSelector` | V2: hood position from the table, clamped; NaN = send nothing. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file since Stage F5 (moved out of `ShooterLogic`, no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
 | `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
+| `WedgeLogic` | V2 flower wedge (Stage H): `WedgeToggle` (edge-detected toggle, UNKNOWN until the first press after Start), `WedgeState`, `outputFor` (a position per servo or nothing), tuning helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/Wedge`, `teleop/V2TeleOp`, `tuning/V2WedgeTuning`. |
 | `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning` only. |
 
 
@@ -719,3 +720,35 @@ or invalid settings give 0 output (never a guessed default).
 
 Tests: `TurretLimitGuardTest`, `TurretJogRampTest`, `TurretRunawayDetectorTest`,
 `TurretDirectionTestTest`, `TurretTuningMiscTest`.
+
+---
+
+## V2 flower wedge logic (Stage H; `WedgeLogic.java`)
+
+> **Logic only, unit-tested. NOT verified on the robot.**
+
+- `WedgeState`: `UP`, `DOWN`, `UNKNOWN`.
+- `WedgeToggle(firstPressState)`: call `update(pressed, started)` once per loop,
+  also in init_loop with `started = false`, so a press held through Start
+  doesn't count. It starts `UNKNOWN`. The first press after Start goes to
+  `firstPressState` (UP or DOWN, from `robot/Wedge.FIRST_PRESS_STATE`). Later
+  presses flip UP ↔ DOWN, once per press.
+- `outputFor(state, leftUp, leftDown, rightUp, rightDown)` gives an `Output`
+  (state, status, `leftPos`, `rightPos`). **Both positions or neither**:
+
+| Status | When | Positions |
+|---|---|---|
+| `NO_COMMAND_YET` | state `UNKNOWN` | NaN, NaN |
+| `POSITIONS_UNSET` | either position for this state is NaN | NaN, NaN |
+| `POSITIONS_INVALID` | either is outside 0–1 or infinite | NaN, NaN |
+| `OK` | both valid | the pair for this state |
+
+- Tuning helpers: `step` (± step, clamped 0–1), `stepTrim` (clamped ±maxTrim),
+  `trimmed` (base + trim, clamped), `validPosition`, `pasteLines`.
+
+**No feedback:** servos report no position, so the wedge state is **assumed
+from the last command**. TeleOp starts `UNKNOWN` and sends nothing until the
+first press. An **Autonomous that deploys the wedge** must hand its state to
+TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
+
+Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the placeholders.

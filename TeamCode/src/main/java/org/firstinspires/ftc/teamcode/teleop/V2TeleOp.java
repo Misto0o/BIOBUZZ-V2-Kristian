@@ -19,6 +19,9 @@ import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotTables;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretTargetSelector;
+import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeToggle;
+import org.firstinspires.ftc.teamcode.robot.Wedge;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
@@ -34,6 +37,7 @@ import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
  * + intake / transfer / gate / ball sensors (Stage E Part 4; 4 ball sensors in Stage E1)
  * + shooter flywheel and hood (Stage F Part 4): the flywheel runs only in SHOOT, and the gate /
  * transfer wait for the flywheel to be READY (when the flywheel is configured).
+ * + flower wedge toggle (Stage H): Dpad right, both modes, nothing sent until the first press.
  * The old robot/Turret and Vision/Limelight are intentionally NOT initialized.
  * No actuator moves during init (G403). The turret is NOT verified on hardware, and with
  * the UNVERIFIED placeholders below it cannot move; telemetry shows why (the status).
@@ -101,6 +105,14 @@ public class V2TeleOp extends OpMode {
     private HoodSelector.Result hoodResult = null;
     private double shotDistanceIn = Double.NaN;
     private boolean wasShooterReady = false;
+
+    // ── Flower wedge (Stage H). Toggle button: drivers decide; change only WEDGE_BUTTON_LABEL + wedgeButton(). ──
+    private static final String WEDGE_BUTTON_LABEL = "Dpad right";
+    private boolean wedgeButton() { return gamepad1.dpad_right; }
+    private boolean wedgeOk = false;
+    private String wedgeError = "";
+    private final WedgeToggle wedgeToggle = new WedgeToggle(Wedge.FIRST_PRESS_STATE);
+    private WedgeLogic.Output wedgeOut = null;
 
     @Override
     public void init() {
@@ -177,6 +189,15 @@ public class V2TeleOp extends OpMode {
         }
         boolean flywheelConfigured = shooterOk && Flywheel.INSTANCE.isConfigured();
 
+        // Wedge: gets both servos, sends NO position (G403). Missing = wedge disabled; driving still works.
+        try {
+            Wedge.INSTANCE.init(hardwareMap);
+            wedgeOk = true;
+        } catch (RuntimeException e) {
+            wedgeOk = false;
+            wedgeError = String.valueOf(e.getMessage());
+        }
+
         IntakeTransferController.Config c = new IntakeTransferController.Config();
         c.sensor1ThresholdIn = BallSensors.SENSOR1_THRESHOLD_IN;
         c.sensor2ThresholdIn = BallSensors.SENSOR2_THRESHOLD_IN;
@@ -203,6 +224,7 @@ public class V2TeleOp extends OpMode {
         lastReset = gamepad1.dpad_up;
         lastCellToggle = gamepad1.left_bumper;
         lastCountReset = gamepad1.triangle;
+        wedgeToggle.update(wedgeButton(), false); // tracked only; no state change, no command (G403)
 
         Pinpoint.INSTANCE.periodic(); // sensor read only
         // Ball sensors: reads only. No intake / transfer / gate calls during init (G403).
@@ -227,6 +249,7 @@ public class V2TeleOp extends OpMode {
         addTurretTelemetry();
         addShooterTelemetry();
         addIntakeTelemetry();
+        addWedgeTelemetry();
         telemetry.update();
     }
 
@@ -263,6 +286,10 @@ public class V2TeleOp extends OpMode {
             itc.resetCount();
         }
         lastCountReset = countResetPressed;
+
+        // Wedge toggle (Stage H), both INTAKE and SHOOT. UNKNOWN until the first press: nothing sent.
+        wedgeOut = Wedge.outputFor(wedgeToggle.update(wedgeButton(), true));
+        if (wedgeOk) Wedge.INSTANCE.command(wedgeOut); // sends only when OK and changed
 
         // Shooter + intake / transfer / gate, in one shared step (ShooterLogic.cycleStep, Stage F5):
         // flywheel decision -> shooterReady -> intake controller (may switch SHOOT -> INTAKE when the
@@ -334,6 +361,7 @@ public class V2TeleOp extends OpMode {
         addTurretTelemetry();
         addShooterTelemetry();
         addIntakeTelemetry();
+        addWedgeTelemetry();
         telemetry.update();
     }
 
@@ -346,6 +374,21 @@ public class V2TeleOp extends OpMode {
         if (intakeOk) Intake.INSTANCE.idle();
         if (transferOk) TransferMotor.INSTANCE.stop();
         // Gate: no command on stop.
+        // Wedge: no command on stop.
+    }
+
+    private void addWedgeTelemetry() {
+        if (!wedgeOk) {
+            telemetry.addLine("WEDGE: not configured (" + wedgeError + ")");
+            return;
+        }
+        if (!Wedge.positionsSet()) telemetry.addLine("WEDGE POSITIONS UNSET: nothing sent");
+        WedgeLogic.WedgeState s = wedgeToggle.getState();
+        telemetry.addData("Wedge (" + WEDGE_BUTTON_LABEL + ")", s == WedgeLogic.WedgeState.UNKNOWN
+                ? "UNKNOWN (no command until first press)"
+                : s + " (assumed, " + (wedgeOut == null ? "-" : wedgeOut.status) + ")");
+        telemetry.addData("Wedge sent left / right", "%.3f / %.3f",
+                Wedge.INSTANCE.getLastLeft(), Wedge.INSTANCE.getLastRight());
     }
 
     private void addIntakeTelemetry() {

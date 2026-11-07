@@ -16,6 +16,7 @@ one copy, which you get through a static field or method instead of `new`.
 | `ShooterHardware.Flywheel` | `Flywheel.INSTANCE` | **V2 flywheel (2 motors).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `ShooterHardware.Hood` | `Hood.INSTANCE` | **V2 hood servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (limits are NaN). Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `IntakeHardware.Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
+| `Wedge` | `Wedge.INSTANCE` | **V2 flower wedge (2 servos, mirrored).** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp` and `tuning/V2WedgeTuning`. |
 
 Singletons keep their state between OpModes for as long as the app is running,
 so always call the class's init method at the start of every OpMode.
@@ -420,3 +421,44 @@ If the hood gear slips or the physical zero shifts:
 - Names `shoot1`, `shoot2`, `hood`; both motor directions; ticks per rev.
 - That both motors drive the flywheel together (so the average is the flywheel speed).
 - `MISMATCH_TPS`, `MIN_POS`, `MAX_POS`, and where the gear-contact range ends.
+
+---
+
+## Wedge (V2 flower wedge, Stage H; `Wedge.java`)
+
+> **Compiles; NOT verified on hardware.** Logic in `Utils/WedgeLogic` (unit-tested).
+
+Two servos facing each other, driven in opposite directions, with two positions
+(UP and DOWN). Toggled by a driver button in both INTAKE and SHOOT
+(`teleop/V2TeleOp`). **Treated as LINKED** (both servos move one part) until the
+mech team says otherwise.
+
+| Constant | Value | Notes |
+|---|---|---|
+| `LEFT_NAME`, `RIGHT_NAME` | `wedgeLeft`, `wedgeRight` (`Servo`) | UNVERIFIED placeholders |
+| `LEFT_DIRECTION`, `RIGHT_DIRECTION` | FORWARD, REVERSE | Mirrored. UNVERIFIED |
+| `LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`, `RIGHT_DOWN` | **NaN** | Logical positions 0–1 (after the direction). **Any NaN for a state = nothing sent for that state.** Find them with **Tune: V2 Wedge**. |
+| `FIRST_PRESS_STATE` | `DOWN` (deployed) | The first press after Start goes here. UNVERIFIED: assumes the wedge starts raised to fit R102. |
+
+- `init(HardwareMap)`: gets **both** servos and sets their directions. It sends
+  **no position** (G403) and **throws** if either servo is missing (callers use
+  try/catch). Both servos or neither: one side alone could twist or stall the
+  mechanism.
+- `command(Output)`: sends both positions only when the status is `OK` and they
+  changed. `setPositions(l, r)` does the same for raw positions (used by the
+  tuning OpMode). Invalid positions (NaN, outside 0–1) send nothing.
+- `isPresent()`, `isConfigured()`, `positionsSet()`, `outputFor(state)`,
+  `getLastLeft()` / `getLastRight()` (NaN until something is sent).
+- No command on stop.
+
+**No feedback:** servos report no position, so the wedge state is **assumed
+from the last command**. TeleOp starts `UNKNOWN` and sends nothing until the
+first press. An **Autonomous that deploys the wedge** must hand its state to
+TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
+
+**Servo count (R503):** turret 3 CRServos + gate 1 + hood 1 + wedge 2 = **7 of 8**.
+
+### Open assumptions (all UNVERIFIED)
+- Names, directions, all four positions and `FIRST_PRESS_STATE`.
+- That the two servos are linked. If they are independent, the tuning OpMode
+  should move each one on its own; the TeleOp wiring stays the same.

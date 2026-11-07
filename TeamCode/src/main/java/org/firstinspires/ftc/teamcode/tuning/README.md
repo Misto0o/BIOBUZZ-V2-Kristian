@@ -9,6 +9,7 @@
 | **Tune: V2 Ball Sensors** (group `Tuning`) | `V2BallSensorTuning` | Compiles; **NOT verified on hardware.** |
 | **Tune: V2 Shooter Data** (group `Tuning`) | `V2ShooterDataCollection` | Compiles; **NOT verified on hardware.** |
 | **Tune: V2 Turret** (group `Tuning`) | `V2TurretTuning` | Compiles; logic unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Wedge** (group `Tuning`) | `V2WedgeTuning` | Compiles; logic unit-tested; **NOT verified on hardware.** |
 
 ---
 
@@ -318,3 +319,66 @@ margin). The directions include this session's suggested flips.
 11. Copy the paste lines into `TurretHardware.TurretServos` and
     `TurretControl.TurretEncoderTracker`. Gains and settings changed here last
     only until the robot app restarts; only the pasted constants are permanent.
+
+---
+
+## V2WedgeTuning
+
+> **TUNING ONLY.** Compiles; logic unit-tested; **NOT verified on hardware.**
+> Uses FTC Dashboard.
+
+Stage H. Use it to find the four flower-wedge positions. It prints them as
+lines to paste into `robot/Wedge` (`LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`,
+`RIGHT_DOWN`). It uses `robot/Wedge` (`setPositions`) and `Utils/WedgeLogic`
+(step, trim, paste lines).
+
+**Linked servos.** The two servos are treated as **LINKED** (they move one
+part) until the mech team says otherwise. So both always move **together**,
+mirrored by `Wedge.LEFT_DIRECTION` / `RIGHT_DIRECTION`, each with a small trim
+(at most ±`MAX_TRIM`). **If they turn out to be independent,** change this
+OpMode to move each servo on its own. The TeleOp wiring stays the same.
+
+### Safety
+- **Never force the mechanism past its stop.** A servo held against a stop
+  stalls and draws high current (R502). Use small steps and watch the mechanism.
+- **Init sends nothing** (G403). **After Start it still sends nothing until
+  `startPos` is typed on Dashboard**, because a positional servo jumps straight
+  to its first command. **Set `startPos` to the servos' physical position right
+  now**, so the first command doesn't make them jump.
+- **Run the first test with the linkage free or one horn off**, so a wrong
+  direction or a bad `startPos` can't drive the mechanism into a stop.
+- One `STEP` per press (no auto-repeat). The Driver Station STOP is the real stop.
+
+### Dashboard values (`V2WedgeTuning`)
+
+| Value | Meaning |
+|---|---|
+| `startPos` | Logical position (0–1) the servos are physically at. NaN = nothing sent. |
+| `STEP` | 0.01 per press. **A UI choice (slow), not a robot measurement.** |
+| `MAX_TRIM` | 0.05, the largest per-servo trim either way. A UI choice. |
+
+### Controls (gamepad 1, after Start)
+
+| Control | Action |
+|---|---|
+| Dpad ↑ / ↓ | Both servos + / − `STEP` |
+| RB / LB | Left trim + / − `STEP` |
+| Dpad → / ← | Right trim + / − `STEP` |
+| Triangle | Record the current left / right positions as **UP** |
+| Cross | Record the current left / right positions as **DOWN** |
+| Options | Re-read `startPos` (base = `startPos`, trims back to 0) |
+
+**Telemetry:** the warning, status, `startPos`, step, base, trims, the
+positions sent to the left / right servos, and the four paste lines (NaN until
+recorded). A missing servo shows `WEDGE: not configured (...)`.
+
+### How to tune
+1. Configure `wedgeLeft` / `wedgeRight` in the robot config (or change the names in `Wedge`).
+2. Free the linkage or take one horn off. Init, press Start, and type `startPos` =
+   where the servos physically are.
+3. Step with Dpad ↑/↓. Check that both servos turn the mirrored way. If one
+   turns the wrong way, flip its direction in `Wedge`.
+4. Reconnect the linkage. Step slowly to the raised position, stopping **before**
+   the stop. Use the trims so both sides line up without fighting. Press Triangle.
+5. Step to the deployed position the same way and press Cross.
+6. Paste the four lines into `robot/Wedge`.
