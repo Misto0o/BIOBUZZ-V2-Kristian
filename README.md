@@ -23,8 +23,8 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 | [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret, intake path and shooter wiring). |
 | [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log). |
-| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"). The only V2 code that uses FTC Dashboard. |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests). |
+| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"). The only V2 code that uses FTC Dashboard. |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -102,6 +102,15 @@ Nothing in this repo has been tested on the V2 robot yet.
     `AnalogTurretEncoder` (**assumes** an analog encoder). Used by `V2TeleOp`.
     It can't move the turret yet on purpose: the limits are NaN and the
     gains are 0.
+  - Tuning (Stage G): **Tune: V2 Turret** (`tuning/V2TurretTuning`, logic in
+    `Utils/TurretTuning`) homes by holding Cross, records the limits by hand,
+    checks the ratio, encoder sign and servo directions (all-three and
+    per-servo tests), jogs, and tunes the PD gains with the real
+    `TurretController`, then prints lines to paste into `TurretServos`. JOG and
+    GAINS output 0 until the direction test passes, and have a runaway cutoff.
+    Every setting starts at NaN. Logic unit-tested; compiles; **NOT verified on
+    hardware.** It copies the wiring in `TurretServos.init()`, so keep the two in
+    sync. Safety rules are in `tuning/README.md`.
   - Unknown: servo and encoder hardware names (placeholders), servo directions,
     encoder type and direction, turret limits, home angle, gains, handoff
     tolerance, the pivot offset, the 4 CELL target coordinates, and each

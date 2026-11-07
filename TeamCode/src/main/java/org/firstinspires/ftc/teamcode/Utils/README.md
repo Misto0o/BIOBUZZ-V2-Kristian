@@ -26,6 +26,7 @@ Small helper classes with no hardware of their own.
 | `ShooterLogic.HoodSelector` | V2: hood position from the table, clamped; NaN = send nothing. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file since Stage F5 (moved out of `ShooterLogic`, no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
 | `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
+| `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning` only. |
 
 
 **V2 turret file layout.** The V2 turret logic lives in two files, each holding
@@ -690,3 +691,31 @@ The logged points of the data-collection tuning OpMode (`tuning/V2ShooterDataCol
 - That one distance table per quantity works for both alliances.
 - That bang-bang control (as on the old robot) suits the V2 flywheel.
 - That motor 1's encoder speed represents the flywheel (Part 2).
+
+---
+
+## V2 turret tuning logic (Stage G; all in `TurretTuning.java`)
+
+> **Logic only, unit-tested. NOT verified on the robot.** Used only by
+> `tuning/V2TurretTuning` (TUNING ONLY). See [`tuning/README.md`](../tuning/README.md)
+> for the safety rules and how to tune.
+
+Same sign convention as `TurretControl`: degrees, **CCW positive as seen from
+above**, positive power = angle increasing. Every setting is passed in, and NaN
+or invalid settings give 0 output (never a guessed default).
+
+| Class / method | What it does |
+|---|---|
+| `LimitGuard.of(a, b, margin)` | Safe limits = the two recorded limits (either order) moved inward by `margin` (> 0). `UNSET` if anything is missing or nothing is left. `inside()`, `nearLimit()`, `clampTarget()`, and `guard(angle, power)`, which zeros power pushing past a safe limit. **`guard()` relies on the sign**: use it only after the direction test passed. `leftBelowRight()` flags a likely `ENCODER_SIGN` error. |
+| `JogRamp` | Stick → power: deadband, × max power, **rises** at most `rampPerSec × dt`, **drops** at once (release, smaller stick, reversal through 0). |
+| `RunawayDetector` | Latching cutoff: net motion against the power's sign > `oppositeDeg`, or \|error\| growing > `errorGrowthDeg` while pushing toward the target (restarts on a new target). Uses the power sent on the **previous** loop. NaN thresholds never trip (`thresholdsValid()` lets the OpMode refuse power). |
+| `DirectionTest` | Applies a small positive power until a time or travel limit, then gives `INCREASED` / `DECREASED` / `NO_MOVEMENT`. **Aborts when the measured angle leaves the safe range on either side**, never assuming the sign. Also `INVALID_SETTINGS`, `ABORTED_ANGLE_LOST`, `ABORTED_BY_USER`. |
+| `DirectionStatus` | This session's results. `allPassed()` = all-three INCREASED and no servo DECREASED. Per-servo results are recorded only after the all-three test INCREASED. Aborts are ignored. `clear()` on re-home. `suggestedForward()` gives the directions with the suggested flips. |
+| `StepResponse` | Error and the largest overshoot past the target for one target step. |
+| `HoldButton` | Fires once after a button is held `holdSec` (used for homing). |
+| `measuredRatio(enc, protractor, home)` | \|encoder deg since home\| / \|protractor − home\|. NaN under 1° of turret movement. |
+| `adjust(value, step, dir, min, max)` | One button step, clamped. Unchanged if step is NaN. |
+| `pasteLines(...)` / `javaNumber(v)` | Lines to paste into `TurretServos` / `TurretEncoderTracker`. NaN prints as `Double.NaN`. |
+
+Tests: `TurretLimitGuardTest`, `TurretJogRampTest`, `TurretRunawayDetectorTest`,
+`TurretDirectionTestTest`, `TurretTuningMiscTest`.
