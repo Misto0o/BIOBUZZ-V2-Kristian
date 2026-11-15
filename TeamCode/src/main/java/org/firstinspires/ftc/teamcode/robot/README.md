@@ -80,6 +80,9 @@ with two dead-wheel pods and its built-in IMU.
 - Before `init()` runs, the getters return 0 instead of crashing, which can
   hide a missing `init()` call.
 - `Turret` and `Limelight` both read from `Pinpoint.INSTANCE`.
+- **No velocity getters.** The SDK driver has `getVelX`, `getVelY` and
+  `getHeadingVelocity`, but this wrapper does not expose them (and keeps the
+  driver private). See "V2 shoot on the move" in `Utils/README.md` for the options.
 - Ask before editing `Pinpoint.java` (see `CLAUDE.md`).
 
 ---
@@ -366,7 +369,11 @@ servo that moves over the gear-contact range.
   e.g. an unplugged encoder reading 0). NaN makes the controller send 0.
 - `setPower(0..1)`: the same power to both motors; NaN sends 0; outside 0..1
   throws. `stop()` = `setPower(0)`. Getters: `getVelocity1Tps()`,
-  `getVelocity2Tps()`, `getRpm()`, `getLastPower()`.
+  `getVelocity2Tps()` (absolute values), `getRpm()`, `getLastPower()`.
+- `getSignedVelocity1Tps()` / `getSignedVelocity2Tps()` (review fix B1): the same
+  readings **with their sign** (before `abs`), NaN if not configured. Only for the
+  bring-up direction check in `tuning/V2MechanismTest`; control still uses the
+  absolute values, so TeleOp behavior is unchanged.
 - Pure helpers `measuredTps`, `isMismatch`, `powerFor`, `rpm` are unit-tested.
 
 **Changes from the old robot (flagged):**

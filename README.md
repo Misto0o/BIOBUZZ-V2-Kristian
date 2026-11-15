@@ -29,8 +29,8 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 | [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret, intake path, shooter and flower wedge wiring). |
 | [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified), `Wedge` (V2 flower wedge: 2 mirrored servos, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code. |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests), `WedgeLogic` (V2 flower wedge toggle and positions), `BringUpLogic` (bring-up tool logic). |
-| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"), `V2WedgeTuning` ("Tune: V2 Wedge"), and the bring-up tools `V2ConfigCheck`, `V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J). The only V2 code that uses FTC Dashboard. |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests), `WedgeLogic` (V2 flower wedge toggle and positions), `BringUpLogic` (bring-up tool logic), `MovingShot` (shoot-on-the-move aiming logic, default off, not wired in), `DriftFilter` (Pinpoint drift Kalman filter and drift-logger statistics, all NaN, not wired in). |
+| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"), `V2WedgeTuning` ("Tune: V2 Wedge"), and the bring-up tools `V2ConfigCheck`, `V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J), and `V2DriftLogger` ("Tune: V2 Drift Logger", read-only). The only V2 code that uses FTC Dashboard. |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -147,6 +147,17 @@ Nothing in this repo has been tested on the V2 robot yet.
     distance → speed / hood points (tape distance, or the shared odometry distance), prints lines to
     paste into `ShotTables` and saves them to `/sdcard/FIRST/v2_shot_points.txt`.
     Compiles; NOT verified on hardware. The hood needs `Hood.MIN_POS` / `MAX_POS` first.
+- **Shoot on the move: logic only, unit-tested, NOT wired into any OpMode, NOT
+  verified on the robot.** `Utils/MovingShot.java`: virtual aim point and
+  effective distance from pose, velocity, latency and a travel-time table, with a
+  status for every fallback. The switch is off and every setting is NaN, so it
+  can only return the normal static aim.
+- **Pinpoint drift filter: logic only, unit-tested, NOT wired in, NOT verified
+  on the robot.** `Utils/DriftFilter.java`: a per-axis Kalman filter that
+  estimates Pinpoint drift from vision positions. Every production value is NaN,
+  so it passes the Pinpoint value through. **Tune: V2 Drift Logger** (`tuning/`,
+  no actuator commands) measures its Q and R on a still robot. `REVIEW_REPORT.md`
+  has the code review and the open decisions from this run.
 - **V2 intake / transfer / gate: logic only (Stage E Part 1), unit-tested, NOT
   verified on the robot.** `Utils/IntakeLogic.java` (nested classes
   `BallPassCounter`, `GateLogic`, `IntakeTransferController`, and since Stage E1

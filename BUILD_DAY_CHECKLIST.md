@@ -155,6 +155,7 @@ Every class that has `@Config` or a Dashboard import:
 | `tuning/V2TurretTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
 | `tuning/V2WedgeTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
 | `tuning/V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J) | `@Config`, `FtcDashboard`, `MultipleTelemetry` | themselves | Tuning-only |
+| `tuning/V2DriftLogger` (review run) | `FtcDashboard` + `MultipleTelemetry`. No `@Config`. | itself | Tuning-only |
 | `robot/Turret` (legacy) | `@Config`, 12 public static fields exposed | **no OpMode** | Unused / legacy |
 | `Vision/Limelight` | `@Config`, 4 public static fields exposed (camera geometry) | **no OpMode** | Unused / legacy |
 
@@ -163,7 +164,7 @@ searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCam
 `MultipleTelemetry`, `getTelemetry()` and `acmerobotics`:
 - `FtcDashboard.getInstance().getTelemetry()` wrapped in `MultipleTelemetry` appears **only**
   in tuning OpModes (one line each, in `init()`): the 4 above plus the Stage J bring-up tools
-  `V2PinpointCheck`, `V2DriveTest` and `V2MechanismTest`. `V2ConfigCheck` uses no Dashboard.
+  `V2PinpointCheck`, `V2DriveTest` and `V2MechanismTest`, plus `V2DriftLogger`. `V2ConfigCheck` uses no Dashboard.
 - `TelemetryPacket`, `sendTelemetryPacket` and `startCameraStream`: **no matches anywhere.**
 - **`teleop/V2TeleOp` has no Dashboard import and no Dashboard call.** It uses only the
   plain Driver Station `telemetry`. None of the classes it uses sends Dashboard data.
@@ -242,7 +243,7 @@ twitch or move** (G403).
 
 - [ ] Robot on blocks. INIT **V2 TeleOp**: no motor or servo moves or twitches. Wait 10 s in init_loop.
 - [ ] Same for **Tune: V2 Shooter Data**, **Tune: V2 Turret**, **Tune: V2 Wedge**, **Tune: V2 Ball Sensors**,
-      **Tune: V2 Config Check**, **Tune: V2 Pinpoint Check**, **Tune: V2 Drive Test**, **Tune: V2 Mechanism Test**
+      **Tune: V2 Config Check**, **Tune: V2 Pinpoint Check**, **Tune: V2 Drive Test**, **Tune: V2 Drift Logger**, **Tune: V2 Mechanism Test**
       (the last one's init sends only `Flywheel.init()`'s power 0, as every OpMode).
 - [ ] Pressing Start in V2 TeleOp with no buttons held: nothing moves except as the controls say.
 
@@ -284,11 +285,11 @@ Config names: `turretAbsEncoder` (and the servos in B.6).
 ### A.4 Flywheel encoders, no power (`robot/ShooterHardware.java`, `Flywheel`)
 Config names: `shoot1`, `shoot2`. Motor directions and speed are in C.3.
 - Tool: **Tune: V2 Mechanism Test**, FLYWHEEL **step 1** (no power, works in init): spin by hand
-  the shooting way; both encoders ≥ `MIN_CHECK_TPS` and positive = PASS, otherwise it prints which
+  the shooting way; both encoders ≥ `MIN_CHECK_TPS` and positive (signed readings, review fix B1) = PASS, otherwise it prints which
   `MOTOR1/2_DIRECTION` to flip. Step 2 (powered) is locked until this passes.
 - [ ] Flywheel encoder check PASSED.
 
-### A.5 Limelight (`Vision/Limelight.java`, protected) — NOT wired into any OpMode
+### A.5 Limelight (`Vision/Limelight.java`, protected) — NOT wired into any match OpMode
 Config names: `limelight`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
@@ -404,19 +405,45 @@ Config names: `shoot1`, `shoot2`.
 | Intake timing: `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`, `EMPTY_DEBOUNCE_SEC` | NaN | Debounces for counting and the empty check | No tool yet (V2 TeleOp telemetry shows status and count) | A.2 |
 | `RUN_ON_SEC` | 0.0 (team default) | Transfer run-on after the intake stops | No tool yet | B.3 |
 
+### C.5 Shoot on the move (`Utils/MovingShot.java`, `V2Config`) — NOT wired into any OpMode
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `ENABLED` | false | Flip only after everything below is set and it is wired in (future wiring) | — | all below |
+| `LATENCY_SEC` | NaN (SOTM off) | Time from the pose reading to the ball leaving | No tool yet | C.3, C.1 |
+| `loadTravelTime` table | empty (SOTM off) | Ball travel time (s) by distance (in) | No tool yet | C.3 tables |
+| `MAX_SOTM_SPEED_IN_PER_SEC` | NaN (SOTM off) | Fastest speed at which moving shots are still accurate | No tool yet | tables |
+| `MAX_TURRET_RATE_DPS` | NaN (not checked) | Fastest the turret can turn | No tool yet (**Tune: V2 Turret** GAINS step response is the closest) | C.1 |
+| `VELOCITY_FILTER_TAU_SEC` | NaN (no velocity) | Low-pass for the velocity estimate | No tool yet | A.1 |
+
+### C.6 Pinpoint drift filter (`Utils/DriftFilter.java`, `V2Config`) — NOT wired into any OpMode
+
+| Constant | Current value | Measure / confirm | Tool | Depends on |
+|---|---|---|---|---|
+| `SIGMA_X_IN_PER_SQRT_SEC`, `SIGMA_Y_IN_PER_SQRT_SEC` (Q) | NaN (pass-through) | Pinpoint random-walk drift, robot still | **Tune: V2 Drift Logger** | A.1 |
+| `R_X_IN2`, `R_Y_IN2` (R) | NaN (pass-through) | Limelight position variance, robot still | **Tune: V2 Drift Logger** | A.5, Limelight stage |
+| `INITIAL_VARIANCE_IN2` (P0) | NaN (pass-through) | How wrong the start pose can be, squared; must be > 0 | No tool (team choice) | C.4 start pose |
+| `GATE` | NaN (updates rejected) | Outlier gate, in standard deviations | No tool (team choice) | Q, R |
+| `MAX_AGE_SEC` | NaN (updates rejected) | Oldest usable vision reading | No tool (the logger shows staleness) | A.5 |
+| `MAX_SPEED_IN_PER_SEC`, `MAX_OMEGA_DPS` | NaN (updates rejected) | Vision only below these | No tool yet | velocity source |
+
+- [ ] **Tune: V2 Drift Logger** run for several minutes on a still robot; Q and R lines pasted.
+
 ---
 
 ## Appendix A: in the code but not wired into any OpMode (repo fact)
 
 | Item | Where | Note |
 |---|---|---|
-| `Limelight` | `Vision/Limelight.java` | No OpMode calls `initialize`. `V2TeleOp` says it is "intentionally NOT initialized". |
+| `Limelight` | `Vision/Limelight.java` | No **match** OpMode calls `initialize`; `V2TeleOp` says it is "intentionally NOT initialized". The tuning OpMode **Tune: V2 Drift Logger** calls it read-only (review run). |
 | Legacy `Turret` | `robot/Turret.java` | Old robot. Names `shoot1`, `shoot2`, `turret`, `hood`, `turretEncoder`. To be retired. |
 | `ShooterTables`, `Interpolator` | `Utils/` | Used only by the legacy `Turret`. |
 | `Drivetrain.setTurnSpeed` / `getTurnSpeed` | `robot/Drivetrain.java` | Not called by any OpMode. |
 | Turret `snapshot()` / `restore()` | `TurretServos`, `TurretLoop`, `TurretEncoderTracker` | Not called anywhere (no Autonomous). See Appendix B. |
 | `BallPassCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exists, but `IntakeTransferController` exposes only `resetCount()`. Not used by any OpMode. |
 | Pedro | `pedro/Constants.java` (`create()` returns `null`), `pedro/Tuning.java` (empty), `pedro/procedures/*` | Pedro is not configured, so its tuners can't run. |
+| `MovingShot` | `Utils/MovingShot.java` | Shoot-on-the-move logic. Default off, all settings NaN. No OpMode calls it (C.5). |
+| `DriftFilter.AxisFilter` / `PoseFilter` | `Utils/DriftFilter.java` | Pinpoint drift filter. All settings NaN. No OpMode calls it (C.6); only its statistics are used, by `V2DriftLogger`. |
 | Autonomous | — | **No `@Autonomous` OpMode exists.** |
 
 ---

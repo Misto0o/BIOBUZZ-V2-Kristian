@@ -290,3 +290,6 @@ TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
   unverified on V2. Check them first if driving or pose looks wrong.
 - Heading is shown as **-180° to 180°**.
 - Telemetry is the plain Driver Station kind. This OpMode doesn't use FTC Dashboard.
+- **Shoot on the move is NOT wired in.** The logic exists (`Utils/MovingShot`,
+  default off, all settings NaN). Where it would be called is described in
+  `Utils/README.md` ("V2 shoot on the move"); wiring it needs its own stage.

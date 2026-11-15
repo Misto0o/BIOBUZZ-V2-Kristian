@@ -14,6 +14,7 @@
 | **Tune: V2 Pinpoint Check** (group `Tuning`) | `V2PinpointCheck` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Drive Test** (group `Tuning`) | `V2DriveTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Mechanism Test** (group `Tuning`) | `V2MechanismTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Drift Logger** (group `Tuning`) | `V2DriftLogger` | Review run, Stream 2. Read-only (no actuator). Compiles; statistics unit-tested; **NOT verified on hardware.** |
 
 ---
 
@@ -487,6 +488,10 @@ control button is held**, and switching sends 0 first.
 | HOOD (`Hood.NAME`) | Type `HOOD_START_POS`; Dpad ↑/↓; Triangle = MAX, Cross = MIN (inside the gear-contact range) | `MIN_POS`, `MAX_POS` |
 | FLYWHEEL (`Flywheel` wrapper) | **Step 1, no power** (works in init too): spin by hand the shooting way; both encoders ≥ `MIN_CHECK_TPS`, both positive = PASS. **Step 2, only after step 1 passed this session:** hold RB (≤ `FLYWHEEL_POWER_CAP`, ramp `FLYWHEEL_RAMP_PER_SEC`); power 0 above `FLYWHEEL_SPEED_CAP_TPS` or with no reading | `MOTOR1_DIRECTION` / `MOTOR2_DIRECTION` from the last hand-spin result; the largest motor 1 − motor 2 difference seen (data for `MISMATCH_TPS`, **not** a recommendation) |
 
+The step-1 check reads the **signed** speeds (`Flywheel.getSignedVelocity1Tps()` /
+`2Tps()`, review fix B1). Before that fix it read the absolute values, so it
+could never report a wrong direction; `FlywheelEncoderCheckSignTest` guards this.
+
 Flywheel telemetry: **"KEEP CLEAR: the flywheel coasts after release"**, and
 the time since power-off while the speed is above `COAST_THRESHOLD_TPS` (NaN =
 not shown). `SERVO_STEP = 0.01` is a UI choice, not a robot value. Wiring copied
@@ -494,3 +499,43 @@ from the wrappers: intake `RUN_WITHOUT_ENCODER` with no direction (as
 `Intake.init`); transfer `TransferMotor.DIRECTION` + `RUN_WITHOUT_ENCODER` (as
 `TransferMotor.init`). Init sends no power except `Flywheel.init()`'s power 0 (as
 every OpMode).
+
+---
+
+## V2DriftLogger ("Tune: V2 Drift Logger")
+
+> **TUNING ONLY.** Compiles; statistics unit-tested (`DriftFilterTest`); **NOT
+> verified on hardware.** Uses FTC Dashboard telemetry. **Sends NO actuator
+> commands**: no motor or servo is even looked up.
+
+Measures the two numbers the Pinpoint drift filter (`Utils/DriftFilter`) needs.
+
+**How to use it:** put the robot where the camera sees a tag, leave it
+**completely still**, press Init (still: `Pinpoint.init()` resets the pose and
+IMU), press Start, and let it run for several minutes. Cross restarts the
+measurement.
+
+| Number | How |
+|---|---|
+| **Q** (`SIGMA_X / Y_IN_PER_SQRT_SEC`) | Pinpoint x / y averaged over 1 s windows; `DriftFilter.randomWalkSigma` (differences between windows at lags 1, 2, 4, 8 s, divided by sqrt(lag)). Needs at least 9 windows; each lag is shown separately. |
+| **R** (`R_X / Y_IN2`) | Variance of the Limelight MegaTag 2 position, each new camera frame counted once. MegaTag 1 std is shown too. |
+
+It prints the 4 lines to paste into `DriftFilter.V2Config`. `INITIAL_VARIANCE_IN2`,
+`GATE`, `MAX_AGE_SEC`, `MAX_SPEED_IN_PER_SEC` and `MAX_OMEGA_DPS` are **not**
+measured: the team chooses them.
+
+**What it uses:** `Pinpoint.INSTANCE.init()` / `periodic()` / getters, and
+`Vision/Limelight` read-only: `initialize`, `setRobotOrientation(heading)` (MT2
+needs the yaw), `getRawResult()` (frame timestamp and staleness),
+`getMegaTagPose()`, `getMT1Pose()`. **Neither protected file is edited.**
+
+**Caveats:**
+- `Limelight.initialize()` starts the camera polling, and `Limelight.stop()` does
+  nothing in that class, so the camera keeps polling after the OpMode ends.
+- Whether the Pinpoint heading is the yaw the Limelight expects for MT2 is
+  **UNVERIFIED** (Limelight stage). A wrong yaw shifts the MT2 position but
+  should not change its spread much; compare with the MT1 line.
+- `Limelight.getMegaTagPose()` drops readings outside the 0-144 field or at the
+  raw origin, so those never reach the statistics.
+- The Q method reads a little low (see `Utils/README.md`).
+- The tag IDs and field conversion in `Limelight.java` are still DECODE's.

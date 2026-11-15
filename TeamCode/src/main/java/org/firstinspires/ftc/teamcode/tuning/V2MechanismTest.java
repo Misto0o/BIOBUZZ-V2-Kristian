@@ -217,7 +217,8 @@ public class V2MechanismTest extends OpMode {
     private void flywheelEncoderCheck() {
         Flywheel f = Flywheel.INSTANCE;
         f.update();
-        PairResult r = BringUpLogic.encoderPair(f.getVelocity1Tps(), f.getVelocity2Tps(), MIN_CHECK_TPS);
+        // Signed readings: getVelocity1Tps() / 2Tps() are absolute values and would hide a wrong direction.
+        PairResult r = BringUpLogic.encoderPair(f.getSignedVelocity1Tps(), f.getSignedVelocity2Tps(), MIN_CHECK_TPS);
         if (r == PairResult.PASS || r == PairResult.BOTH_NEGATIVE
                 || r == PairResult.MOTOR1_NEGATIVE || r == PairResult.MOTOR2_NEGATIVE) {
             lastDecisive = r;
@@ -347,10 +348,10 @@ public class V2MechanismTest extends OpMode {
             return;
         }
         telemetry.addLine("!!! KEEP CLEAR: the flywheel coasts after release (FLOAT) !!!");
-        PairResult live = BringUpLogic.encoderPair(f.getVelocity1Tps(), f.getVelocity2Tps(), MIN_CHECK_TPS);
+        PairResult live = BringUpLogic.encoderPair(f.getSignedVelocity1Tps(), f.getSignedVelocity2Tps(), MIN_CHECK_TPS);
         telemetry.addData("Step 1 (no power, spin by hand the shooting way)", live + ": " + BringUpLogic.encoderPairAdvice(live));
         telemetry.addData("Encoder check", encoderCheckPassed ? "PASSED this session" : "NOT PASSED (flywheel locked)");
-        telemetry.addData("motor 1 / 2 (tps)", String.format(Locale.US, "%.0f / %.0f", f.getVelocity1Tps(), f.getVelocity2Tps()));
+        telemetry.addData("motor 1 / 2 (tps, signed)", String.format(Locale.US, "%+.0f / %+.0f", f.getSignedVelocity1Tps(), f.getSignedVelocity2Tps()));
         telemetry.addData("power", String.format(Locale.US, "%.2f (cap %s, ramp %s, speed cap %s tps)", f.getLastPower(),
                 n3(FLYWHEEL_POWER_CAP), n3(FLYWHEEL_RAMP_PER_SEC), n3(FLYWHEEL_SPEED_CAP_TPS)));
         if (speedCapHit) telemetry.addLine("SPEED CAP / NO READING: power 0");

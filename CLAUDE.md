@@ -44,7 +44,6 @@ C:\Users\cryst\StudioProjects\FTC6183-Offseason-Kristian
 ## Match rules
 
 - No powered movement in TeleOp init or init_loop (G403). Servo commands start on Start.
-- No FTC Dashboard in robot code (R704.D). Dashboard is allowed only in OpModes marked TUNING ONLY.
 - At most 8 motors and 8 servos (R503). A robot may control at most 4 scoring elements (G407).
 - Dashboard: allowed in code for pit tuning (@Config, tuning OpModes). Competition OpModes must not send Dashboard telemetry or packets or start any camera stream. No laptop connected to the robot Wi-Fi during matches (R704.C). Whether the library merely being installed is allowed is unconfirmed; ask the FTA or Q&A.
 

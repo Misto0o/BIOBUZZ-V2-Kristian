@@ -46,6 +46,7 @@ public final class ShooterHardware {
         private boolean configured = false;
         private String error = "";
         private double v1 = Double.NaN, v2 = Double.NaN, measured = Double.NaN;
+        private double signed1 = Double.NaN, signed2 = Double.NaN; // before Math.abs (bring-up check only)
         private double lastPower = 0;
 
         /** Gets both motors; never throws for a missing one. Sends power 0 only (G403). */
@@ -55,6 +56,7 @@ public final class ShooterHardware {
             m1 = null;
             m2 = null;
             v1 = v2 = measured = Double.NaN;
+            signed1 = signed2 = Double.NaN;
             lastPower = 0;
             try {
                 DcMotorEx a = hardwareMap.get(DcMotorEx.class, MOTOR1_NAME);
@@ -79,10 +81,13 @@ public final class ShooterHardware {
         public void update() {
             if (!configured) {
                 v1 = v2 = measured = Double.NaN;
+                signed1 = signed2 = Double.NaN;
                 return;
             }
-            v1 = Math.abs(m1.getVelocity());
-            v2 = Math.abs(m2.getVelocity());
+            signed1 = m1.getVelocity();
+            signed2 = m2.getVelocity();
+            v1 = Math.abs(signed1);
+            v2 = Math.abs(signed2);
             measured = measuredTps(v1, v2, MISMATCH_TPS);
         }
 
@@ -101,6 +106,12 @@ public final class ShooterHardware {
         public String getError() { return error; }
         public double getVelocity1Tps() { return v1; }
         public double getVelocity2Tps() { return v2; }
+        /**
+         * Motor 1 / 2 speed WITH its sign (getVelocity() before Math.abs), NaN if not configured.
+         * Only for the bring-up direction check (tuning/V2MechanismTest); control uses the values above.
+         */
+        public double getSignedVelocity1Tps() { return signed1; }
+        public double getSignedVelocity2Tps() { return signed2; }
         /** Average of both, or NaN (not configured, or encoder mismatch). */
         public double getMeasuredTps() { return measured; }
         /** True when both readings exist but differ by more than MISMATCH_TPS. */
