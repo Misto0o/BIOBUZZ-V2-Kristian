@@ -73,6 +73,12 @@ public class V2ShooterDataCollection extends OpMode {
     public static double readyTolTps = Double.NaN;
     public static double dropTolTps = Double.NaN;
     public static double readyHoldSec = Double.NaN;
+    /**
+     * Hard overspeed cutoff on either encoder, ticks/s (review Fix 2). NaN = flywheel refuses to run.
+     * Copy the value you trust to V2TeleOp.FLYWHEEL_MAX_TPS. The mismatch limit is
+     * Flywheel.MISMATCH_TPS (NaN = runs, never READY).
+     */
+    public static double maxTps = Double.NaN;
 
     public static final String FILE_PATH = "/sdcard/FIRST/v2_shot_points.txt";
     private static final double TRIGGER_PRESSED = 0.3;
@@ -82,7 +88,7 @@ public class V2ShooterDataCollection extends OpMode {
 
     private FlywheelController ctl;
     private String ctlError = "";
-    private double cTps, cBand, cReady, cDrop, cHold; // values the controller was built with
+    private double cTps, cBand, cReady, cDrop, cHold, cMax; // values the controller was built with
     private FlywheelController.Output out;
     private boolean flywheelOn = false, wasReady = false;
     private final ShotLog log = new ShotLog();
@@ -149,7 +155,9 @@ public class V2ShooterDataCollection extends OpMode {
         // Flywheel.
         Flywheel.INSTANCE.update();
         RobotMode mode = flywheelOn ? RobotMode.SHOOT : RobotMode.INTAKE;
-        out = ctl == null ? null : ctl.update(mode, getRuntime(), 0, Flywheel.INSTANCE.getMeasuredTps());
+        // Both encoder readings (review Fix 2): control on the faster, READY needs both.
+        out = ctl == null ? null : ctl.update(mode, getRuntime(), 0,
+                Flywheel.INSTANCE.getVelocity1Tps(), Flywheel.INSTANCE.getVelocity2Tps());
         Flywheel.INSTANCE.setPower(out == null ? 0 : out.power);
         boolean ready = out != null && out.ready;
         if (ready && !wasReady) gamepad1.rumbleBlips(1);
@@ -221,7 +229,7 @@ public class V2ShooterDataCollection extends OpMode {
 
     private boolean settingsChanged() {
         return !same(cTps, targetTps) || !same(cBand, bangBandTps) || !same(cReady, readyTolTps)
-                || !same(cDrop, dropTolTps) || !same(cHold, readyHoldSec);
+                || !same(cDrop, dropTolTps) || !same(cHold, readyHoldSec) || !same(cMax, maxTps);
     }
 
     /** One-point table (0 in -> targetTps), queried at distance 0: a fixed tuning speed. */
@@ -231,6 +239,7 @@ public class V2ShooterDataCollection extends OpMode {
         cReady = readyTolTps;
         cDrop = dropTolTps;
         cHold = readyHoldSec;
+        cMax = maxTps;
         ctl = null;
         ctlError = "";
         wasReady = false;
@@ -242,6 +251,8 @@ public class V2ShooterDataCollection extends OpMode {
             c.readyTolTps = cReady;
             c.dropTolTps = cDrop;
             c.readyHoldSec = cHold;
+            c.maxTps = cMax;
+            c.mismatchTps = Flywheel.MISMATCH_TPS;
             ctl = new FlywheelController(c, t);
         } catch (IllegalArgumentException e) {
             ctlError = String.valueOf(e.getMessage()); // flywheel stays at power 0
@@ -288,6 +299,8 @@ public class V2ShooterDataCollection extends OpMode {
             telemetry.addData("Motor 1 / 2 (tps)", "%.0f / %.0f", f.getVelocity1Tps(), f.getVelocity2Tps());
             telemetry.addData("Average (tps) / RPM", "%.0f / %.0f", f.getMeasuredTps(), f.getRpm());
             if (f.isMismatch()) telemetry.addLine("ENCODER MISMATCH: power 0");
+            if (Double.isNaN(maxTps)) telemetry.addLine("maxTps UNSET: flywheel off");
+            if (Double.isNaN(Flywheel.MISMATCH_TPS)) telemetry.addLine("MISMATCH_TPS UNSET: never READY");
             telemetry.addData("Power", "%.2f", f.getLastPower());
         }
 

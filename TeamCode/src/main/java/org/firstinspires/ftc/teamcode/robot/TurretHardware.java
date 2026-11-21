@@ -5,6 +5,8 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import org.firstinspires.ftc.teamcode.Utils.TurretControl.GuardConfig;
+import org.firstinspires.ftc.teamcode.Utils.TurretControl.GuardStatus;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.RawAngleSource;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretController;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
@@ -30,6 +32,9 @@ public final class TurretHardware {
      * - init() always builds a fresh, UNHOMED turret. Homed state only carries over from AUTO
      *   through snapshot()/restore(), which checks the encoder hasn't moved.
      * - Limits are NaN and gains are 0 until measured/tuned, so the turret cannot move yet.
+     * - Runaway / stale guard (review Fix 3) inside TurretLoop: power 0 and a latched status on
+     *   motion against the power, a growing error, or power with no motion (stale / unplugged
+     *   encoder). Cleared only by re-homing. While its thresholds are NaN the turret never moves.
      *
      * (Old robot, for reference only: a DC motor named "turret" and an analog encoder named
      * "turretEncoder". Not used here.)
@@ -65,6 +70,20 @@ public final class TurretHardware {
         public static final double KD = 0.0;
         public static final double MAX_POWER = 0.0;
 
+        // ── Runaway / stale guard (review Fix 3; ALL UNVERIFIED; any NaN = the turret refuses to move) ──
+        // Find them with "Tune: V2 Turret" (RUNAWAY_OPPOSITE_DEG / RUNAWAY_ERROR_GROWTH_DEG there have the
+        // same meaning). Each must exceed normal overshoot / coast; see tuning/README.md.
+        /** Net motion against the power's direction that trips RUNAWAY, turret degrees. */
+        public static final double RUNAWAY_OPPOSITE_DEG = Double.NaN;
+        /** Error growth while pushing toward a fixed target that trips RUNAWAY, turret degrees. */
+        public static final double RUNAWAY_ERROR_GROWTH_DEG = Double.NaN;
+        /** Time pushing at >= STALL_MIN_POWER without moving STALL_MIN_MOVE_DEG that trips STALE, seconds. */
+        public static final double STALL_SEC = Double.NaN;
+        /** Motion that proves the turret responds, turret degrees. */
+        public static final double STALL_MIN_MOVE_DEG = Double.NaN;
+        /** Power at or above which the turret is expected to move (0..1]. Below it, no stall check. */
+        public static final double STALL_MIN_POWER = Double.NaN;
+
         public static final TurretServos INSTANCE = new TurretServos();
         private TurretServos() {}
 
@@ -89,7 +108,9 @@ public final class TurretHardware {
                     encoder,
                     new TurretEncoderTracker(RATIO, ENCODER_SIGN),
                     new TurretController(KP, KD, MAX_POWER),
-                    this::setAllServos);
+                    this::setAllServos,
+                    new GuardConfig(RUNAWAY_OPPOSITE_DEG, RUNAWAY_ERROR_GROWTH_DEG,
+                            STALL_SEC, STALL_MIN_MOVE_DEG, STALL_MIN_POWER)); // review Fix 3
             loop.setLimits(MIN_DEG, MAX_DEG);
             lastNanos = 0;
         }
@@ -133,6 +154,11 @@ public final class TurretHardware {
 
         public double getLastPower() {
             return loop == null ? 0.0 : loop.getLastPower();
+        }
+
+        /** Runaway / stale guard status (review Fix 3); null if not initialized. */
+        public GuardStatus getGuardStatus() {
+            return loop == null ? null : loop.getGuardStatus();
         }
 
         public TurretEncoderTracker.Snapshot snapshot() {

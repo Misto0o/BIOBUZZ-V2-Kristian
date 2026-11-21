@@ -165,6 +165,8 @@ robot configuration, or be changed here.
 | `MIN_DEG`, `MAX_DEG` | NaN | Software limits. **NaN = unset = the turret will not move.** |
 | `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint point, inches (forward +, left +). Moved here from V2TeleOp in Stage F5 so V2TeleOp (aim + shot distance) and the shooter tuning OpMode use the same value. UNVERIFIED |
 | `KP`, `KD`, `MAX_POWER` | 0.0 | **Placeholders, not tuned values.** 0 means no output even when homed. |
+| `RUNAWAY_OPPOSITE_DEG`, `RUNAWAY_ERROR_GROWTH_DEG` | NaN | Runaway guard (review Fix 3), same meaning as in **Tune: V2 Turret**: motion against the power / error growth that trips. Must exceed normal overshoot. **Any NaN = the turret never moves.** UNVERIFIED |
+| `STALL_SEC`, `STALL_MIN_MOVE_DEG`, `STALL_MIN_POWER` | NaN | Stale guard (review Fix 3): pushing at ≥ `STALL_MIN_POWER` for `STALL_SEC` without moving `STALL_MIN_MOVE_DEG` trips `STALE_NO_MOTION`. **Any NaN = the turret never moves.** UNVERIFIED |
 
 **Key methods**
 - `init(HardwareMap)`: gets the 3 servos (and sets their directions) and the
@@ -184,13 +186,19 @@ robot configuration, or be changed here.
   any power**. Safe in init_loop (G403). `V2TeleOp` calls it every init loop.
 - `snapshot()` / `restore(snapshot, toleranceDeg)`: AUTO → TeleOp handoff
   (tolerance in encoder degrees, UNVERIFIED).
-- `isHomed()`, `getAngleDeg()` (NaN until homed), `getLastPower()`.
+- `isHomed()`, `getAngleDeg()` (NaN until homed), `getLastPower()`,
+  `getGuardStatus()` (review Fix 3; null before `init()`).
+- **Runaway / stale guard (review Fix 3)** inside `TurretLoop`: power 0 and a
+  **latched** status on motion against the power, a growing error, power with no
+  motion (stale / unplugged encoder, jam) or an invalid reading while homed.
+  Cleared only by re-homing (in V2TeleOp: restart the OpMode and hold Cross in
+  init). See `Utils/README.md`.
 - Before `init()`, every method is safe: it does nothing, or returns
   NaN / false / `Snapshot.NONE`.
 
 **Why it can't move yet:** it needs **all** of these: homed, limits set (not
-NaN), a target set, and nonzero gains. Today the limits are NaN and the gains
-are 0.
+NaN), a target set, nonzero gains, and all five guard thresholds set (review
+Fix 3). Today the limits and thresholds are NaN and the gains are 0.
 
 **Gotchas**
 - CRServos at power 0 don't hold position; the turret can be pushed.
@@ -219,6 +227,7 @@ change the one line in `TurretServos.init()` (in `TurretHardware.java`) that cre
 - Software limits `MIN_DEG` / `MAX_DEG`.
 - Home angle and position (`HOME_ANGLE_DEG = 0.0`, facing robot-forward).
 - Gains `KP`, `KD`, `MAX_POWER`.
+- Guard thresholds `RUNAWAY_*` and `STALL_*` (review Fix 3).
 - Handoff tolerance (encoder degrees).
 
 ---
@@ -356,7 +365,7 @@ servo that moves over the gear-contact range.
 | `MOTOR1_DIRECTION` | `REVERSE` | Same effect as the old robot's `-power` on motor 1. UNVERIFIED |
 | `MOTOR2_DIRECTION` | `FORWARD` | Same effect as the old robot's `+power` on motor 2. UNVERIFIED |
 | `TICKS_PER_REV` | **NaN** | Telemetry RPM only; NaN shows RPM as NaN. |
-| `MISMATCH_TPS` | **NaN** | Max allowed \|v1 − v2\| (ticks/s). NaN = check disabled. |
+| `MISMATCH_TPS` | **NaN** | Max allowed \|v1 − v2\| (ticks/s). **Required** (review Fix 2): beyond it `FlywheelController` gives power 0 (`ENCODER_MISMATCH`); **NaN = the flywheel runs but is never READY**. UNVERIFIED |
 
 - `init(HardwareMap)`: gets **both** motors in one try/catch. If either is
   missing, `isConfigured()` is false, `getError()` says why, and **nothing is ever
@@ -364,9 +373,12 @@ servo that moves over the gear-contact range.
   directions (one constant per motor, no sign tricks) and `RUN_WITHOUT_ENCODER`,
   then sends **power 0 only** (G403).
 - `update()`: call once per loop. Reads `abs(getVelocity())` (ticks/s) from
-  **both** motors. `getMeasuredTps()` is their **average**, or NaN if not
-  configured or `isMismatch()` (both readings differ by more than `MISMATCH_TPS`,
-  e.g. an unplugged encoder reading 0). NaN makes the controller send 0.
+  **both** motors. **Control gets both readings** (`getVelocity1Tps()`,
+  `getVelocity2Tps()`; review Fix 2: `FlywheelController` controls on the faster
+  one and needs both in tolerance for READY). `getFasterTps()` is the faster
+  reading (for speed caps, e.g. the Mechanism Test). `getMeasuredTps()` is their
+  **average** (NaN if not configured or `isMismatch()`), **telemetry only**: with
+  one dead encoder it reads half the real speed (review R1), so never control on it.
 - `setPower(0..1)`: the same power to both motors; NaN sends 0; outside 0..1
   throws. `stop()` = `setPower(0)`. Getters: `getVelocity1Tps()`,
   `getVelocity2Tps()` (absolute values), `getRpm()`, `getLastPower()`.
@@ -374,11 +386,14 @@ servo that moves over the gear-contact range.
   readings **with their sign** (before `abs`), NaN if not configured. Only for the
   bring-up direction check in `tuning/V2MechanismTest`; control still uses the
   absolute values, so TeleOp behavior is unchanged.
-- Pure helpers `measuredTps`, `isMismatch`, `powerFor`, `rpm` are unit-tested.
+- Pure helpers `measuredTps`, `fasterTps`, `isMismatch`, `powerFor`, `rpm` are unit-tested.
+  (`ShooterHardwareTest.nanMismatchDisablesCheck` still asserts that the average of
+  0 and 1000 is 500 with the check off; that is now a telemetry value only.)
 
 **Changes from the old robot (flagged):**
-- Speed is read from **both** motors and the **average** is used for control;
-  the old `Turret.getVelocity()` read **motor 1 only**. Telemetry (Part 4) shows both.
+- Speed is read from **both** motors and both readings go to the controller
+  (faster one for bang-bang, review Fix 2); the old `Turret.getVelocity()` read
+  **motor 1 only**. Telemetry (Part 4) shows both.
 - The run mode is set to `RUN_WITHOUT_ENCODER` explicitly; the old code never
   set a run mode. The encoder is still read.
 - Directions are set with `setDirection` instead of sending `-power` / `+power`.
@@ -426,7 +441,7 @@ If the hood gear slips or the physical zero shifts:
 
 ### Open assumptions (all UNVERIFIED)
 - Names `shoot1`, `shoot2`, `hood`; both motor directions; ticks per rev.
-- That both motors drive the flywheel together (so the average is the flywheel speed).
+- That both motors drive the flywheel together (so each encoder reads the flywheel speed).
 - `MISMATCH_TPS`, `MIN_POS`, `MAX_POS`, and where the gear-contact range ends.
 
 ---

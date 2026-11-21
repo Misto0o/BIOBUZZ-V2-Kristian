@@ -17,13 +17,16 @@ public final class ShooterHardware {
     private ShooterHardware() {}
 
     /**
-     * Two flywheel motors (DcMotorEx with encoders). Speed is read from BOTH motors and the average
-     * is used for control (change from the old robot, which read motor 1 only).
+     * Two flywheel motors (DcMotorEx with encoders). Speed is read from BOTH motors (change from the
+     * old robot, which read motor 1 only). Control gets BOTH readings (review Fix 2:
+     * FlywheelController controls on the faster one); the average is for telemetry only, because
+     * with one dead encoder it reads half the real speed (review R1).
      *
      * Safety:
      * - init() sends power 0 only (G403) and sets FLOAT, directions and RUN_WITHOUT_ENCODER.
      * - If either motor is missing, nothing is ever sent (never one motor alone).
-     * - Encoder mismatch beyond MISMATCH_TPS makes the measured speed NaN (controller then gives 0).
+     * - Encoder mismatch beyond MISMATCH_TPS: FlywheelController gives power 0 (ENCODER_MISMATCH);
+     *   while MISMATCH_TPS is NaN the flywheel runs but is never READY.
      */
     public static final class Flywheel {
 
@@ -36,7 +39,11 @@ public final class ShooterHardware {
         public static final DcMotorSimple.Direction MOTOR2_DIRECTION = DcMotorSimple.Direction.FORWARD;
         /** Encoder ticks per flywheel revolution; telemetry RPM only. NaN = RPM shows NaN. */
         public static final double TICKS_PER_REV = Double.NaN;
-        /** Max allowed |v1 - v2|, ticks/s, before the reading is distrusted. NaN = check disabled. */
+        /**
+         * Max allowed |v1 - v2|, ticks/s, before the readings are distrusted. REQUIRED (review Fix 2):
+         * NaN = the flywheel runs but is never READY in V2TeleOp. UNVERIFIED; the Mechanism Test
+         * FLYWHEEL step 2 shows the largest difference seen.
+         */
         public static final double MISMATCH_TPS = Double.NaN;
 
         public static final Flywheel INSTANCE = new Flywheel();
@@ -112,8 +119,13 @@ public final class ShooterHardware {
          */
         public double getSignedVelocity1Tps() { return signed1; }
         public double getSignedVelocity2Tps() { return signed2; }
-        /** Average of both, or NaN (not configured, or encoder mismatch). */
+        /**
+         * Average of both, or NaN (not configured, or encoder mismatch). TELEMETRY ONLY: never use it
+         * for control or a speed cap (one dead encoder halves it, review R1). Use getFasterTps().
+         */
         public double getMeasuredTps() { return measured; }
+        /** The faster of the two readings (review Fix 2), for speed caps; NaN if not configured. */
+        public double getFasterTps() { return fasterTps(v1, v2); }
         /** True when both readings exist but differ by more than MISMATCH_TPS. */
         public boolean isMismatch() { return isMismatch(v1, v2, MISMATCH_TPS); }
         public double getRpm() { return rpm(measured, TICKS_PER_REV); }
@@ -124,6 +136,16 @@ public final class ShooterHardware {
             if (Double.isNaN(v1) || Double.isNaN(v2)) return Double.NaN;
             if (isMismatch(v1, v2, mismatchTps)) return Double.NaN;
             return (v1 + v2) / 2.0;
+        }
+
+        /**
+         * Pure: the faster of v1 and v2 (review Fix 2). One NaN reading = the other one; both NaN = NaN.
+         * A dead encoder (reading 0) can't lower it, so a cap on it can't be fooled.
+         */
+        public static double fasterTps(double v1, double v2) {
+            if (Double.isNaN(v1)) return v2;
+            if (Double.isNaN(v2)) return v1;
+            return Math.max(v1, v2);
         }
 
         /** Pure: mismatch check; false if mismatchTps is NaN (disabled) or a reading is NaN. */

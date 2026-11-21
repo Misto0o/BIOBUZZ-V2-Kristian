@@ -42,6 +42,16 @@ public class ShooterHardwareTest {
     }
 
     @Test
+    public void fasterTpsIgnoresADeadEncoder() {   // review Fix 2
+        assertEquals(1000, Flywheel.fasterTps(0, 1000), 0.0);
+        assertEquals(1000, Flywheel.fasterTps(1000, 0), 0.0);
+        assertEquals(1010, Flywheel.fasterTps(990, 1010), 0.0);
+        assertEquals(700, Flywheel.fasterTps(NaN, 700), 0.0);
+        assertEquals(700, Flywheel.fasterTps(700, NaN), 0.0);
+        assertTrue(Double.isNaN(Flywheel.fasterTps(NaN, NaN)));
+    }
+
+    @Test
     public void placeholderMismatchIsDisabled() {
         assertFalse(Flywheel.isMismatch(0, 1000, Flywheel.MISMATCH_TPS));
     }

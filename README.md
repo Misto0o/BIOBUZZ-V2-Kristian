@@ -108,6 +108,14 @@ Nothing in this repo has been tested on the V2 robot yet.
     `AnalogTurretEncoder` (**assumes** an analog encoder). Used by `V2TeleOp`.
     It can't move the turret yet on purpose: the limits are NaN and the
     gains are 0.
+  - **Runaway / stale guard (review Fix 3), logic unit-tested, NOT verified on
+    the robot:** inside `TurretLoop`, power 0 and a latched status
+    (`RUNAWAY_*`, `STALE_*`) on motion against the power, a growing error, power
+    with no motion (stale / unplugged encoder) or an invalid reading; cleared only
+    by re-homing (restart the OpMode, hold Cross in init). Its five thresholds in
+    `TurretServos` (`RUNAWAY_*`, `STALL_*`) are NaN, and **while any is NaN the
+    V2TeleOp turret never moves** (`TURRET GUARD UNSET`). New
+    `TurretTuning.StallDetector` ("power but no motion").
   - Tuning (Stage G): **Tune: V2 Turret** (`tuning/V2TurretTuning`, logic in
     `Utils/TurretTuning`) homes by holding Cross, records the limits by hand,
     checks the ratio, encoder sign and servo directions (all-three and
@@ -129,8 +137,14 @@ Nothing in this repo has been tested on the V2 robot yet.
   (`TABLE_EMPTY`). The old `ShooterTables` / `Turret` are unchanged and unused by V2.
   - Fallback speed for an unknown distance (Stage F Part 2): `fallbackTps`, NaN = off.
   - Hardware (Stage F Part 2), compiles, NOT verified: `robot/ShooterHardware.java`
-    (nested classes): `Flywheel` (2 motors, FLOAT, power 0 in init, speed =
-    average of both encoders) and `Hood` (limits NaN, so it sends nothing).
+    (nested classes): `Flywheel` (2 motors, FLOAT, power 0 in init, both
+    encoder readings go to the controller) and `Hood` (limits NaN, so it sends nothing).
+  - **Two-encoder safety (review Fix 2), unit-tested, NOT verified on the robot:**
+    bang-bang on the **faster** encoder (a dead or stuck-low encoder can't cause
+    overspeed), READY needs **both** in tolerance, power 0 on `OVERSPEED`
+    (`FLYWHEEL_MAX_TPS`) and `ENCODER_MISMATCH` (`Flywheel.MISMATCH_TPS`).
+    **`FLYWHEEL_MAX_TPS` NaN = the flywheel refuses to run; `MISMATCH_TPS` NaN =
+    it runs but is never READY.** Both are NaN today.
     Used by `V2TeleOp` and the tuning OpMode.
   - TeleOp (Stage F Part 4): the flywheel runs only in SHOOT; **the gate and
     transfer wait for flywheel READY** when the flywheel is configured. With
@@ -156,7 +170,8 @@ Nothing in this repo has been tested on the V2 robot yet.
   on the robot.** `Utils/DriftFilter.java`: a per-axis Kalman filter that
   estimates Pinpoint drift from vision positions. Every production value is NaN,
   so it passes the Pinpoint value through. **Tune: V2 Drift Logger** (`tuning/`,
-  no actuator commands) measures its Q and R on a still robot. `REVIEW_REPORT.md`
+  no actuator commands) measures its Q and R on a still robot; Q is corrected for
+  the 1 s window averaging (review Fix 1, the team's own correction). `REVIEW_REPORT.md`
   has the code review and the open decisions from this run.
 - **V2 intake / transfer / gate: logic only (Stage E Part 1), unit-tested, NOT
   verified on the robot.** `Utils/IntakeLogic.java` (nested classes

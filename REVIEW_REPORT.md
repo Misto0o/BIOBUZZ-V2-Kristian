@@ -368,3 +368,254 @@ have no hardware, Dashboard or Android imports.
 - READMEs were not re-verified sentence by sentence; only the claims listed in Stream 0.
 - `README.md` and `BUILD_DAY_CHECKLIST.md` still carry their older wording elsewhere (for example
   the checklist header says "Stage I"); I only added to them.
+
+---
+
+## Fix run (2026-11-14, on top of `e3e2579`) - INCOMPLETE: stopped by the usage limit
+
+### Fix 1 - drift sigma estimator bias: DONE
+- Hypothesis verified by seeded simulation (400 runs x 300 s at 50 Hz per lag, RMS of differences):
+
+| Lag | raw / true (measured) | predicted sqrt(1 - 1/(3L)) | corrected / true |
+|---|---|---|---|
+| 1 | 0.8156 | 0.8165 | 0.9989 |
+| 2 | 0.9114 | 0.9129 | 0.9983 |
+| 4 | 0.9559 | 0.9574 | 0.9984 |
+| 8 | 0.9746 | 0.9789 | 0.9956 |
+
+- Combined (average of 4 lags): corrected 0.9988 x true, raw 0.9155 x true. One 600 s run: worst
+  error of 20 seeds 8.9%.
+- Change: `DriftFilter.randomWalkSigma` is now corrected; new `randomWalkSigmaRaw`,
+  `lagSigmaCorrected`, `windowAverageBias`; `lagSigma` unchanged (raw). The drift logger shows
+  corrected per-lag values, pastes the corrected value and shows the raw one for comparison.
+- Tests: new `DriftSigmaBiasTest` (7 tests; tolerances: 2% averaged over 400 runs per lag, 15% for
+  one 10-minute run). No existing test changed.
+- Files: `Utils/DriftFilter.java`, `tuning/V2DriftLogger.java`, `Utils/README.md`,
+  `tuning/README.md` (note appended at the END of each file, not merged into its section),
+  `test/.../Utils/DriftSigmaBiasTest.java`.
+- Result before the logger/README edits: compile `BUILD SUCCESSFUL`, **497 tests in 37 classes, 0 failures**.
+- Unsure: with 1 sample per window the correction over-reads by 22% (a loop slower than the
+  window); lag 8 is 0.4% further low than predicted (small-sample RMS bias);
+  `WindowAverager` windows can be one loop period wider than 1 s (not corrected).
+
+### Fix 2 (flywheel overspeed) and Fix 3 (turret runaway / stale): NOT STARTED (no code changed)
+Design notes only, for whoever resumes:
+- Fix 2: `FlywheelController.update(..., v1, v2)` controlling on the FASTER reading; READY needs both
+  within tolerance; `maxTps` NaN = CONFIG_UNSET power 0; new statuses ENCODER_MISMATCH, OVERSPEED;
+  `mismatchTps` NaN = runs but never READY. The fixtures of `FlywheelControllerTest`,
+  `FlywheelFallbackTest` and `ShooterCycleTest` would need `maxTps` / `mismatchTps` set (no assertion
+  change). `ShooterHardwareTest.nanMismatchDisablesCheck` (`measuredTps(0, 1000, NaN) == 500`) is the
+  assertion that encodes the unsafe average; plan was to leave it and stop using the average for control.
+- Fix 3: `RunawayDetector` has no "power but no motion" check, so a stale check must be added next to
+  it; plan was a guard inside `TurretControl.TurretLoop` (NaN thresholds = power 0), reset by `home()`.
+- FINAL doc sync (`BUILD_DAY_CHECKLIST.md`, root `README.md`) NOT done.
+
+---
+
+## Resume run (2026-11-20, on top of `e3e2579`, still uncommitted)
+
+The prompt file `C:\Users\cryst\OneDrive\Desktop\resume-prompt.txt` was **empty (0 bytes)**; the
+instructions were taken from the text pasted in the same message. Fix 1 was not redone.
+Baseline before any change: compile `BUILD SUCCESSFUL`; **497 tests in 37 classes, 0 failures**
+(this also confirms the Fix 1 logger/README edits compile and pass).
+
+### Fix 2 - flywheel overspeed with a dead or mismatched encoder: DONE
+
+**Requirement:** a dead, unplugged or stale encoder on one motor must never make the healthy
+motor go above the target.
+
+**Design (`Utils/ShooterLogic.FlywheelController`):**
+- New `update(mode, nowSec, distanceIn, tps1, tps2)` takes **both** readings. Bang-bang runs on
+  the **faster** reading, so a low, dead (0) or stuck-low reading can't raise the power.
+- READY uses the **larger** of the two errors, so both motors must be in tolerance.
+- New `Config.maxTps` (NaN = refuses to run: power 0, `CONFIG_UNSET`) and `Config.mismatchTps`
+  (beyond it: power 0, `ENCODER_MISMATCH`; NaN = runs but **never READY**).
+- New statuses: `TARGET_ABOVE_MAX` (table / fallback target above `maxTps`: power 0),
+  `OVERSPEED` (either reading above `maxTps`: power 0), `ENCODER_MISMATCH` (one reading NaN, or
+  the difference is above `mismatchTps`: power 0). Not latched: re-checked every loop.
+- Order: NOT_SHOOT_MODE, TABLE_EMPTY, NO_TARGET_DISTANCE, CONFIG_UNSET (band or maxTps NaN),
+  TARGET_ABOVE_MAX, SPINNING_UP (both NaN), ENCODER_MISMATCH (one NaN), OVERSPEED,
+  ENCODER_MISMATCH (difference), then bang-bang with CONFIG_UNSET (ready settings or
+  mismatchTps NaN) / SPINNING_UP / READY.
+- The old `update(mode, nowSec, distanceIn, measuredTps)` and `cycleStep(..., measuredTps, ...)`
+  are kept and use the one reading for **both** motors (documented: never pass an average).
+  A test checks they give exactly the same result as passing the value twice.
+
+**Wiring:**
+- `teleop/V2TeleOp`: new `FLYWHEEL_MAX_TPS = NaN` (UNVERIFIED); `mismatchTps = Flywheel.MISMATCH_TPS`;
+  passes `getVelocity1Tps()` / `getVelocity2Tps()` to the two-reading `cycleStep`. Telemetry shows
+  target / **faster** reading and `FLYWHEEL_MAX_TPS UNSET` / `MISMATCH_TPS UNSET` lines.
+- `tuning/V2ShooterDataCollection`: new Dashboard value `maxTps` (NaN), `mismatchTps` from
+  `Flywheel.MISMATCH_TPS`, both readings to the controller, the same two UNSET lines.
+- `tuning/V2MechanismTest`: the FLYWHEEL step 2 speed cap and the coast timer now use the
+  **faster** reading (R1 said the cap was also on the average).
+- `robot/ShooterHardware.Flywheel`: new `getFasterTps()` and pure `fasterTps(v1, v2)`.
+  `getMeasuredTps()` (average) is documented as telemetry only.
+
+**Behavior change you should know about:** with today's placeholders nothing changes on the
+robot (the flywheel was already off: empty tables, NaN band). Once the tables and band are set,
+the flywheel **also needs `FLYWHEEL_MAX_TPS`** to run, and **`MISMATCH_TPS`** to ever be READY
+(so SHOOT won't feed without the fire override until it is set). The same holds in
+**Tune: V2 Shooter Data** (`maxTps`): points can't be logged until `MISMATCH_TPS` is set.
+
+**Tests:**
+- New `FlywheelTwoEncoderTest` (21 tests): a fake flywheel with one encoder at 0 (both
+  sides, with and without `mismatchTps`), stuck low (300), stuck high (1200 and above maxTps);
+  both NaN; one NaN; mismatch at and beyond the limit; overspeed on either encoder and recovery;
+  target above max (table and fallback); bang-bang on the faster reading; maxTps NaN refuses;
+  mismatchTps NaN runs but never READY; defaults NaN; invalid values throw; READY needs both;
+  READY drops on either; one-reading overload equals two equal readings; `cycleStep` with a dead
+  encoder gives power 0 and not ready. One test runs the OLD average behavior through the new
+  controller (both readings halved) and shows the real speed reaching ~2x target, for the record.
+- New `ShooterHardwareTest.fasterTpsIgnoresADeadEncoder` (1 test).
+- **Fixture changes, no assertion changed:** `FlywheelControllerTest.cfg()`,
+  `FlywheelFallbackTest.cfg()` and `ShooterCycleTest.build()` now set `maxTps = 5000` and
+  `mismatchTps = 50` (TEST values, above every speed those tests use, max 1600). Without them every
+  test that expects the flywheel to run would get `CONFIG_UNSET` with power 0, which is the new
+  required-setting rule, not a regression.
+- **`ShooterHardwareTest.nanMismatchDisablesCheck` was NOT changed.** It asserts
+  `measuredTps(0, 1000, NaN) == 500`, the unsafe average, but after this fix that average is no
+  longer used for control or for any cap (only telemetry), so the assertion now describes a
+  telemetry value and is still true. I used the extra authorization for nothing.
+- Two of my own new test expectations were wrong before the first run and were corrected
+  before running: the fake flywheel's +80 / -20 steps made bang-bang oscillate wider than the
+  ready tolerance (changed to +20 / -5), and (990, MAX+1) gives `OVERSPEED`, not
+  `ENCODER_MISMATCH`, because overspeed is checked first. The first actual run passed.
+
+**Results:** compile `BUILD SUCCESSFUL`; **519 tests in 38 classes, 0 failures, 0 errors,
+0 skipped** (497 + 22).
+
+**Docs:** `Utils/README.md` (FlywheelController, cycleStep), `robot/README.md` (Flywheel),
+`teleop/README.md` (telemetry, `FLYWHEEL_MAX_TPS`), `tuning/README.md` (Shooter Data `maxTps`,
+Mechanism Test cap and coast timer).
+
+**Not verified / unsure:**
+- Nothing ran on a robot. That both motors turn one wheel (so each encoder reads the wheel speed)
+  is still an assumption (`robot/README.md`).
+- With a dead encoder and `MISMATCH_TPS` set, the flywheel cycles on and off near
+  `MISMATCH_TPS` (non-latching). Safe (far below target) but noisy; latching until SHOOT is left
+  would be a later choice.
+- `ENCODER_MISMATCH` during a fast spin-up: if the two encoders lag each other by more than
+  `MISMATCH_TPS` while accelerating, power drops for that loop. Pick `MISMATCH_TPS` from the
+  Mechanism Test's largest difference **during spin-up**, not only at steady speed.
+
+### Fix 3 - turret runaway and stale-encoder protection in the match path: DONE
+
+**Requirement:** in the turret loop used by V2TeleOp, power applied with no angle change
+(stale / unplugged encoder) or motion against the command sends power 0 and a status latches
+until re-homed or the OpMode restarts; with NaN thresholds the turret refuses to move.
+
+**Design:**
+- `Utils/TurretTuning.StallDetector` (new, next to `RunawayDetector`, which has no
+  "power but no motion" check): while |power sent last loop| >= `minPower` with the same sign,
+  the angle must move `minMoveDeg` within `stallSec`, else it trips and latches. Smaller power,
+  a sign change or an unknown angle restart the window, so the slow final approach to a target
+  can't trip it. NaN thresholds never trip; `thresholdsValid()`.
+- `Utils/TurretControl`: new `GuardConfig` (5 thresholds, `UNSET` = all NaN) and `GuardStatus`
+  (`OK`, `THRESHOLDS_UNSET`, `RUNAWAY_OPPOSITE_MOTION`, `RUNAWAY_ERROR_GROWING`,
+  `STALE_NO_MOTION`, `STALE_ENCODER_INVALID`).
+- **The guard is inside `TurretLoop.update()`**: after `tracker.update`, if the config is not
+  valid -> power 0 (`THRESHOLDS_UNSET`). While homed and not tripped: an invalid (NaN) reading
+  latches `STALE_ENCODER_INVALID` (this is review R2's "ignores `lastReadingValid()`"); then the
+  existing `RunawayDetector` (reused, not copied; fed the target clamped into the limits) and
+  the new `StallDetector`, both with the power sent on the previous loop. A trip sends 0 and
+  latches. **Cleared by a successful `home()` or `restore()`** (a failed home keeps it), or a new
+  loop (OpMode restart). Not homed = no checks (the controller already gives 0).
+- The old 4-argument `TurretLoop` constructor now means `GuardConfig.UNSET` (never moves). The new
+  5-argument one takes the thresholds.
+- `robot/TurretHardware.TurretServos`: new constants `RUNAWAY_OPPOSITE_DEG`,
+  `RUNAWAY_ERROR_GROWTH_DEG`, `STALL_SEC`, `STALL_MIN_MOVE_DEG`, `STALL_MIN_POWER`, all **NaN,
+  UNVERIFIED**; `init()` passes them; new `getGuardStatus()`.
+- `teleop/V2TeleOp`: telemetry `TURRET GUARD UNSET (...): power 0`, `TURRET <trip>: power 0 until
+  re-homed ...`, or `Turret guard OK`. Homing still only happens in init (hold Cross), so in a
+  match a trip lasts until the OpMode is restarted.
+- `tuning/V2TurretTuning` was **not** changed (it keeps its own `RunawayDetector` and has no
+  stall check). It does not print paste lines for the new constants; `tuning/README.md` step 12
+  gives the order to set them by hand.
+
+**Tests:**
+- New `TurretGuardTest` (16 tests), with a fake turret (power -> physical angle -> geared encoder):
+  normal move to target **identical** (every power, loop by loop) to a loop whose thresholds
+  never trip, both directions; frozen encoder -> `STALE_NO_MOTION` within `stallSec` and stays at
+  0 after the encoder comes back; NaN reading while homed -> `STALE_ENCODER_INVALID` latched;
+  NaN before homing doesn't trip; reversed servo -> `RUNAWAY_OPPOSITE_MOTION` after a few degrees;
+  `RUNAWAY_ERROR_GROWING` when that threshold is the smaller; re-home clears and moves again;
+  failed home keeps the trip; restore clears; every single NaN / invalid threshold, null config
+  and the 4-argument constructor refuse to move; the production `TurretServos` constants are
+  invalid; `StallDetector` alone (timing, motion restarts, small power / sign change / NaN angle
+  ignored, NaN thresholds, `thresholdsValid` bounds).
+- **Fixture change, no assertion changed:** `TurretLoopTest.newLoop()` now passes
+  `GuardConfig(1e6, 1e6, 1e6, 1.0, 1.0)` (TEST values that never trip). Without it the new
+  "NaN thresholds = refuse to move" rule makes every test that expects power fail. I checked
+  that no `TurretLoopTest` test calls `update()` with a NaN reading while homed, so the new
+  invalid-reading latch doesn't change any of them.
+- **Mutation checks (tests can fail):** with the guard call removed from `update()`, 7 of the 16
+  `TurretGuardTest` tests failed; with Fix 2's `Math.max` changed to `Math.min`, 4 of the 21
+  `FlywheelTwoEncoderTest` tests failed. Both files were restored from copies and the full suite
+  re-run afterwards.
+
+**Results:** compile `BUILD SUCCESSFUL`; **535 tests in 39 classes, 0 failures, 0 errors,
+0 skipped** (519 + 16). All passed on the first run.
+
+**Docs:** `Utils/README.md` (TurretLoop guard, StallDetector, class table), `robot/README.md`
+(TurretServos constants, methods, why it can't move, open assumptions), `teleop/README.md`
+(turret guard telemetry), `tuning/README.md` (step 12: how and in which order to set them).
+
+**Not verified / unsure:**
+- Nothing ran on a robot. The thresholds are NaN, so **the V2TeleOp turret now cannot move until
+  five more constants are set** (on top of limits and gains). That is the requirement, but it is
+  one more thing on build day.
+- `ERROR_GROWING` restarts whenever the target changes (exact equality, as in the tuning OpMode).
+  In TeleOp the aim target changes every loop while driving, so that check mostly acts while
+  parked / stationary. Opposite motion and the stall check don't depend on the target.
+- `STALE_ENCODER_INVALID` latches on a **single** NaN reading while homed. The analog encoder
+  only returns NaN for a bad `getMaxVoltage()` or voltage, so this should be rare; if it happens,
+  the turn count may really be wrong.
+- A turret held against something at >= `STALL_MIN_POWER` (e.g. pushing at a limit stop placed
+  inside the software limits) also trips `STALE_NO_MOTION`. That is intended (servo stall, R502).
+- R12 (singleton fields not nulled before `init()` can throw) is still open: if `TurretServos.init()`
+  throws part-way, the old loop object remains. V2TeleOp's `turretOk` flag hides it today.
+
+### Doc sync: DONE
+- `Utils/README.md` and `tuning/README.md`: the Fix 1 note that had been appended at the end of
+  each file was **merged** into its section and the end-of-file copy removed. `Utils/README.md`
+  "Drift-logger statistics" now describes `lagSigma` (raw), `windowAverageBias`,
+  `lagSigmaCorrected`, `randomWalkSigma` (corrected) and `randomWalkSigmaRaw`; the old "Known
+  bias ... reads a little low ... 0.75x to 1.1x" text (the uncorrected method) was removed. The
+  class table lists the new methods. `tuning/README.md`: the Q row says the paste line is
+  corrected and the raw value is shown; the "Q method reads a little low" caveat was replaced by
+  the correction's assumptions. I checked `V2DriftLogger` really shows corrected per-lag values,
+  pastes the corrected value and shows the raw one.
+- `BUILD_DAY_CHECKLIST.md`: header fixed (Stage I + Stage J tools + review run + Fixes 1-3);
+  C.1 has the five turret guard thresholds, the order to set them and an unplug check; C.3 has
+  `MISMATCH_TPS` as **required** (NaN = never READY), the new `FLYWHEEL_MAX_TPS` row (NaN =
+  refuses to run) and the order (hand-spin → Mechanism Test step 2 → `MISMATCH_TPS` → `maxTps`
+  → band / ready → tables); C.6 Q row mentions the correction.
+- Root `README.md`: turret guard, two-encoder flywheel safety, drift Q correction.
+
+### Resume run: final state
+- Compile `BUILD SUCCESSFUL`. Tests **535 in 39 classes, 0 failures, 0 errors, 0 skipped**
+  (baseline 497 in 37; +22 Fix 2, +16 Fix 3).
+- **Run on a robot: nothing.** Everything above is compiled and unit-tested on a PC only.
+- Nothing committed, pushed, branched, reset or cleaned. `git diff` shows **no change** to
+  `robot/Pinpoint.java`, `Vision/Limelight.java`, `robot/Drivetrain.java`, `robot/Intake.java`,
+  `robot/Turret.java`, `Utils/ShooterTables.java`, `CLAUDE.md` or any Gradle file. The old DECODE
+  repo has no changes.
+- No existing test assertion was changed. Fixture-only changes: `FlywheelControllerTest.cfg()`,
+  `FlywheelFallbackTest.cfg()`, `ShooterCycleTest.build()` (Fix 2: `maxTps`, `mismatchTps`),
+  `TurretLoopTest.newLoop()` (Fix 3: never-tripping guard).
+- New files: `test/.../Utils/FlywheelTwoEncoderTest.java`, `test/.../Utils/TurretGuardTest.java`
+  (plus Fix 1's `DriftSigmaBiasTest.java` from before).
+
+### What is left (not done in this run)
+- Review items still open: **R3** (`chooseReachable` NaN), **R4** (stale ball-counter timers),
+  **R5** (ball-count holes, G407), **R6** (intake auto-run note), **R12** (singleton fields not
+  nulled in `TransferMotor.init` / `TurretServos.init`), **R13** (ball-sensor tuning ignores
+  `GAIN`), **R14** (early EMPTIED), and the missing tests from Stream 0 (match-rule source test,
+  extra `cycleStep` / IntakeLogic cases).
+- New values that must be found on the robot before anything powered works as intended:
+  `FLYWHEEL_MAX_TPS`, `MISMATCH_TPS`, the five turret guard constants.
+- Decisions for you: whether `ENCODER_MISMATCH` should latch until SHOOT is left (today it is
+  re-checked every loop); whether **Tune: V2 Turret** should print paste lines for the guard
+  constants (today they are set by hand).
+- Stage K+ (vision, ThriftyCam, turret travel) is still at the plan stage, waiting for answers.

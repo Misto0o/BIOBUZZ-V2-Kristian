@@ -13,7 +13,7 @@ Small helper classes with no hardware of their own.
 | `TurretControl.TurretEncoderTracker` | V2 turret angle from a geared absolute encoder (turn counting + homing). | Logic only, unit-tested. **NOT verified on the robot.** |
 | `TurretControl.TurretController` | V2 turret PD controller with software limits. | Logic only, unit-tested. Gains **UNTUNED**. **NOT verified on the robot.** |
 | `TurretControl.PowerOutput` | Interface: "send this power" (implemented by hardware). | Interface only. |
-| `TurretControl.TurretLoop` | One V2 turret control loop: read → track → control → output. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretHardware.TurretServos`. |
+| `TurretControl.TurretLoop` | One V2 turret control loop: read → track → guard → control → output. Review Fix 3 added the runaway / stale guard (`GuardConfig`, `GuardStatus`). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretHardware.TurretServos`. |
 | `RobotMode` | `INTAKE` or `SHOOT`. Shared by `teleop/V2TeleOp` and `TurretTargetSelector`. | Ready to use. |
 | `TurretAiming.TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the intake entry sensor (max 4). | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
@@ -29,8 +29,8 @@ Small helper classes with no hardware of their own.
 | `WedgeLogic` | V2 flower wedge (Stage H): `WedgeToggle` (edge-detected toggle, UNKNOWN until the first press after Start), `WedgeState`, `outputFor` (a position per servo or nothing), tuning helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/Wedge`, `teleop/V2TeleOp`, `tuning/V2WedgeTuning`. |
 | `BringUpLogic` | Bring-up tool logic (Stage J): `ProtectedNames`, `DriveCheck`, `PushTest`, `encoderPair`, `speedAllowed`, `CoastTimer`, `Tally`, helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by the 4 bring-up OpModes in `tuning/`. |
 | `MovingShot` | V2 shoot-on-the-move aiming (review run, Stream 1): `compute` (virtual aim point, effective distance, status), `Config` / `V2Config` (all NaN / off), `VelocityEstimator`, turret-rate feasibility. | Logic only, unit-tested. **NOT verified on the robot. Not wired into any OpMode.** |
-| `DriftFilter` | Pinpoint drift filter (review run, Stream 2): `AxisFilter`, `PoseFilter`, `Config` / `V2Config` (all NaN), and the drift-logger statistics (`WindowAverager`, `randomWalkSigma`, `RunningStats`). | Logic only, unit-tested. **NOT verified on the robot. Not wired into anything.** Statistics used by `tuning/V2DriftLogger`. |
-| `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning` only. |
+| `DriftFilter` | Pinpoint drift filter (review run, Stream 2): `AxisFilter`, `PoseFilter`, `Config` / `V2Config` (all NaN), and the drift-logger statistics (`WindowAverager`, `randomWalkSigma` (corrected for window averaging, Fix 1), `randomWalkSigmaRaw`, `lagSigma`, `lagSigmaCorrected`, `windowAverageBias`, `RunningStats`). | Logic only, unit-tested. **NOT verified on the robot. Not wired into anything.** Statistics used by `tuning/V2DriftLogger`. |
+| `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector` (review Fix 3), `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning`; `RunawayDetector` and `StallDetector` also by `TurretLoop` (review Fix 3). |
 
 
 **V2 turret file layout.** The V2 turret logic lives in two files, each holding
@@ -320,14 +320,39 @@ state can be handed over.
 
 - `PowerOutput` is a one-method interface, `setPower(double)`. The hardware
   class implements it by sending the same power to all 3 turret servos.
-- `TurretLoop(source, tracker, controller, output)` ties the pieces together.
+- `TurretLoop(source, tracker, controller, output, guard)` ties the pieces together.
+  The older 4-argument constructor uses `GuardConfig.UNSET`, so **it never moves**
+  (review Fix 3).
   - `update(dtSec)` runs every loop: read the raw encoder → `tracker.update` →
-    `controller.calculate(...)` → `output.setPower(...)`. It returns the power.
+    **guard** → `controller.calculate(...)` → `output.setPower(...)`. It returns the power.
+  - **Runaway / stale guard (review Fix 3).** `GuardConfig(oppositeDeg,
+    errorGrowthDeg, stallSec, stallMinMoveDeg, stallMinPower)`, all NaN in
+    `GuardConfig.UNSET`. While homed, each `update()` checks, with the power sent
+    on the **previous** loop:
+    1. the reading is valid, else `STALE_ENCODER_INVALID` (the turn count can't be
+       trusted after a gap);
+    2. `TurretTuning.RunawayDetector` (the tuning OpMode's, reused): motion against
+       the power → `RUNAWAY_OPPOSITE_MOTION`, error growing toward a fixed target →
+       `RUNAWAY_ERROR_GROWING` (it uses the target clamped into the limits);
+    3. `TurretTuning.StallDetector` (new): pushing at ≥ `stallMinPower` without
+       moving `stallMinMoveDeg` for `stallSec` → `STALE_NO_MOTION` (an unplugged
+       analog encoder reads a constant voltage, so the angle stops changing).
+
+    A trip sends power **0** and **latches** until a successful `home()` or
+    `restore()` (or a new loop: OpMode restart). Not homed: no checks (the
+    controller already gives 0). **Any threshold NaN or invalid = power 0 every
+    loop, `THRESHOLDS_UNSET`** (the tuning OpMode's rule). `getGuardStatus()`
+    returns `OK`, `THRESHOLDS_UNSET` or the trip. With thresholds set and nothing
+    wrong, the output is exactly the same as without the guard (tested).
+    Tests: `TurretGuardTest` (fake turret: frozen encoder, NaN reading, reversed
+    servo, re-home / restore recovery, failed home keeps the trip, every NaN
+    threshold, production defaults unset, normal move identical).
   - `setTargetDeg(deg)` and `setLimits(min, max)` both start as **NaN (unset)**.
     While anything is unset, or the turret isn't homed, the power sent is
     **exactly 0**. A unit test checks every power sent while unhomed.
   - `home(knownDeg)` takes a fresh reading and homes. It returns `false`
-    instead of throwing if that reading is invalid.
+    instead of throwing if that reading is invalid. A successful home clears a
+    latched guard trip.
   - `snapshot()` and `restore(snap, toleranceDeg)` pass through to the
     tracker. `restore` uses a fresh reading.
   - `stop()` sends 0 and clears the D-term memory.
@@ -598,17 +623,25 @@ stays off (`TABLE_EMPTY`) and the hood gets nothing.
 
 ### FlywheelController
 `new FlywheelController(config, speedTable)`; the table is read every update, so
-it may be filled later. `update(mode, nowSec, distanceIn, measuredTps)` returns
+it may be filled later. `update(mode, nowSec, distanceIn, tps1, tps2)` takes
+**both** motor encoder readings (review Fix 2) and returns
 `Output {status, targetTps, power, ready}`. Power is **0 or 1** (magnitude);
 motor directions belong to the hardware wrapper (Part 2).
+`update(mode, nowSec, distanceIn, measuredTps)` uses one reading for both motors
+(single-encoder use and the older tests); **never pass the average of two
+encoders** there: one dead encoder halves the average, and bang-bang then drives
+the real speed to about 2x the target (review R1).
 
-**Control (old robot style, `robot/Turret.periodic`):** bang-bang. Power 1 below
-`target − bangBandTps`, power 0 above `target + bangBandTps`, the previous power
-in between (the band is the hysteresis).
+**Control (old robot style, `robot/Turret.periodic`):** bang-bang on the
+**faster** of the two readings. Power 1 below `target − bangBandTps`, power 0
+above `target + bangBandTps`, the previous power in between (the band is the
+hysteresis). A dead (0), unplugged or stuck-low encoder can't raise the power,
+so the healthy motor is never pushed past the target.
 
-**Ready detector:** while not ready, `|error| ≤ readyTolTps` must hold for
-`readyHoldSec` (leaving the band restarts the timer). Once ready, it drops only
-when `|error| > dropTolTps`, and then needs the full hold time again.
+**Ready detector:** while not ready, the **larger** of the two errors must stay
+`≤ readyTolTps` for `readyHoldSec` (leaving the band restarts the timer), so
+READY needs **both** motors in tolerance. Once ready, it drops only when either
+error is `> dropTolTps`, and then needs the full hold time again.
 
 | Config | Default | Meaning |
 |---|---|---|
@@ -617,23 +650,34 @@ when `|error| > dropTolTps`, and then needs the full hold time again.
 | `dropTolTps` | NaN | Stops being ready beyond this error; must be ≥ `readyTolTps`. UNVERIFIED |
 | `readyHoldSec` | NaN | How long the error must stay within `readyTolTps`. UNVERIFIED |
 | `fallbackTps` | NaN | Target when the distance is unknown (Stage F Part 2). NaN = flywheel off (`NO_TARGET_DISTANCE`). UNVERIFIED |
+| `maxTps` | NaN | Hard overspeed cutoff on **either** reading (review Fix 2). **NaN = the flywheel refuses to run** (`CONFIG_UNSET`, power 0). Must be above every table / fallback speed. UNVERIFIED |
+| `mismatchTps` | NaN | Max allowed \|tps1 − tps2\| (review Fix 2). Beyond it: power 0 (`ENCODER_MISMATCH`). **NaN = runs but never READY** (a mismatch can't be detected). UNVERIFIED |
 
 A set value must be finite and > 0 (hold time ≥ 0), else the constructor throws.
 
-Status (first match wins; Stage F Part 2 order, `TABLE_EMPTY` before the distance):
+Status (first match wins; Stage F Part 2 order, `TABLE_EMPTY` before the distance;
+review Fix 2 added `maxTps`, `TARGET_ABOVE_MAX`, `OVERSPEED`, `ENCODER_MISMATCH`):
 
 | Status | When | Power | Ready |
 |---|---|---|---|
 | `NOT_SHOOT_MODE` | mode is not SHOOT | 0 | no |
 | `TABLE_EMPTY` | speed table has no points (checked **before** any lookup; no data at all = always off, even with a fallback) | 0 | no |
 | `NO_TARGET_DISTANCE` | distance NaN / infinite **and** `fallbackTps` NaN (also mid-shot: **stops**) | 0 | no |
-| `CONFIG_UNSET` | `bangBandTps` NaN | 0 | no |
-| `SPINNING_UP` | measured speed NaN (no feedback) | 0 | no |
-| `CONFIG_UNSET` | a ready setting is NaN: flywheel **runs**, never ready | bang-bang | no |
+| `CONFIG_UNSET` | `bangBandTps` or `maxTps` NaN | 0 | no |
+| `TARGET_ABOVE_MAX` | target (table or fallback) > `maxTps` | 0 | no |
+| `SPINNING_UP` | both readings NaN (no feedback) | 0 | no |
+| `ENCODER_MISMATCH` | one reading NaN / infinite (one motor can't be checked) | 0 | no |
+| `OVERSPEED` | either reading > `maxTps` (checked before the mismatch) | 0 | no |
+| `ENCODER_MISMATCH` | \|tps1 − tps2\| > `mismatchTps` (equal = allowed) | 0 | no |
+| `CONFIG_UNSET` | a ready setting or `mismatchTps` is NaN: flywheel **runs**, never ready | bang-bang | no |
 | `SPINNING_UP` | running, not ready yet | bang-bang | no |
 | `READY` | ready (see detector above) | bang-bang | yes |
 
-The first five reset the ready state and the bang-bang memory (power 0).
+Every power-0 row above resets the ready state and the bang-bang memory. None of
+them latch: each loop is checked again (a dead encoder with `mismatchTps` set keeps
+the flywheel near `mismatchTps` at most, cycling on and off). Tests:
+`FlywheelTwoEncoderTest` (fake flywheel with a dead, stuck-low and stuck-high encoder;
+the old average shown overspeeding for the record).
 A new distance gives a new target straight away.
 
 **Fallback (Stage F Part 2):** with the distance unknown and `fallbackTps` set,
@@ -659,8 +703,10 @@ its last position). Lookups never throw.
 | `CLAMPED` | table value outside the limits | nearest limit |
 
 ### cycleStep (Stage F5)
-`ShooterLogic.cycleStep(mode, nowSec, distanceIn, measuredTps, inputs, itc,
-flywheel, hood, hoodTable)` runs **one V2TeleOp loop** of the shooter + intake
+`ShooterLogic.cycleStep(mode, nowSec, distanceIn, tps1, tps2, inputs, itc,
+flywheel, hood, hoodTable)` (both encoder readings, review Fix 2; V2TeleOp uses
+this one) or the older `cycleStep(mode, nowSec, distanceIn, measuredTps, ...)`
+(one reading used for both) runs **one V2TeleOp loop** of the shooter + intake
 path and returns `CycleResult {mode, intake, flywheel, flywheelPower, hood,
 shooterReady}`. V2TeleOp calls it, and so does `ShooterCycleTest`, so the test
 uses the real order:
@@ -713,6 +759,7 @@ or invalid settings give 0 output (never a guessed default).
 | `LimitGuard.of(a, b, margin)` | Safe limits = the two recorded limits (either order) moved inward by `margin` (> 0). `UNSET` if anything is missing or nothing is left. `inside()`, `nearLimit()`, `clampTarget()`, and `guard(angle, power)`, which zeros power pushing past a safe limit. **`guard()` relies on the sign**: use it only after the direction test passed. `leftBelowRight()` flags a likely `ENCODER_SIGN` error. |
 | `JogRamp` | Stick → power: deadband, × max power, **rises** at most `rampPerSec × dt`, **drops** at once (release, smaller stick, reversal through 0). |
 | `RunawayDetector` | Latching cutoff: net motion against the power's sign > `oppositeDeg`, or \|error\| growing > `errorGrowthDeg` while pushing toward the target (restarts on a new target). Uses the power sent on the **previous** loop. NaN thresholds never trip (`thresholdsValid()` lets the OpMode refuse power). |
+| `StallDetector` (review Fix 3) | Latching "power but no motion" cutoff, next to `RunawayDetector` (which has no such check). While \|power sent last loop\| ≥ `minPower` with the same sign, the angle must move `minMoveDeg` from where the push began within `stallSec`, else it trips. Moving restarts the window; smaller power, a sign change or an unknown angle restart it and never count. NaN thresholds never trip (`thresholdsValid()`; `minPower` must be in (0, 1]). Used by `TurretLoop`, not by the tuning OpMode. |
 | `DirectionTest` | Applies a small positive power until a time or travel limit, then gives `INCREASED` / `DECREASED` / `NO_MOVEMENT`. **Aborts when the measured angle leaves the safe range on either side**, never assuming the sign. Also `INVALID_SETTINGS`, `ABORTED_ANGLE_LOST`, `ABORTED_BY_USER`. |
 | `DirectionStatus` | This session's results. `allPassed()` = all-three INCREASED and no servo DECREASED. Per-servo results are recorded only after the all-three test INCREASED. Aborts are ignored. `clear()` on re-home. `suggestedForward()` gives the directions with the suggested flips. |
 | `StepResponse` | Error and the largest overshoot past the target for one target step. |
@@ -722,7 +769,7 @@ or invalid settings give 0 output (never a guessed default).
 | `pasteLines(...)` / `javaNumber(v)` | Lines to paste into `TurretServos` / `TurretEncoderTracker`. NaN prints as `Double.NaN`. |
 
 Tests: `TurretLimitGuardTest`, `TurretJogRampTest`, `TurretRunawayDetectorTest`,
-`TurretDirectionTestTest`, `TurretTuningMiscTest`.
+`TurretDirectionTestTest`, `TurretTuningMiscTest`, and `TurretGuardTest` (`StallDetector`).
 
 ---
 
@@ -983,14 +1030,27 @@ MT2 positions that feed this filter. Revisit in the Limelight stage.
 ### Drift-logger statistics (used by `tuning/V2DriftLogger`)
 
 - `WindowAverager(windowSec, maxWindows)`: means over fixed time windows.
-- `lagSigma(means, windowSec, lag)` and `randomWalkSigma(means, windowSec)`: for
-  each lag in `LAGS = {1, 2, 4, 8}` windows, RMS of `m[i + lag] - m[i]` divided by
-  `sqrt(lag * windowSec)`; the average over the lags that have at least
-  `MIN_DIFFS_PER_LAG = 8` differences. NaN without enough data. `LAGS` and
-  `MIN_DIFFS_PER_LAG` are algorithm choices, not robot values.
-  **Known bias:** averaging inside each window makes this read a little low
-  (about 18% at lag 1, 2% at lag 8, roughly 8% for the average). The unit test
-  accepts 0.75x to 1.1x of the simulated value.
+- `lagSigma(means, windowSec, lag)`: for one lag (in windows), RMS of
+  `m[i + lag] - m[i]` divided by `sqrt(lag * windowSec)`. This is the **raw**
+  value: the means are window *averages*, not samples, so it reads low by
+  `windowAverageBias(lag) = sqrt(1 - 1/(3*lag))` (0.816, 0.913, 0.957, 0.979 at
+  lags 1, 2, 4, 8).
+- `lagSigmaCorrected(means, windowSec, lag)` = `lagSigma / windowAverageBias(lag)`.
+- `randomWalkSigma(means, windowSec)` (**corrected**, review Fix 1, the value the
+  drift logger pastes): the average of `lagSigmaCorrected` over `LAGS = {1, 2, 4,
+  8}`, using only lags with at least `MIN_DIFFS_PER_LAG = 8` differences. NaN
+  without enough data. `randomWalkSigmaRaw` is the same average of the raw
+  `lagSigma` values (shown for comparison). `LAGS` and `MIN_DIFFS_PER_LAG` are
+  algorithm choices, not robot values.
+  **The correction is OURS**, not the article's (the article could not be fetched,
+  HTTP 403). Checked by seeded simulation (`DriftSigmaBiasTest`, 400 runs per
+  lag): raw / true = 0.816, 0.911, 0.956, 0.975 (predicted 0.816, 0.913, 0.957,
+  0.979); corrected within 1% on average; one 10 minute run within 9% (20 seeds).
+  It assumes **many samples per window**: with one sample per window (a loop
+  slower than the window) the corrected value reads about 22% HIGH. Lag 8 is
+  about 0.4% lower than predicted (small-sample RMS bias), and `WindowAverager`
+  windows can be one loop period longer than 1 s (not corrected). NOT verified
+  on the robot.
 - `RunningStats`: count, mean, sample variance.
 - `pasteLines(sigmaX, sigmaY, rX, rY)`.
 

@@ -26,7 +26,8 @@ import java.util.Locale;
  * cannot tell us anything independent about heading drift (see Utils/README.md).
  *
  * Nested: AxisFilter, PoseFilter (x + y with the "is this vision reading usable" checks), Config,
- * V2Config, and the drift-logger statistics (WindowAverager, RunningStats, randomWalkSigma).
+ * V2Config, and the drift-logger statistics (WindowAverager, RunningStats, randomWalkSigma:
+ * corrected for window averaging, with randomWalkSigmaRaw / lagSigma as the uncorrected values).
  */
 public final class DriftFilter {
 
@@ -395,20 +396,33 @@ public final class DriftFilter {
     public static final int MIN_DIFFS_PER_LAG = 8;
 
     /**
-     * Random-walk size of a stationary sensor, in units per sqrt(second), from its window means.
-     * For each lag k in LAGS: take the differences m[i + k] - m[i], their RMS, and divide by
-     * sqrt(k * windowSec) (a random walk's spread grows with the square root of time). The result
-     * is the average over the lags that have at least MIN_DIFFS_PER_LAG differences.
-     * NaN if no lag has enough data or an input is invalid.
+     * Random-walk size of a stationary sensor, in units per sqrt(second), from its window means,
+     * CORRECTED for the window averaging (fix run, Fix 1). This is the value to paste.
+     *
+     * For each lag k in LAGS: {@link #lagSigmaCorrected}. The result is the average over the lags
+     * that have at least MIN_DIFFS_PER_LAG differences. NaN if no lag has enough data or an input
+     * is invalid.
      *
      * RMS (about zero) is used on purpose: a steady creep in one direction also counts as drift.
      */
     public static double randomWalkSigma(double[] windowMeans, double windowSec) {
+        return averageOverLags(windowMeans, windowSec, true);
+    }
+
+    /**
+     * The same average WITHOUT the window-averaging correction (what randomWalkSigma returned
+     * before the fix run). Reads low; kept for comparison only.
+     */
+    public static double randomWalkSigmaRaw(double[] windowMeans, double windowSec) {
+        return averageOverLags(windowMeans, windowSec, false);
+    }
+
+    private static double averageOverLags(double[] windowMeans, double windowSec, boolean corrected) {
         if (windowMeans == null || !positive(windowSec)) return Double.NaN;
         double total = 0;
         int used = 0;
         for (int k : LAGS) {
-            double s = lagSigma(windowMeans, windowSec, k);
+            double s = corrected ? lagSigmaCorrected(windowMeans, windowSec, k) : lagSigma(windowMeans, windowSec, k);
             if (finite(s)) {
                 total += s;
                 used++;
@@ -417,7 +431,14 @@ public final class DriftFilter {
         return used == 0 ? Double.NaN : total / used;
     }
 
-    /** One lag's estimate (see randomWalkSigma). NaN if there are fewer than MIN_DIFFS_PER_LAG differences. */
+    /**
+     * One lag's RAW estimate: the RMS of the differences m[i + lag] - m[i], divided by
+     * sqrt(lag * windowSec) (a random walk's spread grows with the square root of time).
+     * NaN if there are fewer than MIN_DIFFS_PER_LAG differences.
+     *
+     * Reads LOW by the factor {@link #windowAverageBias}: the values are window AVERAGES, not
+     * point samples, and averaging removes part of the walk.
+     */
     public static double lagSigma(double[] windowMeans, double windowSec, int lag) {
         if (windowMeans == null || !positive(windowSec) || lag <= 0) return Double.NaN;
         int count = windowMeans.length - lag;
@@ -429,6 +450,25 @@ public final class DriftFilter {
             sumSq += d * d;
         }
         return Math.sqrt(sumSq / count) / Math.sqrt(lag * windowSec);
+    }
+
+    /**
+     * How low lagSigma reads for a random walk: sqrt(1 - 1 / (3 * lag)).
+     *
+     * Why: for a random walk averaged over equal windows of width w, two window means that are
+     * `lag` windows apart differ with variance sigma^2 * w * (lag - 1/3), not sigma^2 * w * lag.
+     * Checked by seeded simulation in DriftFilterTest (it is OUR correction; the article this
+     * method came from could not be fetched). It assumes many samples per window (a loop much
+     * faster than the window) and back-to-back windows of equal width. NaN if lag <= 0.
+     */
+    public static double windowAverageBias(int lag) {
+        if (lag <= 0) return Double.NaN;
+        return Math.sqrt(1.0 - 1.0 / (3.0 * lag));
+    }
+
+    /** One lag's estimate with the window-averaging bias removed: lagSigma / windowAverageBias(lag). */
+    public static double lagSigmaCorrected(double[] windowMeans, double windowSec, int lag) {
+        return lagSigma(windowMeans, windowSec, lag) / windowAverageBias(lag);
     }
 
     /** Running count, mean and sample variance (Welford). NaN / infinite samples are ignored. */

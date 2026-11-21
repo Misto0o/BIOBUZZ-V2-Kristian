@@ -17,6 +17,7 @@ import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotTables;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.Utils.TurretControl;
 import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretTargetSelector;
 import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
@@ -77,6 +78,9 @@ public class V2TeleOp extends OpMode {
     private static final double FLYWHEEL_DROP_TOL_TPS   = Double.NaN; // UNVERIFIED; NaN = never READY
     private static final double FLYWHEEL_READY_HOLD_SEC = Double.NaN; // UNVERIFIED; NaN = never READY
     private static final double FLYWHEEL_FALLBACK_TPS   = Double.NaN; // UNVERIFIED; unknown distance, NaN = off
+    // Hard overspeed cutoff on EITHER encoder (review Fix 2). Above every table / fallback speed.
+    // Encoder mismatch limit: Flywheel.MISMATCH_TPS (NaN = runs, never READY).
+    private static final double FLYWHEEL_MAX_TPS        = Double.NaN; // UNVERIFIED; NaN = flywheel refuses to run
 
     private Aliance alliance = Aliance.BLUE;
     private RobotMode mode = RobotMode.INTAKE;
@@ -180,6 +184,8 @@ public class V2TeleOp extends OpMode {
             fc.dropTolTps = FLYWHEEL_DROP_TOL_TPS;
             fc.readyHoldSec = FLYWHEEL_READY_HOLD_SEC;
             fc.fallbackTps = FLYWHEEL_FALLBACK_TPS;
+            fc.maxTps = FLYWHEEL_MAX_TPS;
+            fc.mismatchTps = Flywheel.MISMATCH_TPS;
             flywheel = new FlywheelController(fc, speedTable);
             hoodSelector = new HoodSelector(Hood.MIN_POS, Hood.MAX_POS);
             shooterOk = true;
@@ -295,13 +301,15 @@ public class V2TeleOp extends OpMode {
         // flywheel decision -> shooterReady -> intake controller (may switch SHOOT -> INTAKE when the
         // magazine empties) -> flywheel power 0 unless still SHOOT -> hood with the final mode.
         if (sensorsOk) BallSensors.INSTANCE.update();
-        double measuredTps = Double.NaN;
+        // Both encoder readings go to the controller (review Fix 2), never the average.
+        double tps1 = Double.NaN, tps2 = Double.NaN;
         if (shooterOk) {
             shotDistanceIn = TurretAim.distanceToUpCellIn(Pinpoint.INSTANCE.getPosX(), Pinpoint.INSTANCE.getPosY(),
                     Pinpoint.INSTANCE.getHeading(), TurretServos.PIVOT_FORWARD_IN, TurretServos.PIVOT_LEFT_IN,
                     hive, alliance);
             Flywheel.INSTANCE.update();
-            measuredTps = Flywheel.INSTANCE.getMeasuredTps();
+            tps1 = Flywheel.INSTANCE.getVelocity1Tps();
+            tps2 = Flywheel.INSTANCE.getVelocity2Tps();
         }
         IntakeTransferController.Inputs in = new IntakeTransferController.Inputs();
         // Each position's two sensors combined into one distance (SensorPairCombiner, Stage E1).
@@ -313,7 +321,7 @@ public class V2TeleOp extends OpMode {
         in.transferReverse = gamepad1.circle;
         in.feed = gamepad1.square;
         in.fireOverride = gamepad1.cross; // Stage F5: held manual fire override (SHOOT only)
-        ShooterLogic.CycleResult cycle = ShooterLogic.cycleStep(mode, getRuntime(), shotDistanceIn, measuredTps,
+        ShooterLogic.CycleResult cycle = ShooterLogic.cycleStep(mode, getRuntime(), shotDistanceIn, tps1, tps2,
                 in, itc, shooterOk ? flywheel : null, shooterOk ? hoodSelector : null, shooterOk ? hoodTable : null);
         itcOut = cycle.intake;
         flyOut = cycle.flywheel;
@@ -457,10 +465,12 @@ public class V2TeleOp extends OpMode {
         } else {
             telemetry.addData("Flywheel status", flyOut == null ? "- (init)"
                     : flyOut.status + (flyOut.usingFallback ? " (fallback)" : ""));
-            telemetry.addData("Flywheel target / measured (tps)", "%.0f / %.0f",
-                    flyOut == null ? Double.NaN : flyOut.targetTps, f.getMeasuredTps());
+            telemetry.addData("Flywheel target / faster (tps)", "%.0f / %.0f",
+                    flyOut == null ? Double.NaN : flyOut.targetTps, f.getFasterTps());
             telemetry.addData("Flywheel motor 1 / 2 (tps)", "%.0f / %.0f", f.getVelocity1Tps(), f.getVelocity2Tps());
             if (f.isMismatch()) telemetry.addLine("FLYWHEEL ENCODER MISMATCH: power 0");
+            if (Double.isNaN(FLYWHEEL_MAX_TPS)) telemetry.addLine("FLYWHEEL_MAX_TPS UNSET: flywheel off");
+            if (Double.isNaN(Flywheel.MISMATCH_TPS)) telemetry.addLine("MISMATCH_TPS UNSET: never READY");
             telemetry.addData("Flywheel RPM", "%.0f", f.getRpm());
             telemetry.addData("Flywheel power", "%.2f", f.getLastPower());
             telemetry.addData("Shooter ready (to gate)", flyOut != null && flyOut.ready);
@@ -497,5 +507,14 @@ public class V2TeleOp extends OpMode {
         telemetry.addData("Turret status", turretResult == null ? "-" : turretResult.status);
         telemetry.addData("Up CELL", hive.getUpCell(alliance));
         telemetry.addData("Turret power", "%.2f", t.getLastPower());
+        // Review Fix 3: runaway / stale guard. Anything but OK = power 0; a trip latches until re-homed.
+        TurretControl.GuardStatus g = t.getGuardStatus();
+        if (g == TurretControl.GuardStatus.THRESHOLDS_UNSET) {
+            telemetry.addLine("TURRET GUARD UNSET (TurretServos RUNAWAY_* / STALL_*): power 0");
+        } else if (g != null && g != TurretControl.GuardStatus.OK) {
+            telemetry.addLine("TURRET " + g + ": power 0 until re-homed. Check the encoder, then restart the OpMode and hold Cross in init");
+        } else {
+            telemetry.addData("Turret guard", g);
+        }
     }
 }

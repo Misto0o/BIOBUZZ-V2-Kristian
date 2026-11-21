@@ -92,11 +92,19 @@ public final class ShooterLogic {
      * Plus a ready detector: |error| <= readyTol for readyHoldSec makes it READY; it drops only when
      * |error| > dropTol (hysteresis). Power is 0..1; motor directions belong to the hardware wrapper.
      *
-     * Status priority (first match wins; Stage F Part 2 order):
+     * Two encoders (review Fix 2): the controller takes BOTH motor readings. Bang-bang runs on the
+     * FASTER reading, so a dead (0), unplugged or stuck-low encoder can never make it push the healthy
+     * motor past the target. READY needs BOTH readings within tolerance. A reading above maxTps cuts
+     * power (OVERSPEED). Readings differing by more than mismatchTps cut power (ENCODER_MISMATCH).
+     *
+     * Status priority (first match wins):
      *   NOT_SHOOT_MODE, TABLE_EMPTY (no data at all: always off), NO_TARGET_DISTANCE (distance
      *   unknown and fallbackTps NaN; with fallbackTps set, it is the target instead),
-     *   CONFIG_UNSET (band unset: power 0), SPINNING_UP (measured speed NaN: power 0), then
-     *   bang-bang with CONFIG_UNSET (ready settings unset: runs, never READY), SPINNING_UP or READY.
+     *   CONFIG_UNSET (band or maxTps unset: power 0), TARGET_ABOVE_MAX (target > maxTps: power 0),
+     *   SPINNING_UP (both readings NaN: power 0), ENCODER_MISMATCH (one reading NaN: power 0),
+     *   OVERSPEED (a reading > maxTps: power 0), ENCODER_MISMATCH (|v1 - v2| > mismatchTps: power 0),
+     *   then bang-bang on the faster reading with CONFIG_UNSET (ready settings or mismatchTps unset:
+     *   runs, never READY), SPINNING_UP or READY.
      */
     public static final class FlywheelController {
 
@@ -107,11 +115,20 @@ public final class ShooterLogic {
             NO_TARGET_DISTANCE,
             /** Speed table has no points: flywheel off. */
             TABLE_EMPTY,
-            /** A Config value is NaN: off if the band is unset, else runs but never READY. */
+            /**
+             * A Config value is NaN: off if the band or maxTps is unset; runs but never READY if a
+             * ready setting or mismatchTps is unset.
+             */
             CONFIG_UNSET,
+            /** Target speed is above maxTps (table or fallback value too high): flywheel off. */
+            TARGET_ABOVE_MAX,
+            /** A speed reading is above maxTps: power 0 this loop. */
+            OVERSPEED,
+            /** One reading is NaN, or they differ by more than mismatchTps: power 0 this loop. */
+            ENCODER_MISMATCH,
             /** Running toward the target (or no speed reading: off), not ready. */
             SPINNING_UP,
-            /** Within tolerance for the hold time (and not yet beyond the drop tolerance). */
+            /** Both readings within tolerance for the hold time (and not yet beyond the drop tolerance). */
             READY
         }
 
@@ -127,6 +144,16 @@ public final class ShooterLogic {
             public double readyHoldSec = Double.NaN;
             /** Target when the distance is unknown, ticks/s (Stage F Part 2). NaN = flywheel off. */
             public double fallbackTps = Double.NaN;
+            /**
+             * Hard overspeed cutoff, ticks/s (review Fix 2). NaN = the flywheel refuses to run
+             * (power 0, CONFIG_UNSET). Must be above every table / fallback speed.
+             */
+            public double maxTps = Double.NaN;
+            /**
+             * Max allowed |v1 - v2|, ticks/s (review Fix 2). Beyond it: power 0, ENCODER_MISMATCH.
+             * NaN = the mismatch can't be checked, so the flywheel runs but is never READY.
+             */
+            public double mismatchTps = Double.NaN;
         }
 
         public static final class Output {
@@ -154,7 +181,7 @@ public final class ShooterLogic {
             }
         }
 
-        private final double band, readyTol, dropTol, holdSec, fallbackTps;
+        private final double band, readyTol, dropTol, holdSec, fallbackTps, maxTps, mismatchTps;
         private final DistanceTable speedTable;
 
         private double lastPower = 0;
@@ -178,6 +205,8 @@ public final class ShooterLogic {
             }
             holdSec = c.readyHoldSec;
             fallbackTps = checkPositive(c.fallbackTps, "fallbackTps");
+            maxTps = checkPositive(c.maxTps, "maxTps");
+            mismatchTps = checkPositive(c.mismatchTps, "mismatchTps");
             if (!Double.isNaN(readyTol) && !Double.isNaN(dropTol) && dropTol < readyTol) {
                 throw new IllegalArgumentException("dropTolTps (" + dropTol + ") < readyTolTps (" + readyTol + ")");
             }
@@ -185,11 +214,21 @@ public final class ShooterLogic {
         }
 
         /**
-         * @param distanceIn  distance to the target, inches (NaN = none)
-         * @param measuredTps flywheel speed, ticks/s (NaN = no reading)
-         * @throws IllegalArgumentException if mode is null or nowSec is not finite
+         * One reading used for BOTH motors (a single-encoder flywheel, and the existing unit tests).
+         * Same as {@code update(mode, nowSec, distanceIn, measuredTps, measuredTps)}.
+         * Do NOT pass the average of two encoders here: that hides a dead encoder (review R1).
          */
         public Output update(RobotMode mode, double nowSec, double distanceIn, double measuredTps) {
+            return update(mode, nowSec, distanceIn, measuredTps, measuredTps);
+        }
+
+        /**
+         * @param distanceIn distance to the target, inches (NaN = none)
+         * @param tps1       motor 1 speed, ticks/s, >= 0 (NaN = no reading)
+         * @param tps2       motor 2 speed, ticks/s, >= 0 (NaN = no reading)
+         * @throws IllegalArgumentException if mode is null or nowSec is not finite
+         */
+        public Output update(RobotMode mode, double nowSec, double distanceIn, double tps1, double tps2) {
             if (mode == null) throw new IllegalArgumentException("mode must not be null");
             if (!isFinite(nowSec)) throw new IllegalArgumentException("nowSec must be finite, got " + nowSec);
 
@@ -198,20 +237,31 @@ public final class ShooterLogic {
             boolean fb = !isFinite(distanceIn);
             if (fb && Double.isNaN(fallbackTps)) return off(Status.NO_TARGET_DISTANCE, Double.NaN, false);
             double target = fb ? fallbackTps : speedTable.get(distanceIn);
-            if (Double.isNaN(band)) return off(Status.CONFIG_UNSET, target, fb);
-            if (!isFinite(measuredTps)) return off(Status.SPINNING_UP, target, fb);
+            if (Double.isNaN(band) || Double.isNaN(maxTps)) return off(Status.CONFIG_UNSET, target, fb);
+            if (!(target <= maxTps)) return off(Status.TARGET_ABOVE_MAX, target, fb);
 
-            // Bang-bang (old robot style).
-            if (measuredTps < target - band) lastPower = 1;
-            else if (measuredTps > target + band) lastPower = 0;
+            boolean ok1 = isFinite(tps1), ok2 = isFinite(tps2);
+            if (!ok1 && !ok2) return off(Status.SPINNING_UP, target, fb);
+            if (!ok1 || !ok2) return off(Status.ENCODER_MISMATCH, target, fb); // can't check one motor
+            double fast = Math.max(tps1, tps2);
+            if (fast > maxTps) return off(Status.OVERSPEED, target, fb);
+            if (!Double.isNaN(mismatchTps) && Math.abs(tps1 - tps2) > mismatchTps) {
+                return off(Status.ENCODER_MISMATCH, target, fb);
+            }
 
-            if (Double.isNaN(readyTol) || Double.isNaN(dropTol) || Double.isNaN(holdSec)) {
+            // Bang-bang (old robot style) on the FASTER reading: a low or dead reading can't raise power.
+            if (fast < target - band) lastPower = 1;
+            else if (fast > target + band) lastPower = 0;
+
+            if (Double.isNaN(readyTol) || Double.isNaN(dropTol) || Double.isNaN(holdSec)
+                    || Double.isNaN(mismatchTps)) {
                 ready = false;
                 inBandSince = Double.NaN;
                 return new Output(Status.CONFIG_UNSET, target, lastPower, false, fb);
             }
 
-            double err = Math.abs(measuredTps - target);
+            // READY needs BOTH motors within tolerance: use the larger of the two errors.
+            double err = Math.max(Math.abs(tps1 - target), Math.abs(tps2 - target));
             if (ready && err > dropTol) {
                 ready = false;
                 inBandSince = Double.NaN;
@@ -357,6 +407,17 @@ public final class ShooterLogic {
                                         IntakeLogic.IntakeTransferController.Inputs in,
                                         IntakeLogic.IntakeTransferController itc,
                                         FlywheelController flywheel, HoodSelector hood, DistanceTable hoodTable) {
+        return cycleStep(mode, nowSec, distanceIn, measuredTps, measuredTps, in, itc, flywheel, hood, hoodTable);
+    }
+
+    /**
+     * Same as above with both flywheel encoder readings (review Fix 2). V2TeleOp uses this one.
+     * @param tps1, tps2 motor 1 / 2 speed, ticks/s (NaN = no reading)
+     */
+    public static CycleResult cycleStep(RobotMode mode, double nowSec, double distanceIn, double tps1, double tps2,
+                                        IntakeLogic.IntakeTransferController.Inputs in,
+                                        IntakeLogic.IntakeTransferController itc,
+                                        FlywheelController flywheel, HoodSelector hood, DistanceTable hoodTable) {
         if (mode == null) throw new IllegalArgumentException("mode must not be null");
         if (in == null || itc == null) throw new IllegalArgumentException("in and itc must not be null");
         boolean shooter = flywheel != null;
@@ -364,7 +425,7 @@ public final class ShooterLogic {
             throw new IllegalArgumentException("flywheel, hood and hoodTable must be all null or all set");
         }
 
-        FlywheelController.Output fly = shooter ? flywheel.update(mode, nowSec, distanceIn, measuredTps) : null;
+        FlywheelController.Output fly = shooter ? flywheel.update(mode, nowSec, distanceIn, tps1, tps2) : null;
         boolean ready = fly != null && fly.ready;
 
         in.mode = mode;

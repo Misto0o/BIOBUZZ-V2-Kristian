@@ -260,6 +260,71 @@ public final class TurretTuning {
         public double getOppositeDeg() { return opposite; }
     }
 
+    /**
+     * "Power but no motion" cutoff (review Fix 3), next to {@link RunawayDetector}, which has no such
+     * check. Catches a stale or unplugged encoder (an unplugged analog encoder reads a constant
+     * voltage, so the angle stops changing) and a jammed turret pushing into something.
+     *
+     * While |power sent last loop| >= minPower with the same sign, the angle must move at least
+     * minMoveDeg (from where that push began) within stallSec; otherwise it trips STALE and latches
+     * until reset(). Moving minMoveDeg restarts the window. Power below minPower (e.g. the small
+     * output near the target that can't overcome friction), a sign change, or an unknown angle
+     * restarts the window and never counts.
+     *
+     * Thresholds are NaN placeholders (UNVERIFIED); with NaN nothing trips, so the caller must refuse
+     * power unless {@link #thresholdsValid} is true.
+     */
+    public static final class StallDetector {
+
+        private boolean tripped = false;
+        private double startAngle = Double.NaN;
+        private double elapsedSec = 0.0;
+        private int pushSign = 0;
+
+        /** stallSec > 0, minMoveDeg > 0, 0 < minPower <= 1. */
+        public static boolean thresholdsValid(double stallSec, double minMoveDeg, double minPower) {
+            return positive(stallSec) && positive(minMoveDeg) && positive(minPower) && minPower <= 1.0;
+        }
+
+        /**
+         * Call once per loop with the power sent on the PREVIOUS loop and the time since then.
+         * @return true if tripped (now or earlier)
+         */
+        public boolean update(double angleDeg, double powerSentLastLoop, double dtSec,
+                              double stallSec, double minMoveDeg, double minPower) {
+            if (tripped) return true;
+            int sign = (finite(powerSentLastLoop) && finite(minPower) && Math.abs(powerSentLastLoop) >= minPower)
+                    ? (powerSentLastLoop > 0 ? 1 : -1) : 0;
+            if (!finite(angleDeg) || sign == 0 || sign != pushSign || !finite(startAngle)) {
+                // Not pushing (or a new push): start a fresh window here.
+                pushSign = finite(angleDeg) ? sign : 0;
+                startAngle = finite(angleDeg) ? angleDeg : Double.NaN;
+                elapsedSec = 0.0;
+                return false;
+            }
+            if (finite(dtSec) && dtSec > 0) elapsedSec += dtSec;
+            if (Math.abs(angleDeg - startAngle) >= minMoveDeg) {
+                startAngle = angleDeg;
+                elapsedSec = 0.0;
+                return false;
+            }
+            if (elapsedSec >= stallSec) tripped = true;
+            return tripped;
+        }
+
+        public void reset() {
+            tripped = false;
+            startAngle = Double.NaN;
+            elapsedSec = 0.0;
+            pushSign = 0;
+        }
+
+        public boolean isTripped() { return tripped; }
+
+        /** Seconds pushed in the current window without moving minMoveDeg, for telemetry. */
+        public double getElapsedSec() { return elapsedSec; }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
 
     public enum Result {

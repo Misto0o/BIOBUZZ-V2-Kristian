@@ -1,7 +1,8 @@
 # Build-day checklist (V2 robot)
 
-Generated from the code on branch `v2-teleop-docs` (Stage I, 2026-11-06). **Nothing in
-this repo has run on the V2 robot.** Every value below is a placeholder until it is
+Generated from the code on branch `v2-teleop-docs` (Stage I, 2026-11-06); updated for the
+Stage J bring-up tools, the review run (2026-11-14) and the resume run's Fixes 1-3
+(2026-11-20, see `REVIEW_REPORT.md`). **Nothing in this repo has run on the V2 robot.** Every value below is a placeholder until it is
 checked off on the real robot.
 
 How to read this document:
@@ -371,6 +372,17 @@ Note (repo fact): `V2TurretTuning` copies the wiring in `TurretServos.init()`. K
 |---|---|---|---|---|
 | `KP`, `KD`, `MAX_POWER` | 0.0, 0.0, 0.0 (no output) | Step response without large overshoot | **Tune: V2 Turret** GAINS | B.6 |
 | `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint tracking point | **No tool yet** (measure) | A.1 |
+| `RUNAWAY_OPPOSITE_DEG`, `RUNAWAY_ERROR_GROWTH_DEG` (`TurretServos`, review Fix 3) | NaN (**V2TeleOp turret never moves**) | Runaway guard in the match path: above the largest overshoot seen. Same meaning as the tuning OpMode's values | **Tune: V2 Turret** (the values that worked in JOG / GAINS); copy by hand, no paste line | gains (row above) |
+| `STALL_MIN_POWER` (review Fix 3) | NaN (**never moves**) | A power at which the turret **always** moves (use more than the smallest that works) | **Tune: V2 Turret** JOG (observe); no tool computes it | runaway values |
+| `STALL_MIN_MOVE_DEG` (review Fix 3) | NaN (**never moves**) | Above the angle noise with the turret still | **Tune: V2 Turret** HAND mode (observe) | `STALL_MIN_POWER` |
+| `STALL_SEC` (review Fix 3) | NaN (**never moves**) | Comfortably longer than moving `STALL_MIN_MOVE_DEG` at `STALL_MIN_POWER` (and a loop-time hiccup) | No tool (estimate from JOG) | `STALL_MIN_MOVE_DEG` |
+
+**Order for the turret guard (review Fix 3):** gains first, then the two runaway values, then
+`STALL_MIN_POWER` → `STALL_MIN_MOVE_DEG` → `STALL_SEC` (`tuning/README.md`, V2 Turret step 12).
+While any of the five is NaN, telemetry shows `TURRET GUARD UNSET (...)` and the turret gets
+power 0. A trip (`RUNAWAY_*`, `STALE_*`) latches until the OpMode is restarted and re-homed.
+- [ ] Guard check on blocks, hand on STOP: turret homed with a target, unplug the encoder:
+      `STALE_NO_MOTION` and the servos stop within `STALL_SEC`.
 
 ### C.2 Hood (`robot/ShooterHardware.java`, `Hood`)
 Config names: `hood`.
@@ -383,12 +395,17 @@ Config names: `hood`.
 ### C.3 Shooter / flywheel (`robot/ShooterHardware.java`, `Flywheel`; `teleop/V2TeleOp.java`)
 Config names: `shoot1`, `shoot2`.
 
+**Order (review Fix 2):** A.4 hand-spin PASS → Mechanism Test FLYWHEEL step 2 (largest
+difference seen) → set `MISMATCH_TPS` → set `maxTps` in Shooter Data (and later
+`FLYWHEEL_MAX_TPS`) → band and ready settings → tables.
+
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
 | `MOTOR1_DIRECTION`, `MOTOR2_DIRECTION` | REVERSE, FORWARD | Both spin the flywheel the same way, with + speed on both encoders | **Tune: V2 Mechanism Test**, FLYWHEEL step 1 (A.4) | A.0 |
 | `TICKS_PER_REV` | NaN (RPM shows NaN) | Encoder ticks per flywheel rev (telemetry only) | No tool yet (motor/gearing spec) | — |
-| `MISMATCH_TPS` | NaN (check off) | Allowed difference between the two encoders | No tool for the value. **Tune: V2 Mechanism Test** FLYWHEEL step 2 shows the largest difference seen (data only); **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
-| `FLYWHEEL_BANG_BAND_TPS`, `_READY_TOL_TPS`, `_DROP_TOL_TPS`, `_READY_HOLD_SEC` (V2TeleOp) | NaN | Bang-bang band and ready detector | **Tune: V2 Shooter Data** (`bangBandTps`, `readyTolTps`, `dropTolTps`, `readyHoldSec`) | directions |
+| `MISMATCH_TPS` | NaN (**now required**, review Fix 2: NaN = the flywheel runs but is **never READY**, so SHOOT never feeds without the fire override and Shooter Data can't log points) | Allowed difference between the two encoders; beyond it power 0 (`ENCODER_MISMATCH`). Take it from the largest difference **during spin-up**, not only at speed | No tool for the value. **Tune: V2 Mechanism Test** FLYWHEEL step 2 shows the largest difference seen (data only); **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
+| `FLYWHEEL_MAX_TPS` (V2TeleOp, review Fix 2) | NaN (**flywheel refuses to run**, `CONFIG_UNSET`) | Hard overspeed cutoff on **either** encoder (`OVERSPEED`); must be above every table / fallback speed (else `TARGET_ABOVE_MAX`) | No tool for the value (motor / wheel limit, team choice). **Tune: V2 Shooter Data** has the same setting (`maxTps`, Dashboard), which must be set before it spins | directions |
+| `FLYWHEEL_BANG_BAND_TPS`, `_READY_TOL_TPS`, `_DROP_TOL_TPS`, `_READY_HOLD_SEC` (V2TeleOp) | NaN | Bang-bang band and ready detector (review Fix 2: bang-bang on the **faster** encoder, READY needs **both** in tolerance) | **Tune: V2 Shooter Data** (`bangBandTps`, `readyTolTps`, `dropTolTps`, `readyHoldSec`) | `MISMATCH_TPS`, `maxTps` |
 | `FLYWHEEL_FALLBACK_TPS` (V2TeleOp) | NaN (off) | Speed for an unknown distance | No tool yet | tables |
 | `ShotTables.loadSpeed` | empty | distance → speed points | **Tune: V2 Shooter Data** | settings above, C.4 |
 | `FEED_WITHOUT_SHOOTER` (V2TeleOp) | true (code: "flip to false once the robot is wired") | Set false once wired | — | shooter wired |
@@ -420,7 +437,7 @@ Config names: `shoot1`, `shoot2`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `SIGMA_X_IN_PER_SQRT_SEC`, `SIGMA_Y_IN_PER_SQRT_SEC` (Q) | NaN (pass-through) | Pinpoint random-walk drift, robot still | **Tune: V2 Drift Logger** | A.1 |
+| `SIGMA_X_IN_PER_SQRT_SEC`, `SIGMA_Y_IN_PER_SQRT_SEC` (Q) | NaN (pass-through) | Pinpoint random-walk drift, robot still. The paste line is **corrected for window averaging** (review Fix 1, the team's own correction: raw reads 2-18% low per lag; corrected reads ~22% high if the loop is slower than 1 s) | **Tune: V2 Drift Logger** (shows corrected and raw) | A.1 |
 | `R_X_IN2`, `R_Y_IN2` (R) | NaN (pass-through) | Limelight position variance, robot still | **Tune: V2 Drift Logger** | A.5, Limelight stage |
 | `INITIAL_VARIANCE_IN2` (P0) | NaN (pass-through) | How wrong the start pose can be, squared; must be > 0 | No tool (team choice) | C.4 start pose |
 | `GATE` | NaN (updates rejected) | Outlier gate, in standard deviations | No tool (team choice) | Q, R |

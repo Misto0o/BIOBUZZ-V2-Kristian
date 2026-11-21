@@ -54,6 +54,8 @@ public class ShooterCycleTest {
         f.readyTolTps = READY_TOL;
         f.dropTolTps = 50;
         f.readyHoldSec = HOLD;
+        f.maxTps = 5000;     // review Fix 2: required, NaN = off (test value, above every speed here)
+        f.mismatchTps = 50;  // review Fix 2: required for READY (test value)
         fly = new FlywheelController(f, speed);
 
         hoodTable = new DistanceTable();

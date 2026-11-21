@@ -37,8 +37,11 @@ public class TurretLoopTest {
     private TurretLoop newLoop() {
         src = new FakeSource();
         out = new FakeOutput();
+        // Review Fix 3: without guard thresholds the loop refuses to move (THRESHOLDS_UNSET), so these
+        // older tests pass huge TEST thresholds that never trip. The guard itself: TurretGuardTest.
         return new TurretLoop(src, new TurretEncoderTracker(R, 1),
-                new TurretController(0.01, 0, 1), out);
+                new TurretController(0.01, 0, 1), out,
+                new TurretControl.GuardConfig(1e6, 1e6, 1e6, 1.0, 1.0));
     }
 
     @Test

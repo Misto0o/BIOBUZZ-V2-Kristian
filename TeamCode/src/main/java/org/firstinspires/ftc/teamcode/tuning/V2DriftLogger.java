@@ -162,8 +162,8 @@ public class V2DriftLogger extends OpMode {
                     + "  (need " + (DriftFilter.MIN_DIFFS_PER_LAG + 1) + "+)");
             for (int lag : DriftFilter.LAGS) {
                 telemetry.addData("lag " + lag + " s: sigma x / y",
-                        f(DriftFilter.lagSigma(mx, WINDOW_SEC, lag), "%.5f") + " / "
-                                + f(DriftFilter.lagSigma(my, WINDOW_SEC, lag), "%.5f"));
+                        f(DriftFilter.lagSigmaCorrected(mx, WINDOW_SEC, lag), "%.5f") + " / "
+                                + f(DriftFilter.lagSigmaCorrected(my, WINDOW_SEC, lag), "%.5f"));
             }
         }
 
@@ -180,6 +180,9 @@ public class V2DriftLogger extends OpMode {
         double sx = pinpointOk ? DriftFilter.randomWalkSigma(wx.means(), WINDOW_SEC) : Double.NaN;
         double sy = pinpointOk ? DriftFilter.randomWalkSigma(wy.means(), WINDOW_SEC) : Double.NaN;
         for (String line : DriftFilter.pasteLines(sx, sy, mt2x.variance(), mt2y.variance())) telemetry.addLine(line);
+        telemetry.addData("Uncorrected sigma x / y (comparison only)",
+                f(pinpointOk ? DriftFilter.randomWalkSigmaRaw(wx.means(), WINDOW_SEC) : Double.NaN, "%.5f") + " / "
+                        + f(pinpointOk ? DriftFilter.randomWalkSigmaRaw(wy.means(), WINDOW_SEC) : Double.NaN, "%.5f"));
         telemetry.addLine("P0, GATE, MAX_AGE_SEC, MAX_SPEED, MAX_OMEGA are NOT measured here: the team chooses them.");
         telemetry.update();
     }

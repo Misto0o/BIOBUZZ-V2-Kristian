@@ -106,6 +106,19 @@ Telemetry `Turret status` (checked in this order, first match wins):
 homed, when the limits are NaN, or while the gains are 0 (all true today), so
 even `PARKED` doesn't move it yet. CRServos at 0 power don't hold position.
 
+**Runaway / stale guard (review Fix 3).** Inside `TurretServos`' loop: while
+homed, power goes to **0 and latches** if the angle moves against the power
+(`RUNAWAY_OPPOSITE_MOTION`), the error grows toward a fixed target
+(`RUNAWAY_ERROR_GROWING`), the turret is pushed without moving
+(`STALE_NO_MOTION`, e.g. an unplugged analog encoder reading a constant voltage)
+or the encoder reading is invalid (`STALE_ENCODER_INVALID`). Telemetry shows
+`TURRET <status>: power 0 until re-homed ...`. Homing only happens in init, so
+**a trip lasts until the OpMode is restarted and the turret re-homed** (hold
+Cross in init). While any of `TurretServos.RUNAWAY_*` / `STALL_*` is NaN (today)
+the turret never moves and telemetry shows `TURRET GUARD UNSET (...): power 0`;
+otherwise `Turret guard OK`. Thresholds: `robot/README.md`, how to find them:
+`tuning/README.md`.
+
 **Placeholders, all UNVERIFIED** (top of `V2TeleOp` unless noted):
 
 | Placeholder | Value | Meaning |
@@ -197,8 +210,9 @@ helpers); NOT verified on the robot.** Rules and statuses are in
 > intended: no feeding into a flywheel that isn't at speed.
 
 Telemetry: `Flywheel status` (with `(fallback)` when the fallback speed is
-used), target / measured (average of both motors) in ticks/s, motor 1 / motor 2,
-`FLYWHEEL ENCODER MISMATCH` warning, RPM (NaN while `TICKS_PER_REV` is unset),
+used), target / faster reading (review Fix 2) in ticks/s, motor 1 / motor 2,
+`FLYWHEEL ENCODER MISMATCH` warning, `FLYWHEEL_MAX_TPS UNSET: flywheel off` and
+`MISMATCH_TPS UNSET: never READY` while those are NaN, RPM (NaN while `TICKS_PER_REV` is unset),
 power, `Shooter ready (to gate)`, shot distance (or `NaN (no target / pivot
 unset)`), and the hood status and sent position (or `limits unset: nothing
 sent`). A missing motor or servo shows `FLYWHEEL / HOOD: not configured (...)`;
@@ -223,8 +237,9 @@ intake / transfer / gate → flywheel power → hood), the same method the cycle
 | `FLYWHEEL_BANG_BAND_TPS` | NaN | Bang-bang half band. NaN = flywheel off (`CONFIG_UNSET`) |
 | `FLYWHEEL_READY_TOL_TPS`, `FLYWHEEL_DROP_TOL_TPS`, `FLYWHEEL_READY_HOLD_SEC` | NaN | Ready detector. NaN = never READY |
 | `FLYWHEEL_FALLBACK_TPS` | NaN | Speed for an unknown distance. NaN = off |
+| `FLYWHEEL_MAX_TPS` | NaN | Hard overspeed cutoff on **either** encoder (review Fix 2): power 0 above it (`OVERSPEED`); a target above it = `TARGET_ABOVE_MAX`. **NaN = the flywheel refuses to run** (`CONFIG_UNSET`). Must be above every table / fallback speed |
 | `ShotTables.loadSpeed` / `loadHood` | empty | `TABLE_EMPTY`: flywheel off, hood gets nothing |
-| `Flywheel` names, directions, `TICKS_PER_REV`, `MISMATCH_TPS` | see `robot/README.md` | |
+| `Flywheel` names, directions, `TICKS_PER_REV`, `MISMATCH_TPS` | see `robot/README.md` | `MISMATCH_TPS` NaN = runs, **never READY** (review Fix 2) |
 | `Hood.MIN_POS`, `MAX_POS` | NaN | Hood sends nothing until set (inside the gear-contact range) |
 
 ### What happens when

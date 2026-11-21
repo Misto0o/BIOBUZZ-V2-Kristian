@@ -156,7 +156,7 @@ public class V2MechanismTest extends OpMode {
             case HOOD:     hoodMode(e); break;
             case FLYWHEEL: flywheelMode(rb, dt); break;
         }
-        coastSec = coast.update(Flywheel.INSTANCE.getLastPower(), Flywheel.INSTANCE.getMeasuredTps(),
+        coastSec = coast.update(Flywheel.INSTANCE.getLastPower(), Flywheel.INSTANCE.getFasterTps(), // Fix 2
                 COAST_THRESHOLD_TPS, dt);
         show();
     }
@@ -239,7 +239,8 @@ public class V2MechanismTest extends OpMode {
             status = "Flywheel locked: pass the no-power encoder check first (spin it by hand)";
         } else if (rb) {
             double want = ramp.update(1.0, FLYWHEEL_POWER_CAP, FLYWHEEL_RAMP_PER_SEC, 0.0, dt);
-            if (BringUpLogic.speedAllowed(f.getMeasuredTps(), FLYWHEEL_SPEED_CAP_TPS)) {
+            // Cap on the FASTER encoder (review Fix 2): a dead encoder can't hide the real speed.
+            if (BringUpLogic.speedAllowed(f.getFasterTps(), FLYWHEEL_SPEED_CAP_TPS)) {
                 p = want;
                 speedCapHit = false;
             } else {

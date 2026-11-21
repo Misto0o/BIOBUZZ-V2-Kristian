@@ -8,6 +8,7 @@ import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
  *
  * Merged file (no behavior change): RawAngleSource, PowerOutput, TurretEncoderTracker,
  * TurretController, TurretLoop (Stage C, D1), each kept unchanged as a nested type.
+ * Review Fix 3 added GuardConfig and GuardStatus, and the runaway / stale guard inside TurretLoop.
  */
 public final class TurretControl {
 
@@ -316,11 +317,60 @@ public final class TurretControl {
     }
 
     /**
+     * Runaway / stale thresholds for the match-path turret loop (review Fix 3). Same meaning as the
+     * tuning OpMode's: {@link TurretTuning.RunawayDetector} (opposite motion, error growing) and
+     * {@link TurretTuning.StallDetector} (power but no motion). All UNVERIFIED; if any is NaN or
+     * invalid, the loop refuses to move the turret (power 0, THRESHOLDS_UNSET).
+     */
+    public static final class GuardConfig {
+        public static final GuardConfig UNSET = new GuardConfig(
+                Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+
+        public final double oppositeDeg, errorGrowthDeg, stallSec, stallMinMoveDeg, stallMinPower;
+
+        public GuardConfig(double oppositeDeg, double errorGrowthDeg,
+                           double stallSec, double stallMinMoveDeg, double stallMinPower) {
+            this.oppositeDeg = oppositeDeg;
+            this.errorGrowthDeg = errorGrowthDeg;
+            this.stallSec = stallSec;
+            this.stallMinMoveDeg = stallMinMoveDeg;
+            this.stallMinPower = stallMinPower;
+        }
+
+        /** True only if every threshold is set and valid. */
+        public boolean isValid() {
+            return TurretTuning.RunawayDetector.thresholdsValid(oppositeDeg, errorGrowthDeg)
+                    && TurretTuning.StallDetector.thresholdsValid(stallSec, stallMinMoveDeg, stallMinPower);
+        }
+    }
+
+    /** Safety status of a {@link TurretLoop} (review Fix 3). Anything but OK means power 0. */
+    public enum GuardStatus {
+        OK,
+        /** A runaway / stale threshold is NaN or invalid: the turret refuses to move. */
+        THRESHOLDS_UNSET,
+        /** Latched: the angle moved against the power (wrong direction or sign). */
+        RUNAWAY_OPPOSITE_MOTION,
+        /** Latched: the error grew while pushing toward the target. */
+        RUNAWAY_ERROR_GROWING,
+        /** Latched: power applied but the angle did not move (stale / unplugged encoder, jam). */
+        STALE_NO_MOTION,
+        /** Latched: the encoder gave an invalid (NaN) reading while homed; the turn count can't be trusted. */
+        STALE_ENCODER_INVALID
+    }
+
+    /**
      * One turret control loop (Stage C Part 2, pure logic). NOT verified on the robot.
      *
      * Each update(): read the raw encoder, update the tracker, compute power with the
      * controller, send it to the output. Nothing moves unless the turret is homed and the
      * limits and target are set (the controller returns 0 otherwise).
+     *
+     * Runaway / stale guard (review Fix 3): while homed, every update() first checks the reading
+     * is valid, then runs the RunawayDetector and StallDetector with the power sent on the
+     * previous loop. A trip sends power 0 and LATCHES (status shown by {@link #getGuardStatus()})
+     * until a successful home() or restore(), or a new loop (OpMode restart). If the GuardConfig is
+     * not valid (NaN thresholds, the default), the loop sends power 0 every time: THRESHOLDS_UNSET.
      *
      * Target and limits start as NaN (unset).
      */
@@ -330,14 +380,25 @@ public final class TurretControl {
         private final TurretEncoderTracker tracker;
         private final TurretController controller;
         private final PowerOutput output;
+        private final GuardConfig guard;
+        private final TurretTuning.RunawayDetector runaway = new TurretTuning.RunawayDetector();
+        private final TurretTuning.StallDetector stall = new TurretTuning.StallDetector();
 
         private double targetDeg = Double.NaN;
         private double minDeg = Double.NaN;
         private double maxDeg = Double.NaN;
         private double lastPower = 0.0;
+        private GuardStatus latched = GuardStatus.OK;
 
+        /** No guard thresholds ({@link GuardConfig#UNSET}): the turret never moves (THRESHOLDS_UNSET). */
         public TurretLoop(RawAngleSource source, TurretEncoderTracker tracker,
                           TurretController controller, PowerOutput output) {
+            this(source, tracker, controller, output, GuardConfig.UNSET);
+        }
+
+        /** @param guard runaway / stale thresholds; null = UNSET */
+        public TurretLoop(RawAngleSource source, TurretEncoderTracker tracker,
+                          TurretController controller, PowerOutput output, GuardConfig guard) {
             if (source == null || tracker == null || controller == null || output == null) {
                 throw new IllegalArgumentException("TurretLoop arguments must not be null");
             }
@@ -345,6 +406,7 @@ public final class TurretControl {
             this.tracker = tracker;
             this.controller = controller;
             this.output = output;
+            this.guard = guard == null ? GuardConfig.UNSET : guard;
         }
 
         /** Desired turret angle (degrees, CCW positive, 0 = robot forward). NaN = no target. */
@@ -363,10 +425,62 @@ public final class TurretControl {
          */
         public double update(double dtSec) {
             tracker.update(source.readRawDegrees());
+            if (!guard.isValid()) return refuse();
+            if (latched == GuardStatus.OK && tracker.isHomed()) checkGuard(dtSec);
+            if (latched != GuardStatus.OK) return refuse();
             double power = controller.calculate(tracker.isHomed(), tracker.getTurretAngleDeg(),
                     targetDeg, minDeg, maxDeg, dtSec);
             send(power);
             return power;
+        }
+
+        /** Runs the stale and runaway checks with the power sent on the previous loop; latches a trip. */
+        private void checkGuard(double dtSec) {
+            if (!tracker.lastReadingValid()) {
+                latched = GuardStatus.STALE_ENCODER_INVALID;
+                return;
+            }
+            double angle = tracker.getTurretAngleDeg();
+            if (runaway.update(angle, clampedTarget(), lastPower, guard.oppositeDeg, guard.errorGrowthDeg)) {
+                latched = runaway.getReason() == TurretTuning.RunawayDetector.Reason.OPPOSITE_MOTION
+                        ? GuardStatus.RUNAWAY_OPPOSITE_MOTION : GuardStatus.RUNAWAY_ERROR_GROWING;
+                return;
+            }
+            if (stall.update(angle, lastPower, dtSec, guard.stallSec, guard.stallMinMoveDeg, guard.stallMinPower)) {
+                latched = GuardStatus.STALE_NO_MOTION;
+            }
+        }
+
+        /** The target the controller actually pushes toward (clamped into the limits), or NaN. */
+        private double clampedTarget() {
+            if (!isFiniteD(targetDeg) || !isFiniteD(minDeg) || !isFiniteD(maxDeg) || minDeg > maxDeg) {
+                return Double.NaN;
+            }
+            return Math.max(minDeg, Math.min(maxDeg, targetDeg));
+        }
+
+        private double refuse() {
+            controller.reset();
+            send(0.0);
+            return 0.0;
+        }
+
+        private void clearGuard() {
+            latched = GuardStatus.OK;
+            runaway.reset();
+            stall.reset();
+        }
+
+        /** OK, THRESHOLDS_UNSET (guard config not valid), or the latched trip. */
+        public GuardStatus getGuardStatus() {
+            if (!guard.isValid()) return GuardStatus.THRESHOLDS_UNSET;
+            return latched;
+        }
+
+        public GuardConfig getGuardConfig() { return guard; }
+
+        private static boolean isFiniteD(double v) {
+            return !Double.isNaN(v) && !Double.isInfinite(v);
         }
 
         /**
@@ -386,13 +500,15 @@ public final class TurretControl {
         /**
          * Homes the turret at knownDeg using a fresh encoder reading.
          * The turret must physically be at knownDeg. Called by the OpMode, never automatically.
-         * @return false (and stays as before) if the fresh reading is NaN/invalid
+         * A successful home also clears a latched runaway / stale trip (review Fix 3).
+         * @return false (and stays as before, trip included) if the fresh reading is NaN/invalid
          */
         public boolean home(double knownDeg) {
             tracker.update(source.readRawDegrees());
             if (!tracker.lastReadingValid()) return false;
             tracker.setHome(knownDeg);
             controller.reset();
+            clearGuard();
             return true;
         }
 
@@ -404,10 +520,14 @@ public final class TurretControl {
         /**
          * Restores the homed state from a snapshot using a fresh encoder reading.
          * See {@link TurretEncoderTracker#restoreFrom}. toleranceDeg is in encoder degrees, UNVERIFIED.
+         * A successful restore counts as a re-home and clears a latched trip (review Fix 3).
          */
         public boolean restore(TurretEncoderTracker.Snapshot snap, double toleranceDeg) {
             boolean ok = tracker.restoreFrom(snap, source.readRawDegrees(), toleranceDeg);
-            if (ok) controller.reset();
+            if (ok) {
+                controller.reset();
+                clearGuard();
+            }
             return ok;
         }
 

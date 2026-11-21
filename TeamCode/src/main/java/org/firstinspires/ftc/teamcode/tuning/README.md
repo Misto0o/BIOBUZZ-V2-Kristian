@@ -95,6 +95,13 @@ into `Utils/ShooterLogic.ShotTables` (`loadSpeed` / `loadHood`).
 | `hoodPos` | Hood servo position 0–1, clamped to `Hood.MIN_POS` / `MAX_POS`. |
 | `distanceIn` | **Tape-measured** distance from the turret pivot to the target, inches. If NaN, the odometry distance is used (below). |
 | `bangBandTps`, `readyTolTps`, `dropTolTps`, `readyHoldSec` | `FlywheelController` settings. With any of the band / ready values NaN the flywheel stays off or never reaches READY. Values found here go into V2TeleOp later (Part 4). |
+| `maxTps` | Hard overspeed cutoff on either encoder (review Fix 2). **NaN = the flywheel refuses to run**, so set it (above `targetTps`) before anything spins. The value you trust goes into `V2TeleOp.FLYWHEEL_MAX_TPS`. |
+
+The controller gets **both** encoder readings (review Fix 2): bang-bang on the
+faster one, READY only with both in tolerance, power 0 on a mismatch beyond
+`Flywheel.MISMATCH_TPS`. While `MISMATCH_TPS` is NaN the flywheel runs but is
+**never READY**, so nothing can be fed or logged here until it is set (measure
+it first with **Tune: V2 Mechanism Test**, FLYWHEEL step 2).
 
 Changing `targetTps` or a controller setting rebuilds the controller, which
 resets READY. Invalid settings (e.g. `dropTolTps < readyTolTps`) show
@@ -324,6 +331,27 @@ margin). The directions include this session's suggested flips.
 11. Copy the paste lines into `TurretHardware.TurretServos` and
     `TurretControl.TurretEncoderTracker`. Gains and settings changed here last
     only until the robot app restarts; only the pasted constants are permanent.
+12. **Match-path guard thresholds (review Fix 3).** V2TeleOp's turret refuses to
+    move until all five `TurretServos` guard constants are set (NaN = power 0,
+    `TURRET GUARD UNSET`). This OpMode has **no tool that computes them** and
+    does not print paste lines for them; set them by hand, in this order, after
+    the gains (step 10):
+    1. `RUNAWAY_OPPOSITE_DEG`, `RUNAWAY_ERROR_GROWTH_DEG`: the values that worked
+       here (same detector, same meaning), above the largest overshoot seen in
+       GAINS step responses.
+    2. `STALL_MIN_POWER`: a power at which the turret **always** moves (find the
+       smallest that reliably moves it in JOG, then use more, not less). Below
+       it the stall check does nothing, so the slow approach near a target can't
+       trip it.
+    3. `STALL_MIN_MOVE_DEG`: above the angle noise seen in HAND mode with the
+       turret still.
+    4. `STALL_SEC`: comfortably longer than the turret takes to move
+       `STALL_MIN_MOVE_DEG` at `STALL_MIN_POWER` (and longer than a loop-time
+       hiccup).
+
+    Then check on the robot: unplug the encoder with the turret homed and a target
+    set, on blocks, hand on STOP: telemetry must show `STALE_NO_MOTION` and the
+    servos stop within `STALL_SEC`.
 
 ---
 
@@ -486,15 +514,15 @@ control button is held**, and switching sends 0 first.
 | TRANSFER (`TransferMotor.NAME`, `DIRECTION` applied) | Same | `TransferMotor.DIRECTION` (flipped if wrong) and `POWER` = the cap you tested |
 | GATE (`Gate.NAME`) | Type `GATE_START_POS` = physical position; Dpad ↑/↓ ± `SERVO_STEP`; Triangle = OPEN, Cross = CLOSED | `OPEN_POS`, `CLOSED_POS` |
 | HOOD (`Hood.NAME`) | Type `HOOD_START_POS`; Dpad ↑/↓; Triangle = MAX, Cross = MIN (inside the gear-contact range) | `MIN_POS`, `MAX_POS` |
-| FLYWHEEL (`Flywheel` wrapper) | **Step 1, no power** (works in init too): spin by hand the shooting way; both encoders ≥ `MIN_CHECK_TPS`, both positive = PASS. **Step 2, only after step 1 passed this session:** hold RB (≤ `FLYWHEEL_POWER_CAP`, ramp `FLYWHEEL_RAMP_PER_SEC`); power 0 above `FLYWHEEL_SPEED_CAP_TPS` or with no reading | `MOTOR1_DIRECTION` / `MOTOR2_DIRECTION` from the last hand-spin result; the largest motor 1 − motor 2 difference seen (data for `MISMATCH_TPS`, **not** a recommendation) |
+| FLYWHEEL (`Flywheel` wrapper) | **Step 1, no power** (works in init too): spin by hand the shooting way; both encoders ≥ `MIN_CHECK_TPS`, both positive = PASS. **Step 2, only after step 1 passed this session:** hold RB (≤ `FLYWHEEL_POWER_CAP`, ramp `FLYWHEEL_RAMP_PER_SEC`); power 0 above `FLYWHEEL_SPEED_CAP_TPS` (checked on the **faster** encoder since review Fix 2, so a dead encoder can't hide the speed) or with no reading | `MOTOR1_DIRECTION` / `MOTOR2_DIRECTION` from the last hand-spin result; the largest motor 1 − motor 2 difference seen (data for `MISMATCH_TPS`, **not** a recommendation) |
 
 The step-1 check reads the **signed** speeds (`Flywheel.getSignedVelocity1Tps()` /
 `2Tps()`, review fix B1). Before that fix it read the absolute values, so it
 could never report a wrong direction; `FlywheelEncoderCheckSignTest` guards this.
 
 Flywheel telemetry: **"KEEP CLEAR: the flywheel coasts after release"**, and
-the time since power-off while the speed is above `COAST_THRESHOLD_TPS` (NaN =
-not shown). `SERVO_STEP = 0.01` is a UI choice, not a robot value. Wiring copied
+the time since power-off while the speed (faster encoder, review Fix 2) is above
+`COAST_THRESHOLD_TPS` (NaN = not shown). `SERVO_STEP = 0.01` is a UI choice, not a robot value. Wiring copied
 from the wrappers: intake `RUN_WITHOUT_ENCODER` with no direction (as
 `Intake.init`); transfer `TransferMotor.DIRECTION` + `RUN_WITHOUT_ENCODER` (as
 `TransferMotor.init`). Init sends no power except `Flywheel.init()`'s power 0 (as
@@ -517,7 +545,7 @@ measurement.
 
 | Number | How |
 |---|---|
-| **Q** (`SIGMA_X / Y_IN_PER_SQRT_SEC`) | Pinpoint x / y averaged over 1 s windows; `DriftFilter.randomWalkSigma` (differences between windows at lags 1, 2, 4, 8 s, divided by sqrt(lag)). Needs at least 9 windows; each lag is shown separately. |
+| **Q** (`SIGMA_X / Y_IN_PER_SQRT_SEC`) | Pinpoint x / y averaged over 1 s windows; `DriftFilter.randomWalkSigma` (differences between windows at lags 1, 2, 4, 8 s, divided by sqrt(lag), **corrected for the window averaging**, review Fix 1). Needs at least 9 windows. Each lag is shown separately (corrected); the uncorrected value (`randomWalkSigmaRaw`) is shown for comparison. The paste line uses the corrected value. |
 | **R** (`R_X / Y_IN2`) | Variance of the Limelight MegaTag 2 position, each new camera frame counted once. MegaTag 1 std is shown too. |
 
 It prints the 4 lines to paste into `DriftFilter.V2Config`. `INITIAL_VARIANCE_IN2`,
@@ -537,5 +565,8 @@ needs the yaw), `getRawResult()` (frame timestamp and staleness),
   should not change its spread much; compare with the MT1 line.
 - `Limelight.getMegaTagPose()` drops readings outside the 0-144 field or at the
   raw origin, so those never reach the statistics.
-- The Q method reads a little low (see `Utils/README.md`).
+- The Q correction (review Fix 1) is the team's own, not the article's (it could
+  not be fetched), and assumes many Pinpoint samples per 1 s window: with a very
+  slow loop (one sample per window) Q reads about 22% high. Details in
+  `Utils/README.md` ("Drift-logger statistics").
 - The tag IDs and field conversion in `Limelight.java` are still DECODE's.

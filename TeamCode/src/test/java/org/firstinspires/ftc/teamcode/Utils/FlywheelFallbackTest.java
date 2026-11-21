@@ -31,6 +31,8 @@ public class FlywheelFallbackTest {
         c.dropTolTps = 50;
         c.readyHoldSec = 0.1;
         c.fallbackTps = fallback;
+        c.maxTps = 5000;     // review Fix 2: required, NaN = off (test value, above every speed here)
+        c.mismatchTps = 50;  // review Fix 2: required for READY (test value)
         return c;
     }
 
