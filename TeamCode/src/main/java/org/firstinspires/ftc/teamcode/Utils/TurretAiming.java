@@ -36,7 +36,10 @@ public final class TurretAiming {
         public static final class Choice {
             /** Turret angle to command, degrees (may be outside (-180, 180] if limits allow). */
             public final double angleDeg;
-            /** False when no equivalent of the desired angle fits; angleDeg is then the nearest limit. */
+            /**
+             * False when no equivalent of the desired angle fits; angleDeg is then the nearest limit,
+             * or NaN if the desired angle or a limit is not finite (review R3).
+             */
             public final boolean reachable;
 
             public Choice(double angleDeg, boolean reachable) {
@@ -93,9 +96,13 @@ public final class TurretAiming {
 
         /**
          * Picks a turret angle the turret can physically reach.
-         * Candidates are desired, desired + 360 and desired - 360 (in that order for ties).
-         * Of those inside [minDeg, maxDeg], returns the one closest to currentDeg (reachable = true).
-         * If none fits, returns the limit nearest to any candidate (reachable = false).
+         * Candidates are EVERY equivalent desired + k * 360 (any integer k, review Run 3: before,
+         * only k = -1, 0, 1, which missed e.g. limits [400, 700] with desired -170 -> 550).
+         * Of those inside [minDeg, maxDeg], returns the one closest to currentDeg (reachable = true);
+         * ties, or a non-finite currentDeg, go to the smallest |k|, then k > 0 (the old order:
+         * desired, desired + 360, desired - 360). If none fits, returns the limit nearest to any
+         * equivalent (reachable = false), same tie rule.
+         * Non-finite desiredDeg, minDeg or maxDeg: angleDeg NaN, reachable false (review R3).
          *
          * @throws IllegalArgumentException if minDeg > maxDeg
          */
@@ -104,31 +111,57 @@ public final class TurretAiming {
             if (minDeg > maxDeg) {
                 throw new IllegalArgumentException("minDeg (" + minDeg + ") > maxDeg (" + maxDeg + ")");
             }
-            double[] candidates = { desiredDeg, desiredDeg + 360.0, desiredDeg - 360.0 };
+            if (!finite(desiredDeg) || !finite(minDeg) || !finite(maxDeg)) {
+                return new Choice(Double.NaN, false);
+            }
+            // kLo = smallest k with desired + k*360 >= min; kHi = largest k with desired + k*360 <= max.
+            // One correction step each guards against floating-point rounding in floor / ceil.
+            long kLo = (long) Math.ceil((minDeg - desiredDeg) / 360.0);
+            if (equivalent(desiredDeg, kLo) < minDeg) kLo++;
+            else if (equivalent(desiredDeg, kLo - 1) >= minDeg) kLo--;
+            long kHi = (long) Math.floor((maxDeg - desiredDeg) / 360.0);
+            if (equivalent(desiredDeg, kHi) > maxDeg) kHi--;
+            else if (equivalent(desiredDeg, kHi + 1) <= maxDeg) kHi++;
 
-            Double best = null;
-            for (double c : candidates) {
-                if (c >= minDeg && c <= maxDeg) {
-                    if (best == null || Math.abs(c - currentDeg) < Math.abs(best - currentDeg)) {
-                        best = c;
-                    }
+            if (kLo <= kHi) {
+                long k;
+                if (finite(currentDeg)) {
+                    double kReal = (currentDeg - desiredDeg) / 360.0;
+                    long below = clampK((long) Math.floor(kReal), kLo, kHi);
+                    long above = clampK((long) Math.ceil(kReal), kLo, kHi);
+                    double gapBelow = Math.abs(equivalent(desiredDeg, below) - currentDeg);
+                    double gapAbove = Math.abs(equivalent(desiredDeg, above) - currentDeg);
+                    k = gapBelow < gapAbove ? below : gapAbove < gapBelow ? above : preferredK(below, above);
+                } else {
+                    k = clampK(0, kLo, kHi); // smallest |k| in range (0 if it fits, else the end nearest 0)
                 }
-            }
-            if (best != null) {
-                return new Choice(best, true);
+                return new Choice(equivalent(desiredDeg, k), true);
             }
 
-            double bestLimit = minDeg;
-            double bestGap = Double.POSITIVE_INFINITY;
-            for (double c : candidates) {
-                double limit = (c < minDeg) ? minDeg : maxDeg;
-                double gap = Math.abs(c - limit);
-                if (gap < bestGap) {
-                    bestGap = gap;
-                    bestLimit = limit;
-                }
-            }
-            return new Choice(bestLimit, false);
+            // None fits (the range is narrower than one turn and falls between two equivalents):
+            // kLo's equivalent is above max, kLo - 1's is below min.
+            double gapMax = equivalent(desiredDeg, kLo) - maxDeg;
+            double gapMin = minDeg - equivalent(desiredDeg, kLo - 1);
+            boolean useMax = gapMax < gapMin || (gapMax == gapMin && preferredK(kLo - 1, kLo) == kLo);
+            return new Choice(useMax ? maxDeg : minDeg, false);
+        }
+
+        private static double equivalent(double desiredDeg, long k) {
+            return desiredDeg + k * 360.0;
+        }
+
+        private static long clampK(long k, long lo, long hi) {
+            return Math.max(lo, Math.min(hi, k));
+        }
+
+        /** Tie rule: smaller |k| first, then the positive one (the old candidate order). */
+        private static long preferredK(long a, long b) {
+            if (Math.abs(a) != Math.abs(b)) return Math.abs(a) < Math.abs(b) ? a : b;
+            return Math.max(a, b);
+        }
+
+        private static boolean finite(double v) {
+            return !Double.isNaN(v) && !Double.isInfinite(v);
         }
 
         /** Normalizes an angle in degrees to (-180, 180]. */

@@ -205,6 +205,163 @@ public class ShooterCycleTest {
         ShooterLogic.cycleStep(RobotMode.SHOOT, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, null, hoodTable);
     }
 
+    // ── Run 3 item 8: cycleStep cases listed as missing in REVIEW_REPORT.md Stream 0 ──
+    // Current behavior, no code change. The fake speed is set directly (TEST values).
+
+    private double t8 = 0;
+
+    private CycleResult cyc(RobotMode mode, double distanceIn, double tps1, double tps2, double s1, double s2) {
+        CycleResult r = ShooterLogic.cycleStep(mode, t8, distanceIn, tps1, tps2, inputs(s1, s2),
+                itc, fly, hood, hoodTable);
+        t8 += DT;
+        return r;
+    }
+
+    /** SHOOT at exactly TARGET with a ball at the top until the transfer runs. Returns that loop's result. */
+    private CycleResult shootUntilFeeding(double distanceIn, double speed) {
+        for (int i = 0; i < 200; i++) {
+            CycleResult r = cyc(RobotMode.SHOOT, distanceIn, speed, speed, NO_BALL, BALL);
+            if (r.intake.transferDir == 1) return r;
+        }
+        throw new AssertionError("transfer never started");
+    }
+
+    @Test
+    public void readyDropMidFeedPausesTransferAndGateStaysOpen() {
+        build();
+        CycleResult r = shootUntilFeeding(DIST, TARGET);
+        assertEquals(Status.WAITING_FOR_EMPTY, r.intake.status);
+        double low = TARGET - 60;                     // error 60 > dropTol 50: READY drops
+        r = cyc(RobotMode.SHOOT, DIST, low, low, NO_BALL, BALL);
+        assertFalse(r.shooterReady);
+        assertEquals(Status.WAITING_FOR_GATE, r.intake.status);
+        assertEquals("transfer pauses", 0, r.intake.transferDir);
+        assertEquals("gate stays latched open", GateCommand.OPEN, r.intake.gate);
+        assertEquals(RobotMode.SHOOT, r.mode);
+        assertEquals("bang-bang pushes back up", 1, r.flywheelPower, 0.0);
+        // Back at speed: READY needs the hold time again, then the transfer resumes at once
+        // (the start delay is not repeated).
+        boolean resumed = false;
+        for (int i = 0; i < 50 && !resumed; i++) {
+            r = cyc(RobotMode.SHOOT, DIST, TARGET, TARGET, NO_BALL, BALL);
+            if (r.shooterReady) {
+                assertEquals("resumes on the READY loop", 1, r.intake.transferDir);
+                resumed = true;
+            } else {
+                assertEquals(0, r.intake.transferDir);
+            }
+        }
+        assertTrue(resumed);
+    }
+
+    @Test
+    public void speedReadingLostMidShootStopsFlywheelAndPausesFeed() {
+        build();
+        shootUntilFeeding(DIST, TARGET);
+        CycleResult r = cyc(RobotMode.SHOOT, DIST, Double.NaN, Double.NaN, NO_BALL, BALL);
+        assertEquals(FlywheelController.Status.SPINNING_UP, r.flywheel.status);
+        assertEquals(0, r.flywheelPower, 0.0);
+        assertFalse(r.shooterReady);
+        assertEquals(0, r.intake.transferDir);
+        assertEquals(GateCommand.OPEN, r.intake.gate);
+        r = cyc(RobotMode.SHOOT, DIST, TARGET, Double.NaN, NO_BALL, BALL);   // one encoder lost
+        assertEquals(FlywheelController.Status.ENCODER_MISMATCH, r.flywheel.status);
+        assertEquals(0, r.flywheelPower, 0.0);
+        assertEquals(0, r.intake.transferDir);
+    }
+
+    @Test
+    public void driverSwitchToIntakeMidFeedStopsEverythingAndKeepsCount() {
+        build();
+        for (int i = 0; i < 28; i++) {                // 2 balls in INTAKE (7 present, 7 absent)
+            cyc(RobotMode.INTAKE, DIST, 0, 0, i % 14 < 7 ? BALL : NO_BALL, BALL);
+        }
+        assertEquals(2, itc.getCount());
+        shootUntilFeeding(DIST, TARGET);
+        CycleResult r = cyc(RobotMode.INTAKE, DIST, TARGET, TARGET, NO_BALL, BALL);
+        assertEquals(RobotMode.INTAKE, r.mode);
+        assertEquals(FlywheelController.Status.NOT_SHOOT_MODE, r.flywheel.status);
+        assertEquals(0, r.flywheelPower, 0.0);
+        assertEquals(GateCommand.CLOSED, r.intake.gate);
+        assertEquals(Status.INTAKING, r.intake.status);
+        assertEquals(2, r.intake.count);
+        assertEquals(HoodSelector.Status.NOT_SHOOT_MODE, r.hood.status);
+        assertTrue(Double.isNaN(r.hood.position));
+    }
+
+    @Test
+    public void fallbackSpeedPathFeedsWithoutADistance() {
+        build();
+        FlywheelController.Config f = new FlywheelController.Config();
+        f.bangBandTps = 10;
+        f.readyTolTps = READY_TOL;
+        f.dropTolTps = 50;
+        f.readyHoldSec = HOLD;
+        f.maxTps = 5000;
+        f.mismatchTps = 50;
+        f.fallbackTps = 900;                          // TEST value
+        DistanceTable speed = new DistanceTable();
+        speed.addPoint(DIST, TARGET);
+        fly = new FlywheelController(f, speed);
+
+        CycleResult r = cyc(RobotMode.SHOOT, Double.NaN, 0, 0, NO_BALL, BALL);
+        assertTrue(r.flywheel.usingFallback);
+        assertEquals(900, r.flywheel.targetTps, 0.0);
+        assertEquals(1, r.flywheelPower, 0.0);
+        assertEquals("no distance: hood sends nothing", HoodSelector.Status.NO_TARGET_DISTANCE, r.hood.status);
+        r = shootUntilFeeding(Double.NaN, 900);
+        assertTrue(r.shooterReady);
+        assertEquals(FlywheelController.Status.READY, r.flywheel.status);
+        assertTrue(r.flywheel.usingFallback);
+        assertEquals(GateCommand.OPEN, r.intake.gate);
+    }
+
+    @Test
+    public void secondShootEntryAfterEmptiedStartsFresh() {
+        build();
+        shootUntilFeeding(DIST, TARGET);
+        CycleResult r = null;
+        for (int i = 0; i < 100 && (r == null || r.intake.status != Status.EMPTIED); i++) {
+            r = cyc(RobotMode.SHOOT, DIST, TARGET, TARGET, NO_BALL, NO_BALL);
+        }
+        assertEquals(Status.EMPTIED, r.intake.status);
+        assertEquals(RobotMode.INTAKE, r.mode);
+        cyc(RobotMode.INTAKE, DIST, TARGET, TARGET, NO_BALL, NO_BALL);  // flywheel off resets READY
+
+        // Second SHOOT entry: READY hold, gate and the transfer start delay all start again.
+        double tEntry = t8;
+        r = cyc(RobotMode.SHOOT, DIST, TARGET, TARGET, NO_BALL, BALL);
+        assertFalse("READY needs the hold time again", r.shooterReady);
+        assertEquals(GateCommand.CLOSED, r.intake.gate);
+        assertEquals(0, r.intake.transferDir);
+        r = shootUntilFeeding(DIST, TARGET);
+        assertTrue("hold + start delay again", t8 - DT - tEntry >= HOLD + START_DELAY - EPS);
+
+        // R14 (Run 3): a ball was seen this session, so the top going empty ends it after the debounce.
+        double tEmpty = t8;
+        for (int i = 0; i < 100 && r.intake.status != Status.EMPTIED; i++) {
+            r = cyc(RobotMode.SHOOT, DIST, TARGET, TARGET, NO_BALL, NO_BALL);
+        }
+        assertEquals(Status.EMPTIED, r.intake.status);
+        assertTrue(t8 - DT - tEmpty >= EMPTY_DEB - EPS);
+    }
+
+    // ── Run 3 item 7: V2TeleOp's requireShooterReady expression, extracted ──
+
+    @Test
+    public void requireShooterReadyTruthTable() {
+        // REQUIRE_SHOOTER_READY true (V2TeleOp today): the 4 rows.
+        assertTrue("configured, feed-without-shooter on", ShooterLogic.requireShooterReady(true, true, true));
+        assertTrue("configured, feed-without-shooter off", ShooterLogic.requireShooterReady(true, true, false));
+        assertFalse("not configured, feed without shooter: don't wait", ShooterLogic.requireShooterReady(true, false, true));
+        assertTrue("not configured, fail-closed: wait (never ready)", ShooterLogic.requireShooterReady(true, false, false));
+        // REQUIRE_SHOOTER_READY false: never wait.
+        assertFalse(ShooterLogic.requireShooterReady(false, true, true));
+        assertFalse(ShooterLogic.requireShooterReady(false, true, false));
+        assertFalse(ShooterLogic.requireShooterReady(false, false, true));
+        assertFalse(ShooterLogic.requireShooterReady(false, false, false));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void nullModeThrows() {
         build();

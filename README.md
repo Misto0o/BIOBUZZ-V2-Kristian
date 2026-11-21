@@ -69,9 +69,14 @@ on the robot.
 ```
 
 Tests live in `TeamCode/src/test/java/...` and use JUnit 4
-(`testImplementation 'junit:junit:4.13.2'` in `TeamCode/build.gradle`). Only
-pure-math classes (no hardware imports) can be tested this way, for example
-`Utils/TurretAiming.TurretAim`. Passing tests don't prove anything about the robot either.
+(`testImplementation 'junit:junit:4.13.2'` in `TeamCode/build.gradle`). Mostly
+pure-logic classes (no hardware imports) are tested, for example
+`Utils/TurretAiming.TurretAim`. A few tests read source text instead (an OpMode
+can't run on a PC): `HardwareNamesSyncTest`, `FlywheelEncoderCheckSignTest`,
+`BallSensorTuningGainTest`, and **`MatchRuleSourceTest`** (review Run 3: no FTC
+Dashboard code in `teleop/`, no `com.qualcomm` / `android` code in `Utils/`).
+`robot/SingletonInitResetTest` drives two hardware wrappers with fake devices.
+Passing tests don't prove anything about the robot either.
 
 ## Current status / not yet done
 
@@ -173,6 +178,12 @@ Nothing in this repo has been tested on the V2 robot yet.
   no actuator commands) measures its Q and R on a still robot; Q is corrected for
   the 1 s window averaging (review Fix 1, the team's own correction). `REVIEW_REPORT.md`
   has the code review and the open decisions from this run.
+- **Review Run 3 (hardening, unit-tested, NOT verified on the robot):** intake
+  reverse counts balls **down** instead of resetting the count, transfer reverse
+  never changes it, and Triangle shows a `count reset ... G407` warning; the
+  SHOOT empty check only starts after the top sensors have seen a ball; stale
+  ball-counter debounce timers are cleared; `TurretAim.chooseReachable` handles
+  any travel range and returns NaN for non-finite input; see `REVIEW_REPORT.md`.
 - **V2 intake / transfer / gate: logic only (Stage E Part 1), unit-tested, NOT
   verified on the robot.** `Utils/IntakeLogic.java` (nested classes
   `BallPassCounter`, `GateLogic`, `IntakeTransferController`, and since Stage E1

@@ -18,6 +18,23 @@ placeholders the turret, transfer, gate, flywheel and hood cannot move; the
 intake runs only while a trigger is held.** Telemetry shows the
 reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 
+> **First tests on blocks: two things move without a button (review R6, R8).**
+> - **The intake will run by itself once the ball sensors are tuned.** As soon
+>   as `BallSensors.SENSOR1_THRESHOLD_IN` and the two counter debounces
+>   (`PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`) are set, INTAKE mode means
+>   intake = 1 (`Intake` `POWER_ON` = 1.0, full power) and transfer = +1 **with
+>   no button held, from the first loop after Start**, until 4 balls are counted.
+>   That is the design (`INTAKING`), but it surprises people. Do the first run
+>   after setting them **on blocks, hand on STOP**, with nothing near the intake.
+> - **The 3 turret CRServos get power 0 on every loop from the first loop after
+>   Start**, homed or not (`TurretServos.periodic()` → `TurretLoop`). A CRServo
+>   whose neutral (center) point is off **creeps at power 0**, so the turret can
+>   move although nothing commanded it. Watch the turret at the first Start; if it
+>   creeps, trim the servo neutral (`tuning/README.md`, Tune: V2 Turret safety
+>   rule 10) before anything else. The turret guard does **not** catch creep: it
+>   only checks while homed, its runaway checks need a nonzero power sent, and its
+>   stall check needs at least `STALL_MIN_POWER`.
+
 **Uses:** `robot/Drivetrain`, `robot/Pinpoint`, `robot/TurretHardware.TurretServos`,
 `Utils/Aliance`, `Utils/RobotMode`, `Utils/TurretAiming.HiveTargets`,
 `Utils/TurretAiming.TurretTargetSelector`, `Utils/TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
@@ -51,10 +68,10 @@ runs and drives.
 | Running | Left bumper | Toggle which HIVE CELL is up for **our** alliance (once per press) |
 | Running | Dpad up | Reset pose to the alliance corner (once per press, see below) |
 | Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake. In INTAKE it only matters while sensor 1 is unset (then the intake runs only while held). |
-| Running | **Left trigger** (hold) | Intake reverse, only while held. **Resets the ball count to 0.** |
-| Running | **Circle** (hold) | Transfer reverse, only while held. **Resets the ball count to 0.** |
+| Running | **Left trigger** (hold) | Intake reverse, only while held. **Does not reset the count** (review Run 3, R5): each ball pushed back out past the entry sensor counts down by 1 (floor 0). |
+| Running | **Circle** (hold) | Transfer reverse, only while held. **Never changes the count** (review Run 3, R5). |
 | Running | **Square** (hold) | Feed: runs the transfer in SHOOT when sensor 2 is unset |
-| Running | **Triangle** | Reset the ball count to 0 (once per press) |
+| Running | **Triangle** | Reset the ball count to 0 (once per press). Telemetry then shows `count reset: balls may still be held, G407` until the magazine is next confirmed empty (`EMPTIED`). |
 | Running | **Dpad right** | Toggle the flower wedge (once per press, INTAKE and SHOOT). The first press goes to `Wedge.FIRST_PRESS_STATE` (DOWN = deployed). The drivers chose this button: to change it, edit `WEDGE_BUTTON_LABEL` and `wedgeButton()`. |
 | Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer runs regardless of flywheel READY, sensor 2 and the delays. Release = normal rules (the gate stays latched open until INTAKE). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
 
@@ -143,13 +160,18 @@ In short: in **INTAKE** the intake and transfer run until sensor 1 has counted
 gate opens (after its delay), the transfer runs until sensor 2 reads empty for
 its debounce time (`EMPTIED`), then the mode switches back to INTAKE by itself
 and the count resets. A manual switch back to INTAKE keeps the count.
+**The empty check only starts once sensor 2 has seen a ball in this SHOOT
+session** (review Run 3, R14), so balls still on their way up aren't cut off.
+Enter SHOOT with no balls (or with sensor 2 misaimed) and it stays in SHOOT
+until you press Right bumper.
 
 **Ball sensors (Stage E1):** 4 sensors, two per position. Each position's pair
 is combined into one distance (`BallSensors.getEntry()` / `getTop()`,
 `COMBINE_MODE` ANY by default) and fed to the controller as sensor 1 / sensor 2.
 A missing sensor falls back to the other one at its position.
 
-Telemetry: `Loop (ms)`, `Intake status`, `Balls n / 4`, intake power,
+Telemetry: `Loop (ms)`, `Intake status`, `Balls n / 4`, the line
+`count reset: balls may still be held, G407` after a Triangle reset (review Run 3, R5), intake power,
 transfer power, gate, all 4 sensor distances (`Entry A`, `Entry B`, `Top A`,
 `Top B`), and per position the combined distance, combiner status and
 present flag. A missing part shows `INTAKE / TRANSFER / GATE / BALL SENSORS:
@@ -204,7 +226,8 @@ helpers); NOT verified on the robot.** Rules and statuses are in
 > opens and the transfer runs **only once the flywheel is READY** (the transfer
 > also pauses whenever READY drops). Without the flywheel motors in the config,
 > `FEED_WITHOUT_SHOOTER` decides: true (today) = the gate doesn't wait, false =
-> fail-closed, never feeds. Telemetry shows `SHOOTER NOT CONFIGURED` with which
+> fail-closed, never feeds (the rule is `Utils/ShooterLogic.requireShooterReady`,
+> unit-tested since review Run 3). Telemetry shows `SHOOTER NOT CONFIGURED` with which
 > one applies. **Cross (hold) = fire override** fires anyway (SHOOT only). **With today's empty tables and NaN settings the flywheel never
 > becomes READY, so in SHOOT the gate never opens and nothing is fed.** That is
 > intended: no feeding into a flywheel that isn't at speed.

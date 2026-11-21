@@ -215,7 +215,8 @@ public class V2TeleOp extends OpMode {
         // Without a configured flywheel: FEED_WITHOUT_SHOOTER true keeps the no-shooter behavior (gate
         // doesn't wait); false = fail-closed (shooterReady is never true, so SHOOT never feeds;
         // the fire override still works).
-        c.requireShooterReady = REQUIRE_SHOOTER_READY && (flywheelConfigured || !FEED_WITHOUT_SHOOTER);
+        c.requireShooterReady = ShooterLogic.requireShooterReady(
+                REQUIRE_SHOOTER_READY, flywheelConfigured, FEED_WITHOUT_SHOOTER); // unit-tested (Run 3)
         c.transferWaitsForGate = TRANSFER_WAITS_FOR_GATE;
         c.transferStartDelaySec = TRANSFER_START_DELAY_SEC;
         itc = new IntakeTransferController(c);
@@ -406,6 +407,8 @@ public class V2TeleOp extends OpMode {
         } else {
             telemetry.addData("Balls", "%d / 4", itc.getCount());
         }
+        // Review R5: after Triangle, until the magazine is confirmed empty (EMPTIED).
+        if (itc.isCountResetWarning()) telemetry.addLine(IntakeTransferController.COUNT_RESET_WARNING);
         if (intakeOk) {
             telemetry.addData("Intake power", itcOut == null ? "0 (init)" : String.valueOf(itcOut.intakePower));
         } else {

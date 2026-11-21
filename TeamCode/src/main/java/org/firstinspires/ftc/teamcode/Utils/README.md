@@ -124,10 +124,17 @@ plain JUnit tests. All methods are static.
   then returns the angle to the target minus heading, normalized.
 - `distanceToTargetIn(...)`: same inputs, returns pivot-to-target distance in inches.
 - `chooseReachable(desiredDeg, currentDeg, minDeg, maxDeg)`: returns a
-  `TurretAim.Choice` (`angleDeg`, `reachable`). It tries `desired`,
-  `desired + 360` and `desired - 360`, and picks the one inside the limits
-  closest to the current angle. If none fits, it returns the nearest limit with
-  `reachable = false`. It throws if `minDeg > maxDeg`.
+  `TurretAim.Choice` (`angleDeg`, `reachable`). It considers **every**
+  equivalent `desired + k·360` (review Run 3; before, only k = −1, 0, 1, so for
+  example limits [400, 700] with desired −170 found nothing instead of 550), and
+  picks the one inside the limits closest to the current angle. Ties, or a
+  non-finite current angle, go to the smallest |k|, then the positive one (the
+  old order). If none fits, it returns the limit nearest to any equivalent with
+  `reachable = false`. **A non-finite desired angle or limit returns
+  `angleDeg = NaN`, `reachable = false`** (review R3; `TurretTargetSelector`
+  already checks these first). It throws if `minDeg > maxDeg`. For limits inside
+  (−540, 540) the result is identical to the old rule (checked on a grid in
+  `TurretAimTest`).
 - `normalizeDeg(deg)`: wraps any angle to (-180, 180].
 
 **Gotchas**
@@ -445,6 +452,15 @@ in as `nowSec`, so the tests control it.
   the present debounce to count +1; then "absent" must hold for the absent
   debounce before the next count. The count is capped at `MAX_BALLS = 4`
   (rule G407, as given by the team; not checked against the manual here).
+- `updateReverse(present, nowSec)` (review Run 3, R5): same debounces and armed
+  state, but a counted pass **decreases** the count (floor 0). For the intake in
+  reverse. A ball that was counted in and is still at the sensor when reverse
+  starts is not counted down (the counter is disarmed), so the count can stay
+  high, never low.
+- `clearTimers()` (review Run 3, R4): forgets when "present" / "absent" started,
+  keeping the count and armed state. The controller calls it on every loop that
+  doesn't sample the entry sensor, so the first sample after a gap can't pass
+  the debounce at once.
 - `getCount()`, `isFull()`, `reset()` (0 and re-armed), `setCount(0..4)`.
 
 ### GateLogic
@@ -470,7 +486,7 @@ Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
 | `emptyDebounceSec` | NaN | Sensor 2 must read empty this long. UNVERIFIED. |
 | `runOnSec` | 0.0 | Transfer keeps running after the intake auto-stops. Team default, UNVERIFIED. |
 | `gateOpenDelaySec` | 0.0 | Gate delay after entering SHOOT. UNVERIFIED. |
-| `requireShooterReady` | false | Default false. `teleop/V2TeleOp` sets it true when the flywheel is configured (Stage F Part 4). |
+| `requireShooterReady` | false | Default false. `teleop/V2TeleOp` sets it from `ShooterLogic.requireShooterReady(...)` (true when the flywheel is configured, or when it isn't and `FEED_WITHOUT_SHOOTER` is false; Stage F Part 4 / F5). |
 | `transferWaitsForGate` | true | |
 | `transferStartDelaySec` | 0.0 | Delay from the gate opening to the transfer starting (Stage F Part 1). Once per SHOOT entry; only when the transfer waits for a configured gate. UNVERIFIED. |
 
@@ -484,20 +500,25 @@ missing; with 4 sensors, each position's combined `SensorPairCombiner` distance)
 
 **The caller must use `requestedMode` as its mode for the next loop.**
 `resetCount()` is the manual count reset (the caller detects the button press).
+It sets `isCountResetWarning()` (review Run 3, R5) until the next `EMPTIED`:
+the reset count may be lower than the balls really held (G407). V2TeleOp shows
+`COUNT_RESET_WARNING` ("count reset: balls may still be held, G407") while it is set.
+`isTopBallSeen()` (review Run 3, R14): sensor 2 has read "present" at least once
+in the current SHOOT session.
 
 Status (first match wins):
 
 | Status | When | Intake | Transfer | Count / mode |
 |---|---|---|---|---|
-| `MANUAL_REVERSE` | intake reverse or transfer reverse held, either mode | −1 if intake reverse | −1 if transfer reverse | **count reset to 0**; only while held |
+| `MANUAL_REVERSE` | intake reverse or transfer reverse held, either mode | −1 if intake reverse | −1 if transfer reverse | only while held. **Count not reset** (review Run 3, R5): with intake reverse, each debounced pass at the entry sensor counts **down** (floor 0); transfer reverse alone never changes the count |
 | `SENSOR_UNCONFIGURED` | INTAKE, sensor 1 threshold / debounce / reading is NaN | +1 **only while manual intake held** | same as intake | count unchanged |
 | `INTAKING` | INTAKE, count < 4 | +1 | +1 | counting |
 | `FULL` | INTAKE, count = 4 | 0 (manual intake ignored, G407) | +1 for `runOnSec`, then 0 | **no automatic switch to SHOOT** |
 | `SENSOR_UNCONFIGURED` | SHOOT, sensor 2 threshold / empty debounce / reading is NaN | +1 while manual intake held | +1 **only while feed held** (and allowed, below) | never switches automatically |
 | `WAITING_FOR_GATE` | SHOOT, transfer not allowed yet (gate not open, its `transferStartDelaySec` not passed, or shooterReady required and false) | manual | 0 | |
 | `GATE_UNCONFIGURED` | SHOOT, gate not configured; the transfer is **not** held up | manual | +1 | empty logic as below |
-| `WAITING_FOR_EMPTY` | SHOOT, transfer running, sensor 2 not yet empty for its debounce time | manual | +1 | |
-| `EMPTIED` | SHOOT, sensor 2 empty for `emptyDebounceSec` | 0 | 0 | **count reset to 0, `requestedMode` = INTAKE, gate CLOSED** |
+| `WAITING_FOR_EMPTY` | SHOOT, transfer running, sensor 2 not yet empty for its debounce time, **or no ball seen at sensor 2 yet this SHOOT session** (R14) | manual | +1 | |
+| `EMPTIED` | SHOOT, a ball was seen at sensor 2 this session, then sensor 2 empty for `emptyDebounceSec` | 0 | 0 | **count reset to 0, `requestedMode` = INTAKE, gate CLOSED**, count-reset warning cleared |
 | `FIRE_OVERRIDE` | SHOOT, `fireOverride` held (checked first in SHOOT, after `MANUAL_REVERSE`) | manual | +1 | gate OPEN (latched); **no automatic EMPTIED while held** |
 
 Rules:
@@ -511,7 +532,16 @@ Rules:
   `TransferStartDelayTest`; the existing tests are unchanged).
 - The empty timer only runs while the transfer runs, and restarts whenever
   sensor 2 sees a ball.
-- The counter only updates in INTAKE.
+- **The empty timer only arms after sensor 2 has read "present" at least once
+  in the current SHOOT session** (review Run 3, R14): a valid reading ≤ the
+  threshold on any SHOOT loop, also while waiting for the gate / READY, under the
+  fire override, or with a reverse held. Cleared on every mode change and on
+  `EMPTIED`. Until then SHOOT never switches back by itself (status
+  `WAITING_FOR_EMPTY`, transfer running); **the driver can still switch modes**.
+  So entering SHOOT with no balls, or a misaimed top sensor, means a manual
+  switch back.
+- The counter counts up only in INTAKE (and down only under intake reverse, R5).
+  On every other loop its debounce timers are cleared (R4).
 - In SHOOT, manual intake runs whatever the count is. G407 there is up to the driver.
 - A **manual** switch back to INTAKE (driver) keeps the count; only `EMPTIED`
   resets it. The gate closes immediately either way.
@@ -701,6 +731,13 @@ its last position). Lookups never throw.
 | `TABLE_EMPTY` | hood table has no points | NaN |
 | `OK` | table value within the limits | table value |
 | `CLAMPED` | table value outside the limits | nearest limit |
+
+### requireShooterReady (review Run 3)
+`ShooterLogic.requireShooterReady(require, flywheelConfigured, feedWithoutShooter)`
+= `require && (flywheelConfigured || !feedWithoutShooter)`: whether the gate and
+transfer wait for flywheel READY. Moved unchanged out of `V2TeleOp.init()` so it
+has a unit test (`ShooterCycleTest.requireShooterReadyTruthTable`). V2TeleOp
+passes `REQUIRE_SHOOTER_READY`, "flywheel configured" and `FEED_WITHOUT_SHOOTER`.
 
 ### cycleStep (Stage F5)
 `ShooterLogic.cycleStep(mode, nowSec, distanceIn, tps1, tps2, inputs, itc,

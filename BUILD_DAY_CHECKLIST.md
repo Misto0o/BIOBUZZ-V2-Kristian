@@ -247,6 +247,16 @@ twitch or move** (G403).
       **Tune: V2 Config Check**, **Tune: V2 Pinpoint Check**, **Tune: V2 Drive Test**, **Tune: V2 Drift Logger**, **Tune: V2 Mechanism Test**
       (the last one's init sends only `Flywheel.init()`'s power 0, as every OpMode).
 - [ ] Pressing Start in V2 TeleOp with no buttons held: nothing moves except as the controls say.
+      **Two exceptions by design (review R6, R8):** (1) once the entry-sensor threshold and the
+      two counter debounces are set, INTAKE runs the intake at full power (`POWER_ON` = 1.0) and
+      the transfer with **no button held** until 4 balls are counted; (2) the 3 turret CRServos get
+      power 0 every loop from the first loop, and a servo with an off-center neutral **creeps**.
+- [ ] **First Start after setting the ball-sensor thresholds / debounces: on blocks, hand on STOP,
+      nothing near the intake** (it starts by itself, R6).
+- [ ] At the first Start, watch the turret for **creep at power 0** (R8); trim the servo neutral
+      before any turret test (`tuning/README.md`, Tune: V2 Turret safety rule 10). The turret
+      guard doesn't catch creep (only while homed; runaway needs a nonzero power, stall
+      needs power >= `STALL_MIN_POWER`).
 
 ### A.1 Pinpoint (`robot/Pinpoint.java`, protected)
 Config names: `pinpoint`.
@@ -419,7 +429,7 @@ difference seen) → set `MISMATCH_TPS` → set `maxTps` in Shooter Data (and la
 | `BLUE_CORNER`, `RED_CORNER` | (135.5, 9, 0°), (8.5, 9, 180°): "Proven on RI5W/DECODE; confirm on BIOBUZZ field" | BIOBUZZ corner poses | No tool yet | A.1 |
 | `HiveTargets.createV2()` CELL points | 4 points **unset** | Field coordinates of the 4 CELLs | No tool yet | game manual / field |
 | `V2_INITIAL_UP_CELL_BLUE`, `_RED` | 0, 0 | Which CELL is up at the start | No tool yet | game manual |
-| Intake timing: `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`, `EMPTY_DEBOUNCE_SEC` | NaN | Debounces for counting and the empty check | No tool yet (V2 TeleOp telemetry shows status and count) | A.2 |
+| Intake timing: `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`, `EMPTY_DEBOUNCE_SEC` | NaN | Debounces for counting and the empty check. Since review Run 3 (R14) the empty timer only starts after the top pair has seen a ball in that SHOOT session; `EMPTY_DEBOUNCE_SEC` must still cover the last ball's travel from the top sensor into the flywheel | No tool yet (V2 TeleOp telemetry shows status and count) | A.2 |
 | `RUN_ON_SEC` | 0.0 (team default) | Transfer run-on after the intake stops | No tool yet | B.3 |
 
 ### C.5 Shoot on the move (`Utils/MovingShot.java`, `V2Config`) — NOT wired into any OpMode
@@ -475,7 +485,7 @@ verified.
 |---|---|---|
 | **Turret** homed angle | `TurretServos.snapshot()` / `restore(snap, toleranceDeg)` (logic in `TurretEncoderTracker`, unit-tested on a PC). `restore` refuses if the encoder moved more than `toleranceDeg`. A move of a whole encoder turn (57.6° of turret) can't be detected (documented in code). | Nothing calls them. There is no storage between OpModes. **The tolerance is unset: no constant exists.** Until wired, TeleOp starts unhomed and must be homed in init. |
 | **Wedge** up/down | `WedgeToggle` starts `UNKNOWN` in TeleOp; nothing is sent until the first press. | **No feedback:** the state is assumed from the last command. An Autonomous that deploys the wedge must hand its state to TeleOp. Until then, the first TeleOp press always goes to `FIRST_PRESS_STATE`. |
-| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallPassCounter.setCount(n)` exists but is not reachable through the controller. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. |
+| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallPassCounter.setCount(n)` exists but is not reachable through the controller. Since review Run 3 (R5): reverse no longer resets the count (intake reverse counts passes at the entry sensor **down**, transfer reverse never changes it), and after a Triangle reset telemetry shows `count reset: balls may still be held, G407` until the next `EMPTIED`. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. Manual intake in SHOOT is still not counted. |
 
 ---
 

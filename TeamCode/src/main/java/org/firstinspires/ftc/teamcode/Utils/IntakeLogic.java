@@ -57,6 +57,23 @@ public final class IntakeLogic {
          * @throws IllegalArgumentException if nowSec is NaN or infinite
          */
         public int update(boolean present, double nowSec) {
+            return step(present, nowSec, +1);
+        }
+
+        /**
+         * Same as update() with the same debounces and the same armed state, but a counted pass
+         * DECREASES the count (floor 0): for the intake running in reverse, a ball pushed back out
+         * past the entry sensor (review R5). A ball that was counted in and is still at the sensor
+         * when reverse starts is not counted down (the counter is disarmed): the count stays high,
+         * never low.
+         * @return the count after this sample
+         * @throws IllegalArgumentException if nowSec is NaN or infinite
+         */
+        public int updateReverse(boolean present, double nowSec) {
+            return step(present, nowSec, -1);
+        }
+
+        private int step(boolean present, double nowSec, int delta) {
             checkTime(nowSec);
             if (!isConfigured()) return count;
 
@@ -64,7 +81,8 @@ public final class IntakeLogic {
                 absentSince = Double.NaN;
                 if (Double.isNaN(presentSince)) presentSince = nowSec;
                 if (armed && nowSec - presentSince >= presentDebounceSec) {
-                    if (count < MAX_BALLS) count++;
+                    if (delta > 0 && count < MAX_BALLS) count++;
+                    if (delta < 0 && count > 0) count--;
                     armed = false;
                 }
             } else {
@@ -85,6 +103,17 @@ public final class IntakeLogic {
         public void reset() {
             count = 0;
             armed = true;
+            presentSince = Double.NaN;
+            absentSince = Double.NaN;
+        }
+
+        /**
+         * Forgets when "present" / "absent" started, keeping the count and the armed state (review
+         * R4). Call on every loop that does not feed a sample (other mode, unconfigured, invalid
+         * reading): otherwise the first sample after the gap is timed from before the gap and can
+         * pass the debounce at once.
+         */
+        public void clearTimers() {
             presentSince = Double.NaN;
             absentSince = Double.NaN;
         }
@@ -200,7 +229,10 @@ public final class IntakeLogic {
     public static final class IntakeTransferController {
 
         public enum Status {
-            /** A reverse button is held. Count reset to 0. */
+            /**
+             * A reverse button is held (review R5: the count is NOT reset). Intake reverse counts
+             * passes at the entry sensor down (floor 0); transfer reverse alone keeps the count.
+             */
             MANUAL_REVERSE,
             /** The sensor this mode needs has a NaN threshold/debounce/reading. Manual only. */
             SENSOR_UNCONFIGURED,
@@ -212,7 +244,11 @@ public final class IntakeLogic {
             WAITING_FOR_GATE,
             /** SHOOT: gate not configured; transfer runs anyway (not held up). */
             GATE_UNCONFIGURED,
-            /** SHOOT: transfer running until sensor 2 reads empty for emptyDebounceSec. */
+            /**
+             * SHOOT: transfer running until sensor 2 reads empty for emptyDebounceSec. The empty timer
+             * only runs after sensor 2 has read "present" at least once this SHOOT session (review R14,
+             * see isTopBallSeen()); until then this status stays and only the driver can leave SHOOT.
+             */
             WAITING_FOR_EMPTY,
             /** SHOOT: empty confirmed this loop. Count reset; requestedMode = INTAKE. */
             EMPTIED,
@@ -305,6 +341,10 @@ public final class IntakeLogic {
         private final double transferStartDelaySec;
         private double gateOpenSince = Double.NaN;
         private boolean startDelayDone = false;
+        /** Review R14: the empty timer only arms once the top pair has seen a ball this SHOOT session. */
+        private boolean topBallSeen = false;
+        /** Review R5: set by resetCount(), cleared by EMPTIED. */
+        private boolean countResetWarning = false;
 
         /** @throws IllegalArgumentException if a value is out of range (NaN allowed where "unset" is) */
         public IntakeTransferController(Config c) {
@@ -328,13 +368,33 @@ public final class IntakeLogic {
             gateLogic = new GateLogic(c.gateOpenDelaySec, c.requireShooterReady);
         }
 
-        /** Manual count reset (caller detects the button edge). */
+        /**
+         * Manual count reset (caller detects the button edge). Sets the count-reset warning
+         * ({@link #isCountResetWarning()}) until the next EMPTIED.
+         */
         public void resetCount() {
             counter.reset();
             fullSince = Double.NaN;
+            countResetWarning = true;
         }
 
         public int getCount() { return counter.getCount(); }
+
+        /** Telemetry line while {@link #isCountResetWarning()} is true (review R5). */
+        public static final String COUNT_RESET_WARNING = "count reset: balls may still be held, G407";
+
+        /**
+         * True after a manual {@link #resetCount()} until the next EMPTIED (review R5): the reset
+         * count may be lower than the balls really held (G407). Reverse does not set it.
+         */
+        public boolean isCountResetWarning() { return countResetWarning; }
+
+        /**
+         * True once the top pair has read "ball present" (valid reading <= threshold) in the current
+         * SHOOT session, including while waiting for the gate or during the fire override (review
+         * R14). Only then can the empty timer arm. Cleared on any mode change and on EMPTIED.
+         */
+        public boolean isTopBallSeen() { return topBallSeen; }
 
         /** @throws IllegalArgumentException if in or in.mode is null, or nowSec is not finite */
         public Output update(Inputs in) {
@@ -348,14 +408,24 @@ public final class IntakeLogic {
                 fullSince = Double.NaN;
                 emptySince = Double.NaN;
                 resetStartDelay();
+                topBallSeen = false;
             }
             lastMode = mode;
+            if (mode == RobotMode.SHOOT && isFinite(t2) && isFinite(in.sensor2DistIn) && in.sensor2DistIn <= t2) {
+                topBallSeen = true;
+            }
             GateCommand gate = gateLogic.update(mode, now, in.shooterReady);
             if (gate == GateCommand.OPEN && Double.isNaN(gateOpenSince)) gateOpenSince = now;
 
-            // Manual reverse overrides everything, only while held. Resets the count.
+            // Manual reverse overrides everything, only while held (review R5: no count reset).
+            // Intake reverse: a ball pushed back out past the entry sensor counts DOWN (floor 0),
+            // in either mode. Transfer reverse alone never changes the count.
             if (in.intakeReverse || in.transferReverse) {
-                counter.reset();
+                if (in.intakeReverse && counter.isConfigured() && isFinite(t1) && isFinite(in.sensor1DistIn)) {
+                    counter.updateReverse(in.sensor1DistIn <= t1, now);
+                } else {
+                    counter.clearTimers(); // R4: no sample this loop
+                }
                 fullSince = Double.NaN;
                 emptySince = Double.NaN;
                 return out(in.intakeReverse ? -1 : 0, in.transferReverse ? -1 : 0,
@@ -364,6 +434,7 @@ public final class IntakeLogic {
 
             if (mode == RobotMode.INTAKE) {
                 if (!counter.isConfigured() || !isFinite(t1) || !isFinite(in.sensor1DistIn)) {
+                    counter.clearTimers(); // R4: no sample this loop
                     int p = in.manualIntake ? 1 : 0;
                     return out(p, p, gate, mode, Status.SENSOR_UNCONFIGURED);
                 }
@@ -378,6 +449,7 @@ public final class IntakeLogic {
             }
 
             // SHOOT
+            counter.clearTimers(); // R4: the entry sensor is not sampled in SHOOT
             int intake = in.manualIntake ? 1 : 0;
 
             // Manual fire override (Stage F5): only while held; manual reverse above still wins.
@@ -411,16 +483,19 @@ public final class IntakeLogic {
                 return out(intake, 0, gate, mode, Status.WAITING_FOR_GATE);
             }
 
-            if (in.sensor2DistIn <= t2) {
+            if (in.sensor2DistIn <= t2 || !topBallSeen) {
+                // Ball at the top, or none seen yet this session (R14: balls may still be on the way).
                 emptySince = Double.NaN;
             } else {
                 if (Double.isNaN(emptySince)) emptySince = now;
                 if (now - emptySince >= emptyDebounceSec) {
                     counter.reset();
+                    countResetWarning = false; // R5: the magazine was confirmed empty
                     emptySince = Double.NaN;
                     fullSince = Double.NaN;
                     lastMode = RobotMode.INTAKE;
                     resetStartDelay();
+                    topBallSeen = false;
                     GateCommand closed = gateLogic.update(RobotMode.INTAKE, now, in.shooterReady);
                     return out(0, 0, closed, RobotMode.INTAKE, Status.EMPTIED);
                 }

@@ -61,6 +61,13 @@ public class V2BallSensorTuning extends LinearOpMode {
                 err[i] = String.valueOf(e.getMessage());
             }
         }
+        // Review R13: start from the gain the robot uses (BallSensors.init applies it the same way),
+        // so the captured thresholds match V2TeleOp. NaN = keep each sensor's default gain.
+        if (!Float.isNaN(BallSensors.GAIN)) {
+            for (RevColorSensorV3 sensor : s) {
+                if (sensor != null) sensor.setGain(BallSensors.GAIN);
+            }
+        }
 
         long lastNanos = System.nanoTime();
         while (!isStopRequested()) {

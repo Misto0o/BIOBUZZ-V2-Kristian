@@ -194,7 +194,10 @@ robot configuration, or be changed here.
   Cleared only by re-homing (in V2TeleOp: restart the OpMode and hold Cross in
   init). See `Utils/README.md`.
 - Before `init()`, every method is safe: it does nothing, or returns
-  NaN / false / `Snapshot.NONE`.
+  NaN / false / `Snapshot.NONE`. `init()` forgets the previous OpMode's servos
+  and loop first (review Run 3, R12), so if it throws part-way (a device
+  missing) the same holds: no old servo is commanded and `getGuardStatus()` is
+  null (tested in `SingletonInitResetTest`).
 
 **Why it can't move yet:** it needs **all** of these: homed, limits set (not
 NaN), a target set, nonzero gains, and all five guard thresholds set (review
@@ -269,6 +272,8 @@ One motor that moves balls from the intake up to the magazine.
 
 - `init(HardwareMap)`: gets the motor, sets the direction and
   RUN_WITHOUT_ENCODER, and sends **power 0**. **Throws** if the motor is missing.
+  It forgets the previous OpMode's motor first (review Run 3, R12), so after a
+  throw `setDir` / `stop` command nothing (tested in `SingletonInitResetTest`).
 - `setDir(-1 | 0 | +1)`: sends `dir × POWER` (0 while `POWER` is NaN).
   `stop()` = `setDir(0)`. `getLastPower()`, `isPowerSet()`.
 - `powerFor(dir, power)` is the pure helper, unit-tested in `TransferMotorTest`.

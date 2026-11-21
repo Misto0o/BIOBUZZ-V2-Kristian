@@ -25,7 +25,7 @@ public final class IntakeHardware {
 
     /**
      * V2 transfer: one motor that moves balls from the intake up to the magazine (Stage E Part 2).
-     * Compiles; NOT verified on hardware. Not used by any OpMode yet.
+     * Compiles; NOT verified on hardware. Used by teleop/V2TeleOp.
      *
      * Safety:
      * - init() sends power 0 only (no motion, G403).
@@ -45,8 +45,13 @@ public final class IntakeHardware {
         private DcMotor motor;
         private double lastPower = 0.0;
 
-        /** Gets the motor and sends power 0. Throws if the motor is missing from the configuration. */
+        /**
+         * Gets the motor and sends power 0. Throws if the motor is missing from the configuration;
+         * the previous OpMode's motor is forgotten first, so after a throw nothing is commanded (R12).
+         */
         public void init(HardwareMap hardwareMap) {
+            motor = null;
+            lastPower = 0.0;
             DcMotor m = hardwareMap.get(DcMotor.class, NAME);
             m.setDirection(DIRECTION);
             m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -85,7 +90,7 @@ public final class IntakeHardware {
 
     /**
      * V2 ball gate: one servo that blocks balls (Stage E Part 2). Compiles; NOT verified on hardware.
-     * Not used by any OpMode yet.
+     * Used by teleop/V2TeleOp.
      *
      * Safety:
      * - init() sends NO position command (G403). The first command is sent by the OpMode after Start.
@@ -147,7 +152,7 @@ public final class IntakeHardware {
      * (detect empty). Each sensor is fetched in its own try/catch: a missing sensor just reads NaN
      * and never disables the others. This class only reads distances; the two readings per position
      * are combined by Utils/IntakeLogic.SensorPairCombiner, and "ball present" is decided by
-     * Utils/IntakeTransferController using the per-position thresholds below.
+     * Utils/IntakeLogic.IntakeTransferController using the per-position thresholds below.
      * Each V3 has the same fixed I2C address, so each needs its own I2C bus (see README).
      */
     public static final class BallSensors {

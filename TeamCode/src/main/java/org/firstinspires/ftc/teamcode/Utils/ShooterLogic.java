@@ -439,6 +439,17 @@ public final class ShooterLogic {
         return new CycleResult(next, io, fly, power, h, ready);
     }
 
+    /**
+     * Whether the gate / transfer wait for flywheel READY (moved out of V2TeleOp.init() in review
+     * Run 3, item 7, unchanged): {@code require && (flywheelConfigured || !feedWithoutShooter)}.
+     * With no configured flywheel, feedWithoutShooter true = feed without waiting; false =
+     * fail-closed (wait for a READY that never comes; the fire override still works).
+     */
+    public static boolean requireShooterReady(boolean require, boolean flywheelConfigured,
+                                              boolean feedWithoutShooter) {
+        return require && (flywheelConfigured || !feedWithoutShooter);
+    }
+
     private static boolean isFinite(double v) {
         return !Double.isNaN(v) && !Double.isInfinite(v);
     }

@@ -25,7 +25,7 @@ public final class TurretHardware {
     /**
      * V2 turret hardware (Stage C Part 2): 3 continuous-rotation servos driven with the SAME
      * power, plus an absolute encoder on a 100T:16T pulley. Compiles; NOT verified on hardware.
-     * Not used by any OpMode yet.
+     * Used by teleop/V2TeleOp.
      *
      * Safety:
      * - init() never sets any power (G403).
@@ -91,8 +91,15 @@ public final class TurretHardware {
         private TurretLoop loop;
         private long lastNanos = 0;
 
-        /** Gets hardware and builds a fresh, unhomed turret loop. Sets NO power. */
+        /**
+         * Gets hardware and builds a fresh, unhomed turret loop. Sets NO power. The previous
+         * OpMode's servos and loop are forgotten first, so if this throws part-way nothing is
+         * commanded and there is no loop (review R12).
+         */
         public void init(HardwareMap hardwareMap) {
+            servos = null;
+            loop = null;
+            lastNanos = 0;
             CRServo[] s = new CRServo[SERVO_NAMES.length];
             for (int i = 0; i < s.length; i++) {
                 s[i] = hardwareMap.get(CRServo.class, SERVO_NAMES[i]);

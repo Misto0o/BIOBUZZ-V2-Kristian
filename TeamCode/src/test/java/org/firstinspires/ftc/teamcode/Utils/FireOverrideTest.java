@@ -75,8 +75,9 @@ public class FireOverrideTest {
     @Test
     public void noAutoSwitchWhileHeldThenNormalAfterRelease() {
         IntakeTransferController c = new IntakeTransferController(cfg());
+        // Run 3 (R14): a ball at the top on the first loop, so the empty timer can arm later.
         for (double t = 0; t < 1.0; t += 0.01) {
-            assertOut(c.update(in(S, t, NO_BALL, true)), Status.FIRE_OVERRIDE, 1, GateCommand.OPEN, S);
+            assertOut(c.update(in(S, t, t == 0 ? BALL : NO_BALL, true)), Status.FIRE_OVERRIDE, 1, GateCommand.OPEN, S);
         }
         // Released: gate stays latched open; transfer waits for shooterReady again.
         assertOut(c.update(in(S, 1.0, NO_BALL, false)), Status.WAITING_FOR_GATE, 0, GateCommand.OPEN, S);
@@ -131,6 +132,21 @@ public class FireOverrideTest {
         IntakeTransferController c = new IntakeTransferController(cfg());
         c.update(in(S, 0, BALL, true));
         assertOut(c.update(in(I, 0.01, NO_BALL, false)), Status.INTAKING, 1, GateCommand.CLOSED, I);
+    }
+
+    @Test
+    public void overrideWithGateUnconfiguredStillRunsTransfer() {
+        // Run 3 item 8 (current behavior): the output gate is OPEN; with the gate unconfigured the
+        // Gate wrapper sends nothing, so this is only the command, not a servo move.
+        IntakeTransferController c = new IntakeTransferController(cfg());
+        Inputs x = in(S, 0, BALL, true);
+        x.gateConfigured = false;
+        assertOut(c.update(x), Status.FIRE_OVERRIDE, 1, GateCommand.OPEN, S);
+        x = in(S, 0.01, BALL, false);
+        x.gateConfigured = false;
+        // Released: with the gate unconfigured the transfer is not held by the gate, but shooterReady
+        // (required in this config) still holds it.
+        assertOut(c.update(x), Status.WAITING_FOR_GATE, 0, GateCommand.OPEN, S);
     }
 
     @Test

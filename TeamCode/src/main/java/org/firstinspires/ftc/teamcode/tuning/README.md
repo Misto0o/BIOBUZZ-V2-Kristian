@@ -53,9 +53,13 @@ cost (**check it on the robot**; each sensor needs its own I2C bus, see
 | Hold Dpad left / right | Capture top pair **empty** / **ball** readings (both sensors) |
 | Options | Clear all captures |
 
-The gain starts at whatever the sensor reports (`getGain()`); it isn't set by
-the code until you press a gain button. The old robot used gain 2 (reference
-only). Gain changes last only while this OpMode runs.
+At start-up the OpMode applies `BallSensors.GAIN` to every sensor it found
+**when `GAIN` is set** (review Run 3, R13), the same way `BallSensors.init()`
+does on the robot, so the suggested thresholds are for the gain V2TeleOp uses.
+While `GAIN` is NaN (today) the gain starts at whatever the sensor reports
+(`getGain()`). The gain buttons then change it from there. The old robot used
+gain 2 (reference only). Gain changes last only while this OpMode runs: after
+changing the gain, copy it into `BallSensors.GAIN` and capture the thresholds again.
 
 ### How to pick a threshold
 1. Configure all four sensors on the robot as **REV Color Sensor V3** with the

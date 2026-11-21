@@ -619,3 +619,485 @@ until re-homed or the OpMode restarts; with NaN thresholds the turret refuses to
   re-checked every loop); whether **Tune: V2 Turret** should print paste lines for the guard
   constants (today they are set by hand).
 - Stage K+ (vision, ThriftyCam, turret travel) is still at the plan stage, waiting for answers.
+
+---
+
+## Run 3 - hardening (2026-11-20, on top of `b889418`, uncommitted)
+
+Pre-check: `git log` shows `b889418 feat: flywheel overspeed guard, turret runaway/stale guard,
+drift sigma correction, doc sync`, and the Resume run section marks Fix 2, Fix 3 and the doc sync
+DONE, so the run went ahead. Working tree was clean at the start.
+Baseline before any change: compile `BUILD SUCCESSFUL`; **535 tests in 39 classes, 0 failures**.
+Nothing here has run on a robot: every result is "compiled" or "unit-tested on a PC".
+
+### Item 5 - R12: singleton fields nulled at the top of init(): DONE (done first, see below)
+- `robot/IntakeHardware.TransferMotor.init()`: `motor = null; lastPower = 0` before the lookup.
+- `robot/TurretHardware.TurretServos.init()`: `servos = null; loop = null; lastNanos = 0` first.
+- Failing test first: new `test/.../robot/SingletonInitResetTest` (2 tests). A good init with fake
+  devices (`java.lang.reflect.Proxy`), then an init that throws (device missing), then
+  `setDir` / `periodic` / `stop`: no call may reach the old devices, and `getGuardStatus()` is null.
+  Before the fix: both failed (`[oldTransfer.setPower, oldTransfer.setPower]`; old encoder read and
+  6 `setPower` calls on the old turret servos). After: both pass.
+- Test note: the SDK's real `HardwareMap.get()` can't run on a PC (`Device.<clinit>` fails:
+  Android device info), so the test overrides `get()` in a `HardwareMap` subclass with the same
+  contract (device of that name and type, else `IllegalArgumentException`).
+- Done before item 1 only because its test was written first; it touches no file the other
+  items use.
+
+### Item 1 - R4: stale BallPassCounter debounce timers: DONE
+- New `BallPassCounter.clearTimers()`: forgets `presentSince` / `absentSince`, keeps count and
+  armed state. `IntakeTransferController` calls it on every loop that skips `counter.update()`:
+  INTAKE with the counter / threshold unset or the entry reading invalid, and every SHOOT loop
+  (manual reverse already reset the counter; item 3 changes that branch and keeps the rule).
+- Failing tests first (red run: `543 tests completed, 4 failed`, exactly these four, with an
+  empty `clearTimers()` stub): `BallPassCounterTest.clearTimersRestartsThePresentDebounce`,
+  `clearTimersRestartsTheAbsentDebounce`; `IntakeTransferControllerTest.staleTimerAfterShootGapDoesNotCountABlip`,
+  `staleTimerAfterInvalidReadingsDoesNotCountABlip`. Also new and green from the start:
+  `clearTimersKeepsCountAndArmedState`, `ballHeldThroughAGapStillCountsAfterTheDebounce`.
+- No existing test changed.
+- Results (items 5 + 1): compile `BUILD SUCCESSFUL`; **543 tests in 40 classes, 0 failures,
+  0 errors, 0 skipped** (535 + 2 + 6).
+
+### Item 2 - R14: empty timer arms only after a ball was seen at the top: DONE
+- `IntakeTransferController`: new `topBallSeen` (getter `isTopBallSeen()`), set on any SHOOT loop
+  where the top pair's reading is valid and <= `sensor2ThresholdIn`, **including** loops spent
+  waiting for the gate / READY, under the fire override, or with a reverse held. Cleared on every
+  mode change and on `EMPTIED`. Until it is set, the empty timer stays cleared, so SHOOT never
+  auto-switches; status stays `WAITING_FOR_EMPTY` (or `GATE_UNCONFIGURED`) and the transfer keeps
+  running. The driver can still leave SHOOT with Right bumper (tested). An invalid (NaN) reading
+  is not a ball seen. No new status, so the telemetry text is unchanged.
+- Failing tests first (red run: `550 tests completed, 5 failed`, exactly the five new ones that
+  test the new rule, with an `isTopBallSeen()` stub returning false):
+  `neverEmptiesUntilATopBallWasSeen`, `topBallSeenIsForgottenOnShootReentry`,
+  `topBallSeenIsForgottenAfterEmptied`, `invalidTopReadingIsNotABallSeen`,
+  `topBallSeenDuringFireOverrideCounts`. Also new, green from the start (behavior that already
+  held): `driverCanStillSwitchToIntakeWithoutATopBall`, `topBallSeenIsFalseInIntake`.
+- **Existing tests whose setup encoded the old behavior (fixture changed, assertions NOT
+  changed):** each entered SHOOT with the top sensor empty from the very first loop and expected
+  `EMPTIED` after the debounce. That is exactly the case R14 now refuses (no ball was ever seen).
+  Each now gets **one loop with a ball at the top** at the start of the SHOOT session, which is
+  the realistic case; every assertion and timing is as before:
+  - `IntakeTransferControllerTest.emptyMustHoldForDebounceThenSwitchesToIntakeAndResetsCount`
+    (one extra SHOOT loop with a ball before `start`).
+  - `IntakeTransferControllerTest.emptyTimerDoesNotRunWhileWaitingForGate` (the first loop,
+    during the gate delay, reads a ball; this now also covers "seen while waiting for the gate").
+  - `FireOverrideTest.noAutoSwitchWhileHeldThenNormalAfterRelease` (the t = 0 override loop reads
+    a ball).
+  These three still passed on the OLD code after the fixture change (checked in the red run), so
+  the change did not weaken them.
+- `ShooterCycleTest.fullCycleInV2TeleOpOrder` needed nothing (its top sensor reads a ball first).
+- Results: compile `BUILD SUCCESSFUL`; **550 tests in 40 classes, 0 failures, 0 errors,
+  0 skipped** (543 + 7).
+- Behavior note: entering SHOOT with **zero** balls (or with the top sensor misaimed) now never
+  auto-returns to INTAKE; the driver must press Right bumper. Docs: see item 10 / the README
+  rows listed there.
+
+### Item 3 - R5: reverse counts down instead of resetting; reset warning: DONE
+- `BallPassCounter.updateReverse(present, nowSec)`: same debounces and the same armed state as
+  `update()`, but a counted pass is -1 (floor 0). `update()` and `updateReverse()` share one
+  private `step(present, now, delta)`, so `update()`'s behavior is unchanged.
+- `IntakeTransferController`, reverse branch (still first, still only while held):
+  - **intake reverse** (alone or with transfer reverse), either mode: if the counter and entry
+    threshold are set and the entry reading is valid, the entry sample goes to `updateReverse`;
+    otherwise the timers are cleared (R4) and the count is unchanged;
+  - **transfer reverse alone**: count unchanged, timers cleared;
+  - no `counter.reset()` any more.
+- **Triangle still resets** (`resetCount()`), and now sets `isCountResetWarning()` until the next
+  `EMPTIED`. Reverse doesn't set it. `COUNT_RESET_WARNING = "count reset: balls may still be held,
+  G407"`; `V2TeleOp.addIntakeTelemetry()` adds that line while the warning is set (the only
+  V2TeleOp change outside item 7; item 3 asked for this telemetry).
+- Failing tests first (red run: `564 tests completed, 12 failed`, all for the expected reason):
+  `BallPassCounterTest.reversePassCountsDownOnceWithFloorZero`, `reverseNanTimeThrows`;
+  `IntakeTransferControllerTest.intakeReversePassesCountDownToZero`,
+  `intakeReverseBlipShorterThanDebounceDoesNotCountDown`,
+  `transferReverseNeverChangesCountEvenWithPasses`, `bothReversesCountDownOnPasses`,
+  `intakeReverseInShootCountsDown`, `intakeReverseWithInvalidEntryReadingKeepsCount`,
+  `ballCountedThenSpatOutAtOnceIsNotCountedDown`, `manualResetWarnsUntilEmptied`, plus the two
+  changed tests below. Green from the start: `reverseBlipDoesNotCountDown`,
+  `reverseUnconfiguredNeverCountsDown`, `reverseDoesNotSetTheResetWarning`,
+  `resetWarningTextIsTheAgreedOne`.
+- **Two existing assertions encoded the old rule, so they were changed (and the tests renamed,
+  since the old names stated the old rule):**
+  - `IntakeTransferControllerTest.intakeReverseOnlyWhileHeldAndResetsCount` ->
+    `intakeReverseOnlyWhileHeldAndKeepsCountWithoutAPass`: `assertEquals(0, o.count)` ->
+    `assertEquals(2, o.count)` (2 balls, no ball passed the entry sensor during the reverse loop).
+    The output assertions (MANUAL_REVERSE, -1, 0, CLOSED; then INTAKING) are unchanged.
+  - `IntakeTransferControllerTest.transferReverseOnlyWhileHeldAndResetsCount` ->
+    `transferReverseOnlyWhileHeldAndNeverChangesCount`: `assertEquals(0, o.count)` ->
+    `assertEquals(4, o.count)`, and the next loop from `INTAKING, 1, 1` to `FULL, 0, 0`: with 4
+    balls still counted the intake must stay stopped (G407). This is the case R5 called unsafe
+    (a transfer-reverse tap with 4 balls held reset the count to 0 and restarted the intake).
+  - Not changed: `FireOverrideTest.manualReverseWins`, `reverseOverridesInShootAndKeepsGateFollowingMode`,
+    `reverseOverridesUnsetSensors`, `bothReversesTogether` (no count assertion).
+- Known limit (tested, documented): a ball counted in and still at the entry sensor when reverse
+  starts is not counted down (the counter is disarmed). The count stays **high** (intake stops
+  early), never low. Manual intake in SHOOT is still not counted (R5 remainder, not asked).
+- Docs: `Utils/README.md` (BallPassCounter `updateReverse` / `clearTimers`; controller
+  `isCountResetWarning`, `isTopBallSeen`; status table `MANUAL_REVERSE`, `WAITING_FOR_EMPTY`,
+  `EMPTIED`; rules for R14 and R4), `teleop/README.md` (Left trigger / Circle / Triangle rows,
+  R14 paragraph, telemetry line), `BUILD_DAY_CHECKLIST.md` (Appendix B ball count row; C.4
+  intake timing row for R14). These also cover items 1 and 2.
+- Results: compile `BUILD SUCCESSFUL`; **564 tests in 40 classes, 0 failures, 0 errors,
+  0 skipped** (550 + 14).
+
+### Item 4 - R3 and travel range in TurretAim.chooseReachable: DONE
+- Every equivalent `desired + k*360` is considered (closed form: the k range from ceil / floor
+  with one rounding-correction step each, no loop over turns). Inside the limits: nearest to
+  `currentDeg`; ties and a non-finite `currentDeg` go to the smallest |k|, then k > 0, which is
+  the old candidate order (desired, +360, -360). None inside: the nearest limit to any
+  equivalent, same tie rule.
+- **Non-finite `desiredDeg`, `minDeg` or `maxDeg` -> `Choice(NaN, false)`** (R3). The non-finite
+  limits case is an addition I made: with every k considered, an infinite limit has no finite
+  answer, and a NaN limit used to return a real-looking angle too. `TurretTargetSelector` checks
+  all of these before calling, so V2TeleOp behavior is unchanged. `minDeg > maxDeg` still throws.
+- Failing tests first (red run: `575 tests completed, 9 failed`): `nonFiniteDesiredIsNoChoice`,
+  `nonFiniteLimitIsNoChoice`, `windowAwayFromZeroUsesTwoTurnsUp` (the brief's example: limits
+  [400, 700], desired -170 -> 550), `windowBelowZeroUsesTwoTurnsDown`,
+  `wideRangePicksTheEquivalentNearestCurrentAmongAll` (old: 370, new: 730),
+  `desiredOutsideTheUsualRangeIsAlsoReduced`, `unreachableFarWindowReturnsTheNearestLimitOfAnyEquivalent`,
+  `nonFiniteCurrentPicksTheSmallestTurn`, `limitsExactlyOnEquivalentsAreReachable`.
+  Green on both old and new code: `tieKeepsTheOldOrderDesiredFirst` and
+  `matchesTheOldThreeCandidateRuleOnNormalLimits` (the old method copied verbatim into the test,
+  compared on a grid: 6 limit pairs inside (-540, 540) x 52 desired x 28 current angles).
+- No existing test changed; the 4 existing `chooseReachable` tests pass unchanged.
+- Docs: `Utils/README.md` (TurretAim key methods).
+- Results: compile `BUILD SUCCESSFUL`; **575 tests in 40 classes, 0 failures, 0 errors,
+  0 skipped** (564 + 11).
+- Item 5 docs (added after item 4): `robot/README.md` TransferMotor `init` and TurretServos
+  "before init()" notes.
+
+### Item 6 - R13: Tune: V2 Ball Sensors applies BallSensors.GAIN: DONE
+- `tuning/V2BallSensorTuning.runOpMode()`: right after getting the sensors (before the loop),
+  `if (!Float.isNaN(BallSensors.GAIN))` every found sensor gets `setGain(BallSensors.GAIN)`, the
+  same rule as `BallSensors.init()`. The gain buttons then work from there. `GAIN` is NaN today,
+  so nothing changes until it is set. `setGain` is sensor configuration, not an actuator command
+  (no G403 issue); it runs in init as before for the sensor lookups.
+- Failing test first: new `test/.../tuning/BallSensorTuningGainTest` (2 tests, source text, like
+  `FlywheelEncoderCheckSignTest`): `setGain(BallSensors.GAIN)` guarded by
+  `!Float.isNaN(BallSensors.GAIN)`, placed before the main loop. Red run: `577 tests completed,
+  2 failed` (both); green after.
+- Limit: a source-text test proves the call is there, not that the sensor accepts the gain.
+- Docs: `tuning/README.md` (the gain paragraph).
+- Results: compile `BUILD SUCCESSFUL`; **577 tests in 41 classes, 0 failures, 0 errors,
+  0 skipped** (575 + 2).
+
+### Item 7 - requireShooterReady extracted into a pure helper: DONE
+- New `Utils/ShooterLogic.requireShooterReady(require, flywheelConfigured, feedWithoutShooter)`
+  = `require && (flywheelConfigured || !feedWithoutShooter)`, the same expression.
+- `teleop/V2TeleOp.init()`: the one line now calls it with `REQUIRE_SHOOTER_READY`,
+  `flywheelConfigured`, `FEED_WITHOUT_SHOOTER`. `git diff` of V2TeleOp for the whole run is this
+  line plus item 3's telemetry line, nothing else.
+- Failing test first: `ShooterCycleTest.requireShooterReadyTruthTable` (the 4 rows with
+  REQUIRE = true, plus the 4 REQUIRE = false rows, all false). Red with a stub returning false
+  (`578 tests completed, 1 failed`); green after.
+- Docs: `Utils/README.md` (new "requireShooterReady" section, Config table row),
+  `teleop/README.md` (shooter note).
+- Results: compile `BUILD SUCCESSFUL`; **578 tests in 41 classes, 0 failures, 0 errors,
+  0 skipped** (577 + 1).
+
+### Item 8 - missing cycleStep and IntakeLogic override tests: DONE (tests only, no code change)
+These test **current** behavior (no behavior change, so no red run is expected); all passed on
+their first run. Each asserts concrete outputs, so a behavior change would fail it.
+- `ShooterCycleTest` (through `ShooterLogic.cycleStep`, V2TeleOp's order):
+  - `readyDropMidFeedPausesTransferAndGateStaysOpen`: error 60 > dropTol: READY drops, transfer
+    0 (`WAITING_FOR_GATE`), gate stays OPEN, bang-bang power 1; back at speed the transfer
+    resumes on the READY loop (start delay not repeated).
+  - `speedReadingLostMidShootStopsFlywheelAndPausesFeed`: both readings NaN -> `SPINNING_UP`,
+    power 0, transfer paused, gate open; one NaN -> `ENCODER_MISMATCH`, power 0.
+  - `driverSwitchToIntakeMidFeedStopsEverythingAndKeepsCount`: SHOOT -> INTAKE mid-feed:
+    `NOT_SHOOT_MODE`, power 0, gate CLOSED, `INTAKING`, count 2 kept, hood sends nothing.
+  - `fallbackSpeedPathFeedsWithoutADistance`: distance NaN with `fallbackTps` 900 (TEST value):
+    target 900, `usingFallback`, hood `NO_TARGET_DISTANCE`; READY and feeding at 900.
+  - `secondShootEntryAfterEmptiedStartsFresh`: after `EMPTIED`, the next SHOOT entry needs the
+    READY hold, the gate and the transfer start delay again, and (R14) `EMPTIED` again after a
+    ball was seen and the top stays empty for the debounce.
+- `FireOverrideTest.overrideWithGateUnconfiguredStillRunsTransfer`: `FIRE_OVERRIDE`, transfer
+  +1, output gate OPEN (the Gate wrapper sends nothing when unconfigured); on release the
+  transfer waits for shooterReady.
+- `IntakeTransferControllerTest`:
+  - `reverseDuringFullRunOnStopsTransferAndRestartsTheRunOn`: reverse during the FULL run-on:
+    transfer 0, count 4 (R5); on release the run-on **runs `runOnSec` again** (the reverse
+    clears `fullSince`). Current behavior, not obviously wrong; see decisions.
+  - `reverseInShootDoesNotRestartTheTransferStartDelay`: the start delay keeps counting from the
+    gate opening while a reverse is held; `reverseHeldPastTheStartDelayFeedsAtOnceOnRelease`.
+  - `manualIntakeInShootIsNotCounted`: documents the R5 remainder: Right trigger in SHOOT takes
+    balls past the entry sensor uncounted; a manual switch back keeps the low count (G407).
+  - The R4 stale-timer case was added in item 1.
+- Results: compile `BUILD SUCCESSFUL`; **588 tests in 41 classes, 0 failures, 0 errors,
+  0 skipped** (578 + 10).
+
+### Item 9 - match-rule source-text test: DONE
+- New `test/.../MatchRuleSourceTest` (5 tests, package `org.firstinspires.ftc.teamcode`):
+  - `teleopHasNoDashboardCode`: no `com.acmerobotics.` in any `teleop/*.java` code line (imports
+    **and** fully qualified names; comments ignored).
+  - `utilsHasNoHardwareOrAndroidCode`: no `com.qualcomm.` or `android.` in any `Utils/*.java` code
+    line, same rules.
+  - `noExceptionsAreListed` (the `EXCEPTIONS` set is empty, so any future exception has to be
+    added there on purpose), plus 2 self-tests of the checker (finds imports, static imports and
+    qualified names; ignores comments and lookalikes such as `notandroid`).
+- **Exceptions: none.** `teleop/` has only `V2TeleOp.java` (no Dashboard). Every import in
+  `Utils/*.java` is `org.firstinspires.ftc.teamcode.*` or `java.*`. This includes the legacy
+  `ShooterTables` / `Interpolator`.
+- Mutation check: a temporary `teleop/ZzMutationCheck.java` with
+  `import com.acmerobotics.dashboard.FtcDashboard;` made `teleopHasNoDashboardCode` fail with the
+  file and line; the file was deleted right after (checked with `ls` and `git status`).
+- Limits: it reads `teleop/` and `Utils/` only (not `robot/`: `Drivetrain` / `Pinpoint` carry
+  `@Config` by design, checklist §1.2). It is a text check, not a check of what runs.
+- Results: compile `BUILD SUCCESSFUL`; **593 tests in 42 classes, 0 failures, 0 errors,
+  0 skipped** (588 + 5).
+
+### Item 10 - docs (R6, R8) and stale comments: DONE
+- **R6 (intake auto-runs once tuned):** `teleop/README.md` (new callout under the V2TeleOp
+  intro: once `SENSOR1_THRESHOLD_IN` and the two counter debounces are set, INTAKE runs the intake
+  at `POWER_ON` = 1.0 and the transfer with no button held from the first loop after Start; first
+  run on blocks, hand on STOP) and `BUILD_DAY_CHECKLIST.md` A.0 (the "nothing moves" box now
+  lists the two by-design exceptions, plus a box for the first Start after tuning on blocks).
+- **R8 (CRServo creep at power 0):** same callout and a new A.0 box: the turret servos get
+  power 0 every loop from the first loop; watch for creep; trim the neutral (Tune: V2 Turret
+  safety rule 10). Checked in `TurretTuning.RunawayDetector` / `StallDetector` before writing it:
+  **the turret guard cannot catch creep** (checks only while homed; runaway needs a nonzero power
+  sent, stall needs >= `STALL_MIN_POWER`).
+- **Stale comments fixed** (comment-only changes): "Not used by any OpMode yet" removed from
+  `robot/IntakeHardware.TransferMotor`, `IntakeHardware.Gate` and `robot/TurretHardware.TurretServos`
+  ("Used by teleop/V2TeleOp"); `IntakeHardware.BallSensors` now names
+  `Utils/IntakeLogic.IntakeTransferController`.
+- **Not fixed (protected file):** `robot/Pinpoint.java:77` still says heading `[0, 360)`; the SDK
+  returns -180..180 (`robot/README.md` and the V2TeleOp telemetry label already say so). Needs
+  the Pinpoint owner's OK.
+- Already fixed in the resume run: the checklist header ("Stage I").
+- Root `README.md`: tests paragraph (source-text tests incl. `MatchRuleSourceTest`, the
+  fake-device `SingletonInitResetTest`) and a "Review Run 3" status bullet.
+- Results: compile `BUILD SUCCESSFUL`; **593 tests in 42 classes, 0 failures, 0 errors,
+  0 skipped** (docs and comments only).
+
+### Item 11 - report only (no code change)
+
+#### (a) Does the flywheel cut power on ENCODER_MISMATCH, or only block READY?
+**It cuts power.** `FlywheelController.update` returns `off(ENCODER_MISMATCH, ...)` (power 0,
+`ready = false`, READY hold reset) both when exactly one reading is NaN and when
+`|tps1 - tps2| > mismatchTps` (`Utils/ShooterLogic.java`, the two `ENCODER_MISMATCH` returns).
+Not latched: re-checked every loop. With `mismatchTps` NaN there is no mismatch check at all
+(runs on the faster reading, never READY).
+
+Facts that matter for the comparison (checked in `robot/ShooterHardware.Flywheel.update()`):
+- A reading is NaN **only** when the flywheel is not configured, and then both are. A configured
+  motor with an **unplugged / dead encoder reads 0**, not NaN. So in practice the "one NaN"
+  branch never fires from the hardware; the dead-encoder case is the difference branch.
+- Bang-bang runs on the **faster** reading and `OVERSPEED` checks **both** readings against
+  `maxTps`.
+
+Argument:
+- **Overspeed protection comes from "control on the faster reading" + `OVERSPEED`, not from the
+  mismatch cut.** The real wheel can only exceed the target if *both* readings under-read. A
+  single dead (0) or stuck-low encoder is the slower one and is ignored; a stuck-high or
+  higher-scaled encoder is the faster one and makes the wheel run *slow* (safe). So if mismatch
+  only blocked READY, a dead encoder would give a wheel held correctly at target, never READY,
+  no feeding without the override: also safe against overspeed.
+- **What the cut adds:** a fail-safe stop for failure modes nobody listed, and an obvious symptom
+  (flywheel won't run) instead of a quiet "never READY".
+- **What it costs (performance, not safety):** (1) **spin-up transients**: at full-power
+  acceleration the two readings can differ by acceleration x read skew (and by load / backlash);
+  a loop above `mismatchTps` gives power 0 for that loop, so spin-up chatters and READY comes
+  later. (2) With one dead encoder it limit-cycles: power 1 until the good reading passes
+  `mismatchTps`, then 0, coast, repeat (low speed, safe, noisy, wastes battery).
+- **Neither design catches both encoders dead.** Both read 0: no mismatch, faster = 0, bang-bang
+  holds **power 1 indefinitely**, and `OVERSPEED` never sees a high reading. That is the one
+  real overspeed hole left. A "spin-up timeout" (power on for T s and the faster reading still
+  below X) would close it; it needs two new UNVERIFIED NaN settings.
+- **My view:** keep the cut (current behavior). Its downside is performance only, and it is the
+  conservative default while nothing has run on the robot. Pick `MISMATCH_TPS` from the
+  **spin-up** data (checklist C.3 already says so). If spin-up chatter is a problem on the robot,
+  the safe relaxation is "block READY only while the faster reading is below the target", not
+  dropping the cut altogether. Separately, decide on the spin-up timeout (decision below).
+
+#### (b) Turret guard: does the stall check ignore small power and the settled-at-target case?
+- **Small power: yes.** `TurretTuning.StallDetector.update` only counts while
+  `|power sent last loop| >= minPower` with the same sign. Smaller power, a sign change or an
+  invalid angle restart the window.
+- **Settled at target: only implicitly.** There is no explicit "error within X deg" exemption.
+  It relies on the PD output at the settled error being below `STALL_MIN_POWER`
+  (`power = kP * error - kD * rate`, so 0 rate gives `kP * error`). The controller zeroes power
+  only *at or beyond* a software limit.
+- **False-trip risks (each latches `STALE_NO_MOTION` until an OpMode restart + re-home, which
+  in a match means no turret for the rest of the match):**
+  1. **Parked short of the target in the servo deadband / stiction:** if `kP * |residual error|
+     >= STALL_MIN_POWER` and the CRServos don't move at that power, it trips after `STALL_SEC`
+     while the turret is "settled". The likeliest false trip with P-heavy gains.
+  2. **Load changes:** low battery late in the match, cable drag, or the robot on a slope lower
+     the torque, so a power that moved the turret in the pit may not move it in a match.
+  3. **External contact inside the soft limits** (a game element, another robot, a hand):
+     trips by design (R502 stall), but is match-ending.
+  4. **Slow tracking:** if the target creeps (driving slowly) and the turret follows with
+     power >= `STALL_MIN_POWER` but moves less than `STALL_MIN_MOVE_DEG` per `STALL_SEC`. Low
+     risk if `STALL_MIN_POWER` really is a power at which the turret moves briskly (checklist C.1).
+  - No false trip from encoder noise (noise looks like motion, which makes the check less
+    sensitive) or from oscillation (sign changes restart the window).
+- Options (not done): an explicit "|error| <= X deg = no stall check" setting (NaN placeholder);
+  a re-home path during the match (today homing only happens in init); a non-latching first
+  stage (power 0 for a moment, then retry once).
+
+### Extra (remaining budget): line-by-line review of the 29 inventoried test classes (report only, no edits)
+All 29 were read in full this run: 6 while working on the items (`BallPassCounterTest`,
+`IntakeTransferControllerTest`, `TransferStartDelayTest`, `TurretAimTest`, `robot/GateTest`,
+`robot/TransferMotorTest`), and the other 23 afterwards (`AnalogTurretEncoderTest`, `WedgeTest`,
+`BringUpLogicTest`, `DistanceTableTest`, `FlywheelControllerTest`, `FlywheelFallbackTest`,
+`GateLogicTest`, `HiveTargetsTest`, `HoodSelectorTest`, `SensorPairCombinerTest`,
+`SharedDistanceTest`, `ShotLogTest`, `ThresholdCaptureTest`, `TurretControllerTest`,
+`TurretDirectionTestTest`, `TurretEncoderTrackerTest`, `TurretJogRampTest`, `TurretLimitGuardTest`,
+`TurretLoopTest`, `TurretRunawayDetectorTest`, `TurretTargetSelectorTest`, `TurretTuningMiscTest`,
+`WedgeLogicTest`). No wrong assertion was found (none asserts behavior the code doesn't have).
+Weak spots, most important first:
+
+**Worth acting on**
+1. `TurretTuningMiscTest.pasteLinesContent` asserts that `pasteLines` prints
+   `public static final double KD = Double.NaN;`. `TurretController` **throws** on a NaN gain
+   (`TurretControllerTest.nanGainThrows`; checked in `TurretControl.java:259`), so that pasted line
+   would make `TurretServos.init()` throw and V2TeleOp would show `TURRET: not configured`. The
+   test locks in a paste line that can't work. It only happens if someone sets `kD` to NaN on the
+   Dashboard, but `pasteLines` should print a warning (or nothing) for a NaN gain instead.
+2. **No test anywhere for an encoder step > 180 encoder degrees between two reads** (more than
+   28.8 turret degrees per loop, review R11): `TurretEncoderTracker` then unwraps the wrong way.
+   Every unwrap test uses steps of 100 deg or less. A test documenting the limit is missing.
+3. `TurretEncoderTrackerTest.limitationWholeEncoderTurnIsUndetectable` doesn't simulate the
+   turn: it is the same as `restoreSucceedsWhenUnchanged` (restore at the same raw value), and the
+   "true angle would be 57.6" is only a comment. It documents the limit, but can't fail for it.
+4. `TurretRunawayDetectorTest` has no test for a target that changes by a tiny amount every loop.
+   `ERROR_GROWING` restarts on any target change (exact equality), so in TeleOp while driving
+   that check never runs (noted in the resume run). The behavior is real, but no test shows it.
+5. **Singleton state across test classes:** `WedgeTest.notConfiguredBeforeInit`,
+   `setPositionsWithoutServosDoesNothing` and `FlywheelEncoderCheckSignTest.signedReadingsAreNaNBeforeInit`
+   assume `Wedge.INSTANCE` / `Flywheel.INSTANCE` were never initialized in the same JVM. True
+   today (Gradle runs every class in one JVM, and only the new `SingletonInitResetTest`
+   initializes singletons: `TransferMotor` and `TurretServos`, which it leaves in the failed-init
+   state, i.e. uninitialized). A future test that inits Wedge or Flywheel would break them,
+   depending on the order the classes run in.
+6. `WedgeTest.setPositionsWithoutServosDoesNothing` ends with `Wedge.INSTANCE.command(null)` and
+   no assertion and no expected exception, so it only proves "doesn't throw".
+7. `BringUpLogicTest.forwardSignsMatchDriveFormula` restates the `Drivetrain.drive()` formula in
+   a comment instead of reading `Drivetrain.java` (already in the Stream 0 drift table).
+
+**Minor (tautological, sign-only, or one case of several)**
+- Tautological: `SensorPairCombinerTest.singleSensorBehavesExactlyAsBefore` `assertEquals(400,
+  steps)` (the loop always runs 400 times; the real comparison in the loop is fine);
+  `SharedDistanceTest.v2TargetsStartUnset` compares the up CELL with the class's own constants;
+  `DistanceTableTest.shotTablesAreEmptyUntilCollected` `assertFalse(!Double.isNaN(...))` (double
+  negative, repeats `isEmpty`).
+- Sign-only where an exact value is known: `TurretControllerTest.neverPushesFurtherPastMax` /
+  `...PastMin` (`p <= 0` / `p >= 0`; the code gives exactly 0.0), `pastLimitStillAllowedToComeBack`,
+  `noWrapAroundChasing`.
+- NaN tested, infinity not: `TurretControllerTest` (target / current), `HoodSelectorTest`
+  (distance), `FlywheelFallbackTest` (distance with a fallback set), `AnalogTurretEncoderTest`
+  (volts), `GateLogicTest` (delay), `TurretTargetSelectorTest` (heading / robotY NaN not tested,
+  only robotX).
+- One invalid case of several: `HiveTargetsTest.badInitialIndexThrows` (blue = 2 only),
+  `badCellIndexThrows` (-1 only); `TurretEncoderTrackerTest.badSignThrows` (0 only);
+  `TurretLoopTest.nullArgumentThrows` (null source only); `TurretRunawayDetectorTest.thresholdsValid`
+  (no negative / infinite); `IntakeTransferControllerTest.sensor1DebounceUnsetOrReadingNaNIsUnconfigured`
+  (present debounce NaN only, not absent); `ThresholdCaptureTest` (negative readings untested).
+- `GateLogicTest.delayHoldsThenOpens` / `firstEverCallInShootStartsTheDelay` /
+  `reenteringShootRestartsDelay` assert exactly at the delay boundary (1.5 - 1.0). They pass
+  because those differences are exact in binary; other tests deliberately stay off boundaries.
+
+---
+
+## Run 3: final state
+
+### Results (real numbers)
+- Compile: `./gradlew :TeamCode:compileDebugJavaWithJavac` -> `BUILD SUCCESSFUL` (only the existing
+  "source/target value 8 is obsolete" and deprecation notes).
+- Tests: `./gradlew :TeamCode:testDebugUnitTest` -> `BUILD SUCCESSFUL`, **593 tests in 42 classes,
+  0 failures, 0 errors, 0 skipped** (counted from the JUnit XML reports). Baseline 535 in 39:
+  +58 tests (item 5: 2, item 1: 6, item 2: 7, item 3: 14, item 4: 11, item 6: 2, item 7: 1,
+  item 8: 10, item 9: 5), +3 classes (`SingletonInitResetTest`, `BallSensorTuningGainTest`,
+  `MatchRuleSourceTest`).
+- Every behavior change had a red run first (items 1-7, counts given per item). Items 8 and 9 add
+  tests of current behavior (green on first run; item 9 also mutation-checked).
+- **Run on a robot: nothing.** Everything is compiled and unit-tested on a PC only.
+
+### Item status
+| Item | Status |
+|---|---|
+| 1 R4 stale counter timers | DONE |
+| 2 R14 empty timer needs a ball seen first | DONE |
+| 3 R5 reverse counts down, transfer reverse keeps count, reset warning | DONE |
+| 4 R3 + any travel range in `chooseReachable` | DONE |
+| 5 R12 singletons nulled in `init()` | DONE |
+| 6 R13 ball-sensor tuning applies `GAIN` | DONE |
+| 7 `requireShooterReady` helper + test | DONE |
+| 8 missing cycleStep / override tests | DONE |
+| 9 match-rule source test | DONE (no exceptions) |
+| 10 docs R6 / R8, stale comments | DONE, except `Pinpoint.java:77` (protected) |
+| 11 report: (a) flywheel mismatch, (b) stall false trips | DONE (report only) |
+| Extra: line-by-line test review | DONE (report only) |
+
+Nothing was reverted, and no item failed repeatedly.
+
+### Existing tests changed (all named and explained in items 2 and 3)
+- Assertions changed (they encoded the old "reverse resets the count" rule; renamed because the
+  old names stated that rule): `intakeReverseOnlyWhileHeldAndResetsCount` ->
+  `...AndKeepsCountWithoutAPass`, `transferReverseOnlyWhileHeldAndResetsCount` ->
+  `...AndNeverChangesCount`.
+- Fixture only (one loop with a ball at the top added, assertions unchanged, still green on the
+  old code): `emptyMustHoldForDebounceThenSwitchesToIntakeAndResetsCount`,
+  `emptyTimerDoesNotRunWhileWaitingForGate`, `FireOverrideTest.noAutoSwitchWhileHeldThenNormalAfterRelease`.
+- No test deleted, none weakened.
+
+### Hard limits checked
+- `git diff` is empty for `robot/Pinpoint.java`, `Vision/Limelight.java`, `robot/Drivetrain.java`,
+  `robot/Intake.java`, `robot/Turret.java`, `Utils/ShooterTables.java`, `CLAUDE.md` and every
+  Gradle file. V2TeleOp: only the item 7 line and the item 3 telemetry line.
+- Old DECODE repo: not opened for writing. `git status` there could not run ("detected dubious
+  ownership": the folder is owned by Administrators). I did **not** add a `safe.directory`
+  exception to your global git config.
+- No commit, push, branch, reset or clean. No refactor, rename or move of code (two **test
+  methods** were renamed, see above). No new robot values: the only new constant is the warning
+  text that item 3 asked for.
+
+### git status at the end (nothing committed)
+```
+ M BUILD_DAY_CHECKLIST.md
+ M README.md
+ M REVIEW_REPORT.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/IntakeLogic.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/ShooterLogic.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/TurretAiming.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/IntakeHardware.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/TurretHardware.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/V2TeleOp.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/V2BallSensorTuning.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/BallPassCounterTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/FireOverrideTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/IntakeTransferControllerTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/ShooterCycleTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/TurretAimTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/MatchRuleSourceTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/robot/SingletonInitResetTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/tuning/BallSensorTuningGainTest.java
+```
+`git diff --stat`: 19 files changed, 1369 insertions, 72 deletions (before this final section);
+line endings unchanged (same stat with `--ignore-cr-at-eol`).
+
+### Decisions you need to make
+1. **R14 trade-off:** entering SHOOT with no balls (or a misaimed top sensor) now never
+   auto-returns to INTAKE; the driver presses Right bumper. Fine, or do you want telemetry for
+   it (e.g. "no ball seen at top yet")? I didn't add one, to keep V2TeleOp changes to the two
+   allowed lines.
+2. **R5 remainder:** manual intake in SHOOT is still uncounted (count can be low, G407). Count it
+   in SHOOT too, or keep it as a driver rule?
+3. **Run-on after a reverse** (item 8 test): releasing a reverse during FULL restarts the
+   transfer run-on (`runOnSec` again). Keep or change?
+4. **Flywheel, both encoders dead** (item 11a): bang-bang holds power 1 forever and nothing
+   detects it. Add a spin-up timeout (two new NaN settings)? Keep the mismatch power cut
+   (my recommendation) or relax it to "block READY" during spin-up?
+5. **Turret stall false trips** (item 11b): add an explicit "settled within X deg = no stall
+   check" setting, and/or a way to re-home or clear a trip during a match?
+6. `Pinpoint.java:77` comment (`[0, 360)` -> -180..180): OK to edit the protected file for a
+   comment only?
+7. `pasteLines` printing `KD = Double.NaN` (test review, item 1): change `pasteLines` to warn
+   instead?
+8. The `chooseReachable` non-finite **limits** case now returns NaN (I added it alongside R3);
+   confirm.

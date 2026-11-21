@@ -130,6 +130,89 @@ public class BallPassCounterTest {
         new BallPassCounter(DEB, Double.POSITIVE_INFINITY);
     }
 
+    // ── Run 3, review R4: clearTimers() for loops that skip update() ──
+
+    @Test
+    public void clearTimersRestartsThePresentDebounce() {
+        BallPassCounter c = new BallPassCounter(DEB, DEB);
+        c.update(true, 0.0);            // present timer starts at 0
+        c.clearTimers();                // e.g. a SHOOT or invalid-reading gap
+        c.update(true, 1.0);            // one sample after the gap must NOT count at once
+        assertEquals(0, c.getCount());
+        c.update(true, 1.0 + 2 * DEB);  // held for the debounce: counts
+        assertEquals(1, c.getCount());
+    }
+
+    @Test
+    public void clearTimersRestartsTheAbsentDebounce() {
+        BallPassCounter c = new BallPassCounter(DEB, DEB);
+        c.update(true, 0.0);
+        c.update(true, 0.06);           // count 1, disarmed
+        c.update(false, 0.10);          // absent timer starts at 0.10
+        c.clearTimers();
+        c.update(false, 1.0);           // must not re-arm on one sample after the gap
+        c.update(true, 1.01);
+        c.update(true, 1.20);
+        assertEquals(1, c.getCount());
+    }
+
+    @Test
+    public void clearTimersKeepsCountAndArmedState() {
+        BallPassCounter c = new BallPassCounter(0, 0);
+        c.update(true, 0);
+        c.clearTimers();
+        assertEquals(1, c.getCount());
+        c.update(true, 0.01);           // still disarmed: same ball, no second count
+        assertEquals(1, c.getCount());
+    }
+
+    // ── Run 3, review R5: updateReverse() counts DOWN with the same debounces ──
+
+    @Test
+    public void reversePassCountsDownOnceWithFloorZero() {
+        BallPassCounter c = new BallPassCounter(DEB, DEB);
+        c.setCount(2);
+        c.updateReverse(true, 0.0);
+        c.updateReverse(true, 2 * DEB);               // held: -1
+        assertEquals(1, c.getCount());
+        c.updateReverse(true, 4 * DEB);               // same ball still there: no second -1
+        assertEquals(1, c.getCount());
+        c.updateReverse(false, 5 * DEB);
+        c.updateReverse(false, 7 * DEB);              // re-armed
+        c.updateReverse(true, 8 * DEB);
+        c.updateReverse(true, 10 * DEB);
+        assertEquals(0, c.getCount());
+        c.updateReverse(false, 11 * DEB);
+        c.updateReverse(false, 13 * DEB);
+        c.updateReverse(true, 14 * DEB);
+        c.updateReverse(true, 16 * DEB);
+        assertEquals(0, c.getCount());                // floor 0
+    }
+
+    @Test
+    public void reverseBlipDoesNotCountDown() {
+        BallPassCounter c = new BallPassCounter(DEB, DEB);
+        c.setCount(2);
+        c.updateReverse(true, 0.0);
+        c.updateReverse(true, 0.02);
+        c.updateReverse(false, 0.04);
+        c.updateReverse(false, 1.0);
+        assertEquals(2, c.getCount());
+    }
+
+    @Test
+    public void reverseUnconfiguredNeverCountsDown() {
+        BallPassCounter c = new BallPassCounter(Double.NaN, DEB);
+        c.setCount(3);
+        for (int i = 0; i < 50; i++) c.updateReverse(i % 2 == 0, i * 0.1);
+        assertEquals(3, c.getCount());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void reverseNanTimeThrows() {
+        new BallPassCounter(DEB, DEB).updateReverse(true, Double.NaN);
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void nanTimeThrows() {
         new BallPassCounter(DEB, DEB).update(true, Double.NaN);
