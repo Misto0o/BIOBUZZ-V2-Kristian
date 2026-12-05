@@ -46,6 +46,9 @@ public class FlywheelTwoEncoderTest {
         c.readyHoldSec = 0.1;
         c.maxTps = MAX;
         c.mismatchTps = MISMATCH;
+        c.mismatchHoldSec = 0;      // review Run 4: 0 = cut on the first mismatch loop (the pre-Run-4 rule)
+        c.minSpinupTps = 1;         // review Run 4: required, NaN = off (inert TEST value)
+        c.spinupTimeoutSec = 1000;  // review Run 4: required, NaN = off (inert TEST value)
         return c;
     }
 

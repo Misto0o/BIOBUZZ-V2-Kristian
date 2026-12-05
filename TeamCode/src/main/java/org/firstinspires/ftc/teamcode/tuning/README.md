@@ -15,6 +15,7 @@
 | **Tune: V2 Drive Test** (group `Tuning`) | `V2DriveTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Mechanism Test** (group `Tuning`) | `V2MechanismTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Drift Logger** (group `Tuning`) | `V2DriftLogger` | Review run, Stream 2. Read-only (no actuator). Compiles; statistics unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Camera** (group `Tuning`) | `V2CameraTuning` | ThriftyCam POLLEN-by-brightness tuning. Camera only, no actuator. Compiles; source-text tested; **NOT verified on hardware.** |
 
 ---
 
@@ -102,10 +103,18 @@ into `Utils/ShooterLogic.ShotTables` (`loadSpeed` / `loadHood`).
 | `maxTps` | Hard overspeed cutoff on either encoder (review Fix 2). **NaN = the flywheel refuses to run**, so set it (above `targetTps`) before anything spins. The value you trust goes into `V2TeleOp.FLYWHEEL_MAX_TPS`. |
 
 The controller gets **both** encoder readings (review Fix 2): bang-bang on the
-faster one, READY only with both in tolerance, power 0 on a mismatch beyond
-`Flywheel.MISMATCH_TPS`. While `MISMATCH_TPS` is NaN the flywheel runs but is
+faster one, READY only with both in tolerance, `ENCODER_MISMATCH` (never READY)
+on a difference beyond `Flywheel.MISMATCH_TPS`. While `MISMATCH_TPS` is NaN the flywheel runs but is
 **never READY**, so nothing can be fed or logged here until it is set (measure
 it first with **Tune: V2 Mechanism Test**, FLYWHEEL step 2).
+
+Review Run 4: this OpMode uses the same `Flywheel` spin-up and hold settings as
+V2TeleOp. **While `Flywheel.MIN_SPINUP_TPS` or `SPINUP_TIMEOUT_SEC` is NaN the
+flywheel refuses to run here too** (`SPIN-UP CHECK UNSET ...: flywheel off`), so set
+them in code before using this OpMode. `ENCODER_DEAD` (both encoders below
+`MIN_SPINUP_TPS` for `SPINUP_TIMEOUT_SEC` at power 1) latches until RB turns the
+flywheel off. A mismatch cuts power only once it lasted `Flywheel.MISMATCH_HOLD_SEC`
+(NaN = never cut, never READY).
 
 Changing `targetTps` or a controller setting rebuilds the controller, which
 resets READY. Invalid settings (e.g. `dropTolTps < readyTolTps`) show
@@ -302,7 +311,10 @@ sent to each servo, the ratio and sign in use, loop time, the recorded and safe
 limits, the near-limit and LEFT < RIGHT warnings, the ratio check, the direction
 results and advice, the gains, target, error and overshoot, and the lines to
 paste. MIN/MAX in the paste lines are the **safe** limits (recorded minus the
-margin). The directions include this session's suggested flips.
+margin). The directions include this session's suggested flips. An untuned
+gain (NaN `kP`, `kD` or `maxPower`) prints `// KD: not tuned, leave the current
+value` instead of a line (review Run 4: a NaN gain would make `TurretServos.init()`
+throw); unset limits and home still print `Double.NaN`.
 
 ### How to tune
 1. Set the robot config names to match `TurretServos.SERVO_NAMES` /
@@ -353,9 +365,17 @@ margin). The directions include this session's suggested flips.
        `STALL_MIN_MOVE_DEG` at `STALL_MIN_POWER` (and longer than a loop-time
        hiccup).
 
+    5. Optional, last (review Run 4): `SETTLED_DEADBAND_DEG`, only if the turret
+       trips `STALE_NO_MOTION` while parked just short of a target (P power
+       `>= STALL_MIN_POWER` but not enough to move it). Inside it the stall check is
+       suspended. Keep it small, so `KP * SETTLED_DEADBAND_DEG` is close to
+       `STALL_MIN_POWER`: an encoder that freezes inside it is not caught. NaN = no
+       exemption (the default; the turret still moves).
+
     Then check on the robot: unplug the encoder with the turret homed and a target
     set, on blocks, hand on STOP: telemetry must show `STALE_NO_MOTION` and the
-    servos stop within `STALL_SEC`.
+    servos stop within `STALL_SEC`. With `SETTLED_DEADBAND_DEG` set, do this with
+    the target well outside the deadband.
 
 ---
 
@@ -574,3 +594,106 @@ needs the yaw), `getRawResult()` (frame timestamp and staleness),
   slow loop (one sample per window) Q reads about 22% high. Details in
   `Utils/README.md` ("Drift-logger statistics").
 - The tag IDs and field conversion in `Limelight.java` are still DECODE's.
+
+## V2CameraTuning
+
+**TUNING ONLY.** Tunes `Vision/ThriftyCam` (monochrome webcam, POLLEN found by
+**brightness**). **Camera only:** no drivetrain, no mechanism, no actuator
+command (a unit test checks it references no other mechanism). Compiles;
+**NOT verified on hardware.**
+
+- Config name: **`Webcam 1`** (UNVERIFIED). Status `NOT_CONFIGURED` = the name is
+  missing or wrong.
+- It turns **live view ON** (match code never does) and draws contours.
+- Runs in **INIT and after Start**. The camera is closed in a `finally` block.
+- Dashboard: the settings are in the nested `@Config("V2 Camera Tuning")` class
+  `V2CameraTuning.CameraTune`. They are **re-read every loop**.
+
+### How to run it
+
+1. Select **Tune: V2 Camera** and press **INIT** only (don't press Start).
+2. On the Driver Station, open the **three-dot menu → Camera Stream**. Tap the
+   image to refresh it. (The DS Camera Stream only works in INIT.)
+3. Put POLLEN and red / blue NECTAR in front of the camera, at the distances
+   you'll use, under the venue's lighting if you can.
+
+### Dashboard values
+
+All defaults are a **tuning starting guess, NOT a measured value**.
+
+| Value | Start | Applies |
+|---|---|---|
+| `MIN_BRIGHTNESS`, `MAX_BRIGHTNESS` | 170, 255 (Y channel, 0..255) | **Rebuild needed** |
+| `ROI_LEFT`, `ROI_TOP`, `ROI_RIGHT`, `ROI_BOTTOM` | NaN = whole frame (pixels) | **Rebuild needed** |
+| `MIN_AREA`, `MAX_AREA` | 120, 30000 (px at 640x480) | Live |
+| `MIN_CIRCULARITY` | 0.60 | Live |
+| `EXPOSURE_MS`, `GAIN` | NaN = camera auto | Live (sent when changed) |
+| `SIZE_A`, `SIZE_B` | NaN = not calibrated (Triangle fills them in) | Live |
+| `SIZE_TOLERANCE` | NaN = size filter off. **You choose it** (the tool prints the largest deviation) | Live |
+| `PERSIST_HITS` (N), `PERSIST_FRAMES` (M), `PERSIST_MAX_DIST_PX` | NaN = persistence off. No starting guess given | Live (a change clears the history) |
+
+**Rebuild needed:** the brightness window and the ROI are baked into the SDK
+processor. When one changes, telemetry shows `REBUILD NEEDED`: press **Cross**
+(gamepad 1). It closes and reopens the camera, which takes a moment. The Camera
+Stream may need reopening after a rebuild.
+
+### Controls (gamepad 1, INIT or running)
+
+| Button | Action |
+|---|---|
+| Cross | Rebuild the camera with the current settings |
+| Square | Size calibration: record (y, radius) of the closest blob that passed **area + circularity** (not size / persistence, so an old model can't block it) |
+| Triangle | Fit `radius = a + b·y` from the samples; print paste lines; put the fit into `SIZE_A` / `SIZE_B` for this session |
+| Share | Clear the samples |
+
+### Tuning steps (in this order: exposure first)
+
+1. **Exposure:** set manual `EXPOSURE_MS` and **lower** it until POLLEN is no
+   longer a white blob saturated at 255 and its edges are sharp (less motion blur).
+   Then `GAIN` only if the picture is too dark. With auto exposure the brightness
+   moves with the lighting, so everything after this step drifts.
+2. **Brightness window** (then Cross):
+   **ball not outlined?** lower `MIN_BRIGHTNESS`;
+   **red or blue NECTAR outlined?** raise `MIN_BRIGHTNESS`.
+   If no window separates them, go back to step 1. If it still fails, the
+   brightness idea doesn't work for this camera (see the risks in `Vision/README.md`).
+3. **Size:** `MIN_AREA` / `MAX_AREA` (small specks counted: raise `MIN_AREA`; close
+   ball rejected: raise `MAX_AREA`), then the **size-by-row calibration** below.
+4. **Roundness:** highlights or edges counted: raise `MIN_CIRCULARITY` (a ball
+   partly out of frame has low circularity).
+5. **ROI** (then Cross): ignore the field walls or the robot's own parts.
+6. **Persistence** last, only if one-frame flicker remains: set `PERSIST_HITS`,
+   `PERSIST_FRAMES`, `PERSIST_MAX_DIST_PX` (larger N = steadier but slower to see
+   a new ball; the distance must exceed how far a ball moves in one frame).
+7. Write the values down. **No match OpMode uses ThriftyCam yet**, so nothing is
+   pasted anywhere. Production defaults in `ThriftyCam.Settings` stay NaN.
+
+### Size-by-row calibration
+
+1. Exposure, brightness, area and circularity tuned first (steps 1-4), so the
+   closest blob really is the ball.
+2. Put **one** POLLEN on the floor at **4 or 5 floor positions**, from near the
+   robot to the farthest you care about, so the samples spread over **different
+   rows** (y) of the image. At each position press **Square** once and check
+   `Sample n: y, radius` on screen.
+3. Press **Triangle**. It needs at least 3 samples at different rows; otherwise it
+   says `Fit FAILED`. It prints:
+   `sizeA = ...;`, `sizeB = ...;` and
+   `// largest observed deviation: ... Choose sizeTolerance yourself`.
+   The fit is used at once (it fills `SIZE_A` / `SIZE_B`).
+4. **Choose `SIZE_TOLERANCE` yourself**, above the largest observed deviation. The
+   tool doesn't pick it. While it is NaN the size filter stays off and telemetry says
+   `OFF (SIZE_TOLERANCE unset)`.
+5. Move the ball around and watch `Closest size deviation` and `Rejected ... size`.
+6. Write `sizeA`, `sizeB` and your tolerance down. Recalibrate if the camera mount
+   moves. **Share** clears the samples.
+
+**Telemetry:** status (with the reason), FPS, exposure / gain note,
+**raw blobs / POLLEN count**, **reject reasons** (`area`, `round`, `size`,
+`persist`, `bad`), whether the size-by-row and persistence filters are ON / OFF (and
+why), the closest target's x, y, radius (and area), circularity, xError and size
+deviation, and the calibration message, sample count and paste lines.
+
+**Caveats:** watch the FPS and the Control Hub loop time. Manual exposure may be
+refused by the camera (the note says so). Only POLLEN can ever be found, because
+the camera can't see colour (G408, see `Vision/README.md`).

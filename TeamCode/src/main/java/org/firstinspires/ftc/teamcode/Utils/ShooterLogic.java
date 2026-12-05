@@ -95,16 +95,24 @@ public final class ShooterLogic {
      * Two encoders (review Fix 2): the controller takes BOTH motor readings. Bang-bang runs on the
      * FASTER reading, so a dead (0), unplugged or stuck-low encoder can never make it push the healthy
      * motor past the target. READY needs BOTH readings within tolerance. A reading above maxTps cuts
-     * power (OVERSPEED). Readings differing by more than mismatchTps cut power (ENCODER_MISMATCH).
+     * power (OVERSPEED). Readings differing by more than mismatchTps show ENCODER_MISMATCH (never
+     * READY); power is cut only once that lasted mismatchHoldSec (review Run 4; NaN = never cut).
+     *
+     * Spin-up check (review Run 4): power 1 commanded for spinupTimeoutSec while the faster reading
+     * stays <= minSpinupTps (both encoders dead: nothing else would ever cut power) gives power 0 and
+     * ENCODER_DEAD, latched until the mode leaves SHOOT.
      *
      * Status priority (first match wins):
-     *   NOT_SHOOT_MODE, TABLE_EMPTY (no data at all: always off), NO_TARGET_DISTANCE (distance
+     *   NOT_SHOOT_MODE (also clears the ENCODER_DEAD latch), ENCODER_DEAD (latched: power 0, target
+     *   NaN), TABLE_EMPTY (no data at all: always off), NO_TARGET_DISTANCE (distance
      *   unknown and fallbackTps NaN; with fallbackTps set, it is the target instead),
-     *   CONFIG_UNSET (band or maxTps unset: power 0), TARGET_ABOVE_MAX (target > maxTps: power 0),
+     *   CONFIG_UNSET (band, maxTps, minSpinupTps or spinupTimeoutSec unset: power 0),
+     *   TARGET_ABOVE_MAX (target > maxTps: power 0),
      *   SPINNING_UP (both readings NaN: power 0), ENCODER_MISMATCH (one reading NaN: power 0),
-     *   OVERSPEED (a reading > maxTps: power 0), ENCODER_MISMATCH (|v1 - v2| > mismatchTps: power 0),
-     *   then bang-bang on the faster reading with CONFIG_UNSET (ready settings or mismatchTps unset:
-     *   runs, never READY), SPINNING_UP or READY.
+     *   OVERSPEED (a reading > maxTps: power 0), ENCODER_MISMATCH (|v1 - v2| > mismatchTps for at
+     *   least mismatchHoldSec: power 0, not latched), then bang-bang on the faster reading,
+     *   ENCODER_DEAD (spin-up timeout: power 0, latches), ENCODER_MISMATCH (mismatch shorter than
+     *   the hold, or hold NaN: bang-bang power, not READY), then CONFIG_UNSET (ready settings or mismatchTps unset: runs, never READY), SPINNING_UP or READY.
      */
     public static final class FlywheelController {
 
@@ -116,16 +124,25 @@ public final class ShooterLogic {
             /** Speed table has no points: flywheel off. */
             TABLE_EMPTY,
             /**
-             * A Config value is NaN: off if the band or maxTps is unset; runs but never READY if a
-             * ready setting or mismatchTps is unset.
+             * A Config value is NaN: off if the band, maxTps, minSpinupTps or spinupTimeoutSec is
+             * unset; runs but never READY if a ready setting or mismatchTps is unset.
              */
             CONFIG_UNSET,
             /** Target speed is above maxTps (table or fallback value too high): flywheel off. */
             TARGET_ABOVE_MAX,
             /** A speed reading is above maxTps: power 0 this loop. */
             OVERSPEED,
-            /** One reading is NaN, or they differ by more than mismatchTps: power 0 this loop. */
+            /**
+             * One reading is NaN (power 0 this loop), or they differ by more than mismatchTps: not
+             * READY; power 0 only once the difference lasted mismatchHoldSec (review Run 4).
+             */
             ENCODER_MISMATCH,
+            /**
+             * Review Run 4: power 1 was commanded for spinupTimeoutSec and neither reading rose above
+             * minSpinupTps (both encoders dead or unplugged, or the wheel is jammed). Power 0,
+             * LATCHED until the mode leaves SHOOT.
+             */
+            ENCODER_DEAD,
             /** Running toward the target (or no speed reading: off), not ready. */
             SPINNING_UP,
             /** Both readings within tolerance for the hold time (and not yet beyond the drop tolerance). */
@@ -154,6 +171,22 @@ public final class ShooterLogic {
              * NaN = the mismatch can't be checked, so the flywheel runs but is never READY.
              */
             public double mismatchTps = Double.NaN;
+            /**
+             * Spin-up check (review Run 4), ticks/s: while power 1 is commanded, the FASTER reading
+             * must rise above this within spinupTimeoutSec, else power 0 and ENCODER_DEAD (latched
+             * until SHOOT is left). Keep it well below the lowest table / fallback speed.
+             * NaN = the flywheel refuses to run (power 0, CONFIG_UNSET).
+             */
+            public double minSpinupTps = Double.NaN;
+            /** Spin-up check time limit, seconds (> 0). NaN = the flywheel refuses to run (CONFIG_UNSET). */
+            public double spinupTimeoutSec = Double.NaN;
+            /**
+             * Mismatch hold (review Run 4), seconds (>= 0): |v1 - v2| > mismatchTps must persist this
+             * long before power is cut. Shorter mismatches (spin-up transients) only show
+             * ENCODER_MISMATCH and block READY. Never latched. 0 = cut on the first mismatch loop.
+             * NaN = never cut (status only: ENCODER_MISMATCH, not READY, bang-bang keeps running).
+             */
+            public double mismatchHoldSec = Double.NaN;
         }
 
         public static final class Output {
@@ -182,11 +215,18 @@ public final class ShooterLogic {
         }
 
         private final double band, readyTol, dropTol, holdSec, fallbackTps, maxTps, mismatchTps;
+        private final double minSpinupTps, spinupTimeoutSec, mismatchHoldSec;
         private final DistanceTable speedTable;
+        /** Start of the current mismatch (NaN = readings agree or not checked). Review Run 4. */
+        private double mismatchSince = Double.NaN;
 
         private double lastPower = 0;
         private boolean ready = false;
         private double inBandSince = Double.NaN;
+        /** Start of the current run of "power 1 and faster reading <= minSpinupTps" (NaN = none). */
+        private double spinupSince = Double.NaN;
+        /** ENCODER_DEAD latch (review Run 4); cleared only when the mode leaves SHOOT. */
+        private boolean deadLatched = false;
 
         /**
          * @param speedTable distance (in) to ticks/s; read every update, so it may be filled later
@@ -207,6 +247,13 @@ public final class ShooterLogic {
             fallbackTps = checkPositive(c.fallbackTps, "fallbackTps");
             maxTps = checkPositive(c.maxTps, "maxTps");
             mismatchTps = checkPositive(c.mismatchTps, "mismatchTps");
+            minSpinupTps = checkPositive(c.minSpinupTps, "minSpinupTps");
+            spinupTimeoutSec = checkPositive(c.spinupTimeoutSec, "spinupTimeoutSec");
+            if (!Double.isNaN(c.mismatchHoldSec) && (Double.isInfinite(c.mismatchHoldSec) || c.mismatchHoldSec < 0)) {
+                throw new IllegalArgumentException("mismatchHoldSec must be NaN (never cut) or finite >= 0, got "
+                        + c.mismatchHoldSec);
+            }
+            mismatchHoldSec = c.mismatchHoldSec;
             if (!Double.isNaN(readyTol) && !Double.isNaN(dropTol) && dropTol < readyTol) {
                 throw new IllegalArgumentException("dropTolTps (" + dropTol + ") < readyTolTps (" + readyTol + ")");
             }
@@ -232,26 +279,57 @@ public final class ShooterLogic {
             if (mode == null) throw new IllegalArgumentException("mode must not be null");
             if (!isFinite(nowSec)) throw new IllegalArgumentException("nowSec must be finite, got " + nowSec);
 
-            if (mode != RobotMode.SHOOT) return off(Status.NOT_SHOOT_MODE, Double.NaN, false);
+            if (mode != RobotMode.SHOOT) {
+                deadLatched = false; // the only way to clear ENCODER_DEAD (review Run 4)
+                return off(Status.NOT_SHOOT_MODE, Double.NaN, false);
+            }
+            if (deadLatched) return off(Status.ENCODER_DEAD, Double.NaN, false);
             if (speedTable.isEmpty()) return off(Status.TABLE_EMPTY, Double.NaN, false); // before get()
             boolean fb = !isFinite(distanceIn);
             if (fb && Double.isNaN(fallbackTps)) return off(Status.NO_TARGET_DISTANCE, Double.NaN, false);
             double target = fb ? fallbackTps : speedTable.get(distanceIn);
-            if (Double.isNaN(band) || Double.isNaN(maxTps)) return off(Status.CONFIG_UNSET, target, fb);
+            if (Double.isNaN(band) || Double.isNaN(maxTps)
+                    || Double.isNaN(minSpinupTps) || Double.isNaN(spinupTimeoutSec)) {
+                return off(Status.CONFIG_UNSET, target, fb);
+            }
             if (!(target <= maxTps)) return off(Status.TARGET_ABOVE_MAX, target, fb);
 
             boolean ok1 = isFinite(tps1), ok2 = isFinite(tps2);
             if (!ok1 && !ok2) return off(Status.SPINNING_UP, target, fb);
             if (!ok1 || !ok2) return off(Status.ENCODER_MISMATCH, target, fb); // can't check one motor
             double fast = Math.max(tps1, tps2);
-            if (fast > maxTps) return off(Status.OVERSPEED, target, fb);
-            if (!Double.isNaN(mismatchTps) && Math.abs(tps1 - tps2) > mismatchTps) {
-                return off(Status.ENCODER_MISMATCH, target, fb);
+            // Mismatch timer (review Run 4): tracked on every loop with two valid readings.
+            boolean mismatch = !Double.isNaN(mismatchTps) && Math.abs(tps1 - tps2) > mismatchTps;
+            if (!mismatch) mismatchSince = Double.NaN;
+            else if (Double.isNaN(mismatchSince)) mismatchSince = nowSec;
+            if (fast > maxTps) return cut(Status.OVERSPEED, target, fb);
+            if (mismatch && !Double.isNaN(mismatchHoldSec) && nowSec - mismatchSince >= mismatchHoldSec) {
+                return cut(Status.ENCODER_MISMATCH, target, fb); // persisted: power 0, re-checked every loop
             }
 
             // Bang-bang (old robot style) on the FASTER reading: a low or dead reading can't raise power.
             if (fast < target - band) lastPower = 1;
             else if (fast > target + band) lastPower = 0;
+
+            // Spin-up check (review Run 4): power 1 for spinupTimeoutSec with the FASTER reading
+            // never above minSpinupTps = both encoders dead (or the wheel jammed). Latch until SHOOT is left.
+            if (lastPower > 0 && fast <= minSpinupTps) {
+                if (Double.isNaN(spinupSince)) spinupSince = nowSec;
+                if (nowSec - spinupSince >= spinupTimeoutSec) {
+                    deadLatched = true;
+                    return off(Status.ENCODER_DEAD, target, fb);
+                }
+            } else {
+                spinupSince = Double.NaN;
+            }
+
+            // Mismatch not (yet) persisted for mismatchHoldSec, or hold NaN: status only. Bang-bang
+            // keeps running on the faster reading; never READY while the readings disagree.
+            if (mismatch) {
+                ready = false;
+                inBandSince = Double.NaN;
+                return new Output(Status.ENCODER_MISMATCH, target, lastPower, false, fb);
+            }
 
             if (Double.isNaN(readyTol) || Double.isNaN(dropTol) || Double.isNaN(holdSec)
                     || Double.isNaN(mismatchTps)) {
@@ -279,8 +357,19 @@ public final class ShooterLogic {
 
         public boolean isReady() { return ready; }
 
+        /** True while ENCODER_DEAD is latched (review Run 4); cleared when the mode leaves SHOOT. */
+        public boolean isEncoderDeadLatched() { return deadLatched; }
+
+        /** Power 0 and forget the mismatch timer (no two valid readings this loop, or not running). */
         private Output off(Status s, double target, boolean fb) {
+            mismatchSince = Double.NaN;
+            return cut(s, target, fb);
+        }
+
+        /** Power 0, keeping the mismatch timer (OVERSPEED and the mismatch cut: readings were valid). */
+        private Output cut(Status s, double target, boolean fb) {
             lastPower = 0;
+            spinupSince = Double.NaN; // power 0 = nothing commanded: the spin-up run restarts
             ready = false;
             inBandSince = Double.NaN;
             return new Output(s, target, 0, false, fb);

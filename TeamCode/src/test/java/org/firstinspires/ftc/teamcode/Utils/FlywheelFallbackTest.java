@@ -33,6 +33,9 @@ public class FlywheelFallbackTest {
         c.fallbackTps = fallback;
         c.maxTps = 5000;     // review Fix 2: required, NaN = off (test value, above every speed here)
         c.mismatchTps = 50;  // review Fix 2: required for READY (test value)
+        c.mismatchHoldSec = 0;      // review Run 4: 0 = cut on the first mismatch loop (the pre-Run-4 rule)
+        c.minSpinupTps = 1;         // review Run 4: required, NaN = off (inert TEST value)
+        c.spinupTimeoutSec = 1000;  // review Run 4: required, NaN = off (inert TEST value)
         return c;
     }
 

@@ -253,6 +253,9 @@ public class V2ShooterDataCollection extends OpMode {
             c.readyHoldSec = cHold;
             c.maxTps = cMax;
             c.mismatchTps = Flywheel.MISMATCH_TPS;
+            c.mismatchHoldSec = Flywheel.MISMATCH_HOLD_SEC;   // review Run 4 (same values as V2TeleOp)
+            c.minSpinupTps = Flywheel.MIN_SPINUP_TPS;         // review Run 4
+            c.spinupTimeoutSec = Flywheel.SPINUP_TIMEOUT_SEC; // review Run 4
             ctl = new FlywheelController(c, t);
         } catch (IllegalArgumentException e) {
             ctlError = String.valueOf(e.getMessage()); // flywheel stays at power 0
@@ -298,9 +301,14 @@ public class V2ShooterDataCollection extends OpMode {
             telemetry.addData("Target (tps)", "%.0f", cTps);
             telemetry.addData("Motor 1 / 2 (tps)", "%.0f / %.0f", f.getVelocity1Tps(), f.getVelocity2Tps());
             telemetry.addData("Average (tps) / RPM", "%.0f / %.0f", f.getMeasuredTps(), f.getRpm());
-            if (f.isMismatch()) telemetry.addLine("ENCODER MISMATCH: power 0");
+            if (f.isMismatch()) telemetry.addLine(Double.isNaN(Flywheel.MISMATCH_HOLD_SEC)
+                    ? "ENCODER MISMATCH: never READY (MISMATCH_HOLD_SEC unset: no power cut)"
+                    : "ENCODER MISMATCH: power 0 if it lasts MISMATCH_HOLD_SEC");
             if (Double.isNaN(maxTps)) telemetry.addLine("maxTps UNSET: flywheel off");
             if (Double.isNaN(Flywheel.MISMATCH_TPS)) telemetry.addLine("MISMATCH_TPS UNSET: never READY");
+            if (Double.isNaN(Flywheel.MIN_SPINUP_TPS) || Double.isNaN(Flywheel.SPINUP_TIMEOUT_SEC)) {
+                telemetry.addLine("SPIN-UP CHECK UNSET (Flywheel.MIN_SPINUP_TPS / SPINUP_TIMEOUT_SEC): flywheel off");
+            }
             telemetry.addData("Power", "%.2f", f.getLastPower());
         }
 

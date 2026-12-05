@@ -134,8 +134,48 @@ public class TurretTuningMiscTest {
         assertTrue(l.contains("public static final DcMotorSimple.Direction[] SERVO_DIRECTIONS = { "
                 + "DcMotorSimple.Direction.FORWARD, DcMotorSimple.Direction.REVERSE, DcMotorSimple.Direction.FORWARD };"));
         assertTrue(l.contains("public static final double KP = 0.02;"));
-        assertTrue(l.contains("public static final double KD = Double.NaN;"));
+        // Review Run 4 item 5: was assertTrue(l.contains("public static final double KD = Double.NaN;")).
+        // A NaN gain makes TurretController throw (TurretControllerTest.nanGainThrows), so that pasted
+        // line would disable the turret; an untuned gain now prints a comment instead.
+        assertTrue(l.contains("// KD: not tuned, leave the current value"));
+        assertFalse(l.toString().contains("KD = Double.NaN"));
         assertTrue(l.contains("public static final double MAX_POWER = 0.3;"));
         assertTrue(l.contains("public static final double HOME_ANGLE_DEG = 0.0;"));
+    }
+
+    // ── Review Run 4 item 5: gains never print NaN; limits and thresholds still do ──
+
+    @Test
+    public void untunedGainsPrintACommentNeverNaN() {
+        List<String> l = TurretTuning.pasteLines(-75, 95.25, 0, 1,
+                new boolean[] { true, true, true }, NAN, Double.POSITIVE_INFINITY, NAN);
+        assertTrue(l.contains("// KP: not tuned, leave the current value"));
+        assertTrue(l.contains("// KD: not tuned, leave the current value"));
+        assertTrue(l.contains("// MAX_POWER: not tuned, leave the current value"));
+        for (String line : l) {
+            boolean gainLine = line.contains("KP") || line.contains("KD") || line.contains("MAX_POWER");
+            assertFalse(line, gainLine && line.contains("NaN"));
+            assertFalse(line, gainLine && line.startsWith("public static final"));
+        }
+    }
+
+    @Test
+    public void tunedGainsStillPrintPasteLines() {
+        List<String> l = TurretTuning.pasteLines(-75, 95.25, 0, 1,
+                new boolean[] { true, true, true }, 0.02, 0.001, 0.3);
+        assertTrue(l.contains("public static final double KP = 0.02;"));
+        assertTrue(l.contains("public static final double KD = 0.001;"));
+        assertTrue(l.contains("public static final double MAX_POWER = 0.3;"));
+        assertFalse(l.toString().contains("not tuned"));
+    }
+
+    @Test
+    public void unsetLimitsAndHomeStillPrintNaN() {
+        List<String> l = TurretTuning.pasteLines(NAN, NAN, NAN, 1,
+                new boolean[] { true, true, true }, 0.02, 0, 0.3);
+        assertTrue(l.contains("public static final double MIN_DEG = Double.NaN;"));
+        assertTrue(l.contains("public static final double MAX_DEG = Double.NaN;"));
+        assertTrue(l.contains("public static final double HOME_ANGLE_DEG = Double.NaN;"));
+        assertTrue(l.contains("public static final double KD = 0.0;")); // 0 is a real (tuned) value
     }
 }

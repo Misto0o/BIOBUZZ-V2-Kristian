@@ -1,8 +1,9 @@
 # Build-day checklist (V2 robot)
 
 Generated from the code on branch `v2-teleop-docs` (Stage I, 2026-11-06); updated for the
-Stage J bring-up tools, the review run (2026-11-14) and the resume run's Fixes 1-3
-(2026-11-20, see `REVIEW_REPORT.md`). **Nothing in this repo has run on the V2 robot.** Every value below is a placeholder until it is
+Stage J bring-up tools, the review run (2026-11-14), the resume run's Fixes 1-3
+(2026-11-20) and review Run 4 (2026-11-21: flywheel spin-up check and mismatch hold, turret
+settle deadband, ball count in SHOOT; see `REVIEW_REPORT.md`). **Nothing in this repo has run on the V2 robot.** Every value below is a placeholder until it is
 checked off on the real robot.
 
 How to read this document:
@@ -80,6 +81,11 @@ be checked here.
 | 5 I2C devices | **Each requires its own bus.** | **Differs from the repo.** `robot/README.md` ("I2C note (UNVERIFIED until wired)") says each REV Color Sensor V3 has the same fixed I2C address, so the 4 V3s each need their own bus, and that "The Control Hub has 4 I2C buses". It also says Pinpoint "has a different address, so it can share a bus with one color sensor (check this when wiring)". By the team note, 5 buses are needed; by the README, 4 are enough. **Resolve this when wiring** (see Appendix C). |
 | 1 analog input | 1 analog port. | Repo fact: 1 analog name. |
 
+**Also needed for the ThriftyCam (not in the 22 above):** `Webcam 1` (Webcam, USB),
+`Vision/ThriftyCam.java` `WEBCAM_NAME`, **UNVERIFIED**. **Tune: V2 Config Check does not
+check it** (its list was not changed). Check it with **Tune: V2 Camera** instead (A.6):
+`NOT_CONFIGURED` = missing or misspelled. Only needed if the ThriftyCam is on the robot.
+
 **Do NOT create these names.** They belong to the legacy `robot/Turret.java`, which no
 OpMode initializes: `turret` (DcMotor) and `turretEncoder` (AnalogInput). It also uses
 `shoot1`, `shoot2` and `hood`, the same names as the V2 shooter (see Appendix C).
@@ -87,6 +93,7 @@ OpMode initializes: `turret` (DcMotor) and `turretEncoder` (AnalogInput). It als
 - [ ] All 22 names created on the Control Hub with the device types above.
 - [ ] **Tune: V2 Config Check** shows every name FOUND (no MISSING / WRONG TYPE), with no actuator commands.
 - [ ] Hub/port column filled in from the real wiring.
+- [ ] If the ThriftyCam is fitted: `Webcam 1` created and **Tune: V2 Camera** shows `STREAMING` (A.6).
 - [ ] Robot Controller named `6183-RC` and Driver Station `6183-DS` (rule text, R705, TU08 p. 141).
 
 ---
@@ -140,6 +147,14 @@ event-assigned channels.)
 
 - [ ] Question asked; answer and date recorded here: ______________________
 
+**Camera streams (ThriftyCam, repo fact + SDK finding):** `ThriftyCam.Settings.liveView`
+defaults to **false**; only the TUNING ONLY **Tune: V2 Camera** turns it on. In SDK 12.0.0
+(EasyOpenCV 1.7.3), every webcam portal registers itself as the **Driver Station Camera
+Stream** source whatever `enableLiveView` says (checked in the library bytecode).
+`enableLiveView` only controls the Robot Controller screen preview. The DS Camera Stream is
+a user-requested preview that works only in INIT. **Team interpretation (not a ruling):**
+don't open it during a match (R704.D "No continuous video stream").
+
 #### Dashboard / `@Config` audit (repo fact)
 
 The dependency is in `build.dependencies.gradle` line 22:
@@ -157,8 +172,11 @@ Every class that has `@Config` or a Dashboard import:
 | `tuning/V2WedgeTuning` | `@Config`, `FtcDashboard`, `MultipleTelemetry` | itself | Tuning-only |
 | `tuning/V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J) | `@Config`, `FtcDashboard`, `MultipleTelemetry` | themselves | Tuning-only |
 | `tuning/V2DriftLogger` (review run) | `FtcDashboard` + `MultipleTelemetry`. No `@Config`. | itself | Tuning-only |
+| `tuning/V2CameraTuning` (ThriftyCam run) | `FtcDashboard` + `MultipleTelemetry`, and `@Config("V2 Camera Tuning")` on the nested class `CameraTune` (11 fields). No `startCameraStream`. | itself | Tuning-only |
 | `robot/Turret` (legacy) | `@Config`, 12 public static fields exposed | **no OpMode** | Unused / legacy |
 | `Vision/Limelight` | `@Config`, 4 public static fields exposed (camera geometry) | **no OpMode** | Unused / legacy |
+
+`Vision/ThriftyCam` has **no** Dashboard code (unit test `ThriftyCamSourceTest`).
 
 **Search for Dashboard data actually being sent (repo fact).** The whole TeamCode tree was
 searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCameraStream`,
@@ -191,7 +209,8 @@ searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCam
 Source: CLAUDE.md ("A robot may control at most 4 scoring elements (G407)"). The G407 text
 itself was not quoted here.
 - Repo fact: `Utils/IntakeLogic.BallPassCounter.MAX_BALLS = 4`. At count 4, the controller
-  status is `FULL` and manual intake is ignored. The count depends on the entry sensor
+  status is `FULL` and manual intake is ignored (in INTAKE only: in SHOOT the entry sensor
+  counts since review Run 4, but manual intake is not stopped at 4). The count depends on the entry sensor
   thresholds (Phase C), so **it is unverified until the sensors are tuned**. See Appendix B
   for the AUTO → TeleOp count.
 - [ ] Checked on the robot: the intake stops at 4 balls.
@@ -202,9 +221,15 @@ programmable vision coprocessor. Example 6 names the **Limelight 3G** as prohibi
 code uses `Limelight3A`.
 - [ ] The camera on the robot is a Limelight 3A (not a 3G).
 
+**ThriftyCam (R707 / R708, rule text NOT quoted here; from the team's notes):** UVC
+webcams may only use the UVC stream. `Vision/ThriftyCam` uses only the SDK's UVC
+webcam path (`WebcamName` + `VisionPortal`).
+- [ ] R707 / R708 wording checked in the manual, and the ThriftyCam is allowed.
+
 ### 1.6 Pre-match checklist (every match)
 - [ ] **Laptop and Dashboard disconnected before every match.**
 - [ ] Driver Station runs **V2 TeleOp** (not a `Tune:` OpMode).
+- [ ] Driver Station **Camera Stream** not open (R704.D).
 - [ ] INIT pressed with the robot still: nothing twitches (A.0). Turret homed if needed (hold Cross in init).
 - [ ] Robot starts inside the size limit, with the wedge raised (assumption, see Wedge group).
 
@@ -311,6 +336,46 @@ Config names: `limelight`.
 - [ ] Camera is a Limelight 3A (R702, §1.5). It's `@Config` but unused (§1.2).
 - [ ] Connection: **Tune: V2 Config Check**, Triangle = `start()`, Square = `getStatus()` once (geometry, IDs and pipelines still have no tool).
 
+### A.6 ThriftyCam (`Vision/ThriftyCam.java`) — NOT wired into any match OpMode
+**Repo fact:** monochrome UVC webcam (OV9281). It finds POLLEN by **brightness** only, so
+**only POLLEN can ever be detected**. It can't tell red from blue, so it can't tell our
+NECTAR from the opponent's (G408, team note). Production `ThriftyCam.Settings` thresholds
+are all NaN (detects nothing). Tool: **Tune: V2 Camera** (camera only, no actuator).
+
+How to run: select **Tune: V2 Camera**, press **INIT only**, then the Driver Station
+**three-dot menu → Camera Stream** (tap to refresh). Details in `tuning/README.md`.
+
+| Setting | Production value | Tuning start (**a tuning starting guess, NOT a measured value**) | Applies |
+|---|---|---|---|
+| Config name `WEBCAM_NAME` | `Webcam 1` (UNVERIFIED) | | |
+| `minBrightness` / `maxBrightness` (Y 0..255) | NaN | 170 / 255 | rebuild (Cross) |
+| `minArea` / `maxArea` (px at 640x480) | NaN | 120 / 30000 | live |
+| `minCircularity` | NaN | 0.60 | live |
+| ROI (px) | NaN = whole frame | NaN | rebuild (Cross) |
+| `exposureMs` / `gain` | NaN = auto | NaN | live |
+| `sizeA` / `sizeB` (radius = a + b·y) | NaN = no size-by-row filter | NaN, filled by the Triangle fit | live |
+| `sizeTolerance` | NaN = no size-by-row filter | NaN: **team chooses** (above the printed largest deviation) | live |
+| `persistHits` / `persistFrames` / `persistMaxDistPx` | NaN = persistence off | NaN (no guess given) | live |
+| Distance constant `k`, camera height, tilt, intrinsics (`Utils/FloorVision`) | none in the repo | measure on the V2 mount | future wiring |
+
+Steps:
+- [ ] `Webcam 1` found: status `STARTING` then `STREAMING` (not `NOT_CONFIGURED`).
+- [ ] FPS noted: ______. Control Hub loop time with the camera on noted: ______.
+Tuning order (**exposure first**): lower exposure → brightness window → size (area, then
+size-by-row) → roundness → ROI → persistence last, only if needed.
+- [ ] Manual exposure set and **lowered** until POLLEN isn't saturated: ______ ms (gain ______).
+- [ ] POLLEN outlined, red / blue NECTAR **not** outlined (ball not outlined: **lower**
+  `MIN_BRIGHTNESS`; red or blue outlined: **raise** it; then Cross).
+- [ ] Size-by-row calibration: one POLLEN at **4 or 5 floor positions** (near to far,
+  different rows), **Square** at each, then **Triangle**. `sizeA` ______ `sizeB` ______,
+  largest deviation ______, **tolerance chosen by the team** ______.
+- [ ] Raw vs POLLEN counts and reject reasons checked with NECTAR, walls and lights in view.
+- [ ] Persistence (only if flicker remains): N ______ of M ______ frames, distance ______ px.
+- [ ] Checked under the venue lighting, with manual exposure if auto exposure drifts.
+- [ ] Checked for **infrared** (red NECTAR or lights looking bright) and **glossy
+  highlights** (shiny spots on NECTAR, walls or floor passing the window).
+- [ ] Values written down here: ______. (No match OpMode uses them yet.)
+
 ---
 
 ## Phase B: low-power motion (robot on blocks, hand on STOP)
@@ -323,6 +388,19 @@ Config names: `fl`, `bl`, `fr`, `br`.
 | Directions fl / bl / fr / br | FORWARD / REVERSE / FORWARD / FORWARD (old robot) | Stick forward turns every wheel forward; strafe and turn are correct | **Tune: V2 Drive Test**: SINGLE (each motor alone, verdict by name, prints the `setDirection` line), then COMPOSITE (real `drive()`: forward, strafe right, turn CW) | A.0 |
 | Zero-power behavior | BRAKE (all 4) | Wanted on V2 | — | — |
 | `turnSpeed` | 1 (private; `setTurnSpeed` is not called by any OpMode) | — | — | — |
+
+**First drive test with V2 Drive Only** (`teleop/V2DriveOnly`, group V2; drivetrain only,
+sticks scaled by `FIRST_TEST_SCALE = 0.3`). Do this after the Tune: V2 Drive Test checks above.
+- [ ] Robot **on blocks**, wheels off the ground, hand on STOP.
+- [ ] Select **V2 Drive Only**, press Init. Telemetry shows `drivetrain ready`; no wheel moves (G403).
+      If it shows `DRIVETRAIN NOT CONFIGURED`, fix the config names (`fl`, `bl`, `fr`, `br`) first.
+- [ ] Press Start, sticks centered: no wheel moves.
+- [ ] Left stick forward: all 4 wheels spin forward. Telemetry `Stick drive (y)` is positive.
+- [ ] Left stick right: wheels spin in the strafe-right pattern. `Stick strafe (x)` is positive.
+- [ ] Right stick right: robot would turn clockwise (seen from above). `Stick turn (rx)` is positive.
+- [ ] Press Stop: all wheels stop.
+- [ ] On the floor, open space, same checks at 0.3: drives forward, strafes right, turns CW.
+- [ ] Only after all of these pass, raise `FIRST_TEST_SCALE` in `V2DriveOnly.java` (and its README).
 
 ### B.2 Intake (`robot/Intake.java`, protected, copied from the old robot)
 Config names: `intake`.
@@ -386,13 +464,16 @@ Note (repo fact): `V2TurretTuning` copies the wiring in `TurretServos.init()`. K
 | `STALL_MIN_POWER` (review Fix 3) | NaN (**never moves**) | A power at which the turret **always** moves (use more than the smallest that works) | **Tune: V2 Turret** JOG (observe); no tool computes it | runaway values |
 | `STALL_MIN_MOVE_DEG` (review Fix 3) | NaN (**never moves**) | Above the angle noise with the turret still | **Tune: V2 Turret** HAND mode (observe) | `STALL_MIN_POWER` |
 | `STALL_SEC` (review Fix 3) | NaN (**never moves**) | Comfortably longer than moving `STALL_MIN_MOVE_DEG` at `STALL_MIN_POWER` (and a loop-time hiccup) | No tool (estimate from JOG) | `STALL_MIN_MOVE_DEG` |
+| `SETTLED_DEADBAND_DEG` (review Run 4, **optional**) | NaN (no exemption; the turret **still moves**) | Only if the turret trips `STALE_NO_MOTION` while parked just short of a target: within this many degrees of the target the stall check is suspended. Small, so `KP * SETTLED_DEADBAND_DEG` is close to `STALL_MIN_POWER` (an encoder that freezes inside it isn't caught). A set value must be > 0 | No tool (observe in V2 TeleOp / GAINS) | `STALL_SEC` |
 
 **Order for the turret guard (review Fix 3):** gains first, then the two runaway values, then
-`STALL_MIN_POWER` → `STALL_MIN_MOVE_DEG` → `STALL_SEC` (`tuning/README.md`, V2 Turret step 12).
+`STALL_MIN_POWER` → `STALL_MIN_MOVE_DEG` → `STALL_SEC` (`tuning/README.md`, V2 Turret step 12),
+then, only if needed, `SETTLED_DEADBAND_DEG` (review Run 4; NaN is fine and doesn't block the turret).
 While any of the five is NaN, telemetry shows `TURRET GUARD UNSET (...)` and the turret gets
 power 0. A trip (`RUNAWAY_*`, `STALE_*`) latches until the OpMode is restarted and re-homed.
 - [ ] Guard check on blocks, hand on STOP: turret homed with a target, unplug the encoder:
-      `STALE_NO_MOTION` and the servos stop within `STALL_SEC`.
+      `STALE_NO_MOTION` and the servos stop within `STALL_SEC` (with `SETTLED_DEADBAND_DEG` set: target
+      well outside the deadband).
 
 ### C.2 Hood (`robot/ShooterHardware.java`, `Hood`)
 Config names: `hood`.
@@ -405,21 +486,33 @@ Config names: `hood`.
 ### C.3 Shooter / flywheel (`robot/ShooterHardware.java`, `Flywheel`; `teleop/V2TeleOp.java`)
 Config names: `shoot1`, `shoot2`.
 
-**Order (review Fix 2):** A.4 hand-spin PASS → Mechanism Test FLYWHEEL step 2 (largest
-difference seen) → set `MISMATCH_TPS` → set `maxTps` in Shooter Data (and later
-`FLYWHEEL_MAX_TPS`) → band and ready settings → tables.
+**Order (review Fix 2, extended in Run 4):** A.4 hand-spin PASS → Mechanism Test FLYWHEEL step 2
+(largest difference seen, and how the speeds rise) → set `MISMATCH_TPS` → set `MISMATCH_HOLD_SEC`
+(or leave it NaN: never cut, never READY on a mismatch) → set `MIN_SPINUP_TPS` and
+`SPINUP_TIMEOUT_SEC` (**required: while either is NaN the flywheel refuses to run in V2 TeleOp
+and in Shooter Data**) → set `maxTps` in Shooter Data (and later `FLYWHEEL_MAX_TPS`) → band and
+ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.java`, `Flywheel`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
 | `MOTOR1_DIRECTION`, `MOTOR2_DIRECTION` | REVERSE, FORWARD | Both spin the flywheel the same way, with + speed on both encoders | **Tune: V2 Mechanism Test**, FLYWHEEL step 1 (A.4) | A.0 |
 | `TICKS_PER_REV` | NaN (RPM shows NaN) | Encoder ticks per flywheel rev (telemetry only) | No tool yet (motor/gearing spec) | — |
-| `MISMATCH_TPS` | NaN (**now required**, review Fix 2: NaN = the flywheel runs but is **never READY**, so SHOOT never feeds without the fire override and Shooter Data can't log points) | Allowed difference between the two encoders; beyond it power 0 (`ENCODER_MISMATCH`). Take it from the largest difference **during spin-up**, not only at speed | No tool for the value. **Tune: V2 Mechanism Test** FLYWHEEL step 2 shows the largest difference seen (data only); **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
+| `MISMATCH_TPS` | NaN (**now required**, review Fix 2: NaN = the flywheel runs but is **never READY**, so SHOOT never feeds without the fire override and Shooter Data can't log points) | Allowed difference between the two encoders; beyond it `ENCODER_MISMATCH` (never READY), and power 0 once it lasted `MISMATCH_HOLD_SEC` (review Run 4). Take it from the largest difference **during spin-up**, not only at speed | No tool for the value. **Tune: V2 Mechanism Test** FLYWHEEL step 2 shows the largest difference seen (data only); **Tune: V2 Shooter Data** shows motor 1 / 2 speeds. | directions |
+| `MISMATCH_HOLD_SEC` (review Run 4) | NaN (**never cut**: a mismatch only shows `ENCODER_MISMATCH` and blocks READY) | Seconds a mismatch must last before power 0. Longer than the time the healthy difference stays above `MISMATCH_TPS` during a full-power spin-up. Not latched | No tool computes it. Mechanism Test step 2 shows the speeds, but at a ramped, capped power (slower than the real spin-up) | `MISMATCH_TPS` |
+| `MIN_SPINUP_TPS` (review Run 4) | NaN (**flywheel refuses to run**, `CONFIG_UNSET`) | Spin-up check: at power 1 the faster encoder must pass this within `SPINUP_TIMEOUT_SEC`, else power 0 and `ENCODER_DEAD`, latched until SHOOT is left (both encoders dead). Low, well below the lowest table / fallback speed, above the encoder noise at rest | No tool computes it (observe the speeds in Mechanism Test step 2 / Shooter Data) | directions (A.4) |
+| `SPINUP_TIMEOUT_SEC` (review Run 4) | NaN (**flywheel refuses to run**) | Longer than the slowest healthy time to pass `MIN_SPINUP_TPS` at full power (low battery) | No tool computes it | `MIN_SPINUP_TPS` |
 | `FLYWHEEL_MAX_TPS` (V2TeleOp, review Fix 2) | NaN (**flywheel refuses to run**, `CONFIG_UNSET`) | Hard overspeed cutoff on **either** encoder (`OVERSPEED`); must be above every table / fallback speed (else `TARGET_ABOVE_MAX`) | No tool for the value (motor / wheel limit, team choice). **Tune: V2 Shooter Data** has the same setting (`maxTps`, Dashboard), which must be set before it spins | directions |
 | `FLYWHEEL_BANG_BAND_TPS`, `_READY_TOL_TPS`, `_DROP_TOL_TPS`, `_READY_HOLD_SEC` (V2TeleOp) | NaN | Bang-bang band and ready detector (review Fix 2: bang-bang on the **faster** encoder, READY needs **both** in tolerance) | **Tune: V2 Shooter Data** (`bangBandTps`, `readyTolTps`, `dropTolTps`, `readyHoldSec`) | `MISMATCH_TPS`, `maxTps` |
 | `FLYWHEEL_FALLBACK_TPS` (V2TeleOp) | NaN (off) | Speed for an unknown distance | No tool yet | tables |
 | `ShotTables.loadSpeed` | empty | distance → speed points | **Tune: V2 Shooter Data** | settings above, C.4 |
 | `FEED_WITHOUT_SHOOTER` (V2TeleOp) | true (code: "flip to false once the robot is wired") | Set false once wired | — | shooter wired |
 | `REQUIRE_SHOOTER_READY` (V2TeleOp) | true | Wanted behavior | — | — |
+
+- [ ] Spin-up check on blocks, hand on STOP, flywheel clear (review Run 4): with both encoder cables
+      unplugged, SHOOT gives power for at most `SPINUP_TIMEOUT_SEC`, then `FLYWHEEL ENCODERS DEAD` and
+      power 0 until Right bumper leaves SHOOT.
+- [ ] Healthy full-power spin-up from rest (low battery too) never shows `ENCODER_DEAD`, and never cuts
+      on `ENCODER_MISMATCH` (if `MISMATCH_HOLD_SEC` is set).
 
 ### C.4 Field and match setup (`teleop/V2TeleOp.java`, `Utils/TurretAiming.java`)
 
@@ -470,6 +563,8 @@ difference seen) → set `MISMATCH_TPS` → set `maxTps` in Shooter Data (and la
 | `BallPassCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exists, but `IntakeTransferController` exposes only `resetCount()`. Not used by any OpMode. |
 | Pedro | `pedro/Constants.java` (`create()` returns `null`), `pedro/Tuning.java` (empty), `pedro/procedures/*` | Pedro is not configured, so its tuners can't run. |
 | `MovingShot` | `Utils/MovingShot.java` | Shoot-on-the-move logic. Default off, all settings NaN. No OpMode calls it (C.5). |
+| `ThriftyCam` | `Vision/ThriftyCam.java` | POLLEN by brightness. Thresholds NaN, live view off. Used only by **Tune: V2 Camera** (A.6). |
+| `FloorVision` distance / `pixelToFloor` | `Utils/FloorVision.java` | Calibration NaN; nothing calls them yet. |
 | `DriftFilter.AxisFilter` / `PoseFilter` | `Utils/DriftFilter.java` | Pinpoint drift filter. All settings NaN. No OpMode calls it (C.6); only its statistics are used, by `V2DriftLogger`. |
 | Autonomous | — | **No `@Autonomous` OpMode exists.** |
 
@@ -485,7 +580,7 @@ verified.
 |---|---|---|
 | **Turret** homed angle | `TurretServos.snapshot()` / `restore(snap, toleranceDeg)` (logic in `TurretEncoderTracker`, unit-tested on a PC). `restore` refuses if the encoder moved more than `toleranceDeg`. A move of a whole encoder turn (57.6° of turret) can't be detected (documented in code). | Nothing calls them. There is no storage between OpModes. **The tolerance is unset: no constant exists.** Until wired, TeleOp starts unhomed and must be homed in init. |
 | **Wedge** up/down | `WedgeToggle` starts `UNKNOWN` in TeleOp; nothing is sent until the first press. | **No feedback:** the state is assumed from the last command. An Autonomous that deploys the wedge must hand its state to TeleOp. Until then, the first TeleOp press always goes to `FIRST_PRESS_STATE`. |
-| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallPassCounter.setCount(n)` exists but is not reachable through the controller. Since review Run 3 (R5): reverse no longer resets the count (intake reverse counts passes at the entry sensor **down**, transfer reverse never changes it), and after a Triangle reset telemetry shows `count reset: balls may still be held, G407` until the next `EMPTIED`. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. Manual intake in SHOOT is still not counted. |
+| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallPassCounter.setCount(n)` exists but is not reachable through the controller. Since review Run 3 (R5): reverse no longer resets the count (intake reverse counts passes at the entry sensor **down**, transfer reverse never changes it), and after a Triangle reset telemetry shows `count reset: balls may still be held, G407` until the next `EMPTIED`. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. Since review Run 4 the entry sensor counts in SHOOT too (manual intake there is counted, but not stopped at 4), the count is kept across manual mode switches and only `EMPTIED` / Triangle reset it. In SHOOT the count only goes up until `EMPTIED`, so it can be high there (intake stops early), not low. |
 
 ---
 

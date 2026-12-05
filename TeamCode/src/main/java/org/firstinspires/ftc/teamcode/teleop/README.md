@@ -5,6 +5,44 @@ Driver-controlled OpModes.
 | OpMode (Driver Station name) | Class | Status |
 |---|---|---|
 | **V2 TeleOp** (group `V2`) | `V2TeleOp` | Drive, odometry, V2 turret, intake / transfer / gate, shooter and flower wedge wiring. Compiles; logic unit-tested; **not yet tested on the robot.** |
+| **V2 Drive Only** (group `V2`) | `V2DriveOnly` | Drivetrain only, for the first drive test. Compiles; source-text test (`V2DriveOnlySourceTest`); **not run on the robot.** |
+
+---
+
+## V2DriveOnly
+
+The first drive test on the V2 robot. It starts **only** `robot/Drivetrain`:
+no Pinpoint, turret, intake, transfer, gate, shooter, wedge or sensors, so a
+problem elsewhere can't get in the way.
+
+**Uses:** `robot/Drivetrain` (`getInstance()`, `init(hardwareMap)`, `drive(y, x, rx)`).
+**Hardware-map names used:** `fl`, `bl`, `fr`, `br` (inside `Drivetrain`).
+
+| When | Control | Action |
+|---|---|---|
+| Running | Left stick | Drive forward/back and strafe |
+| Running | Right stick X | Turn |
+
+Same mapping as `V2TeleOp`: `drive(-left_stick_y, left_stick_x, right_stick_x)`,
+but every input is multiplied by **`FIRST_TEST_SCALE = 0.3`** first.
+
+> `FIRST_TEST_SCALE` is a **UI choice to keep the first tests slow, not a
+> measured robot value**. Raise it (up to 1.0) once the B.1 checks in
+> `BUILD_DAY_CHECKLIST.md` pass.
+
+- **Init:** `Drivetrain.init()` only (gets the 4 motors, sets BRAKE and
+  directions, **no power**, G403). Init loop shows telemetry only.
+- **Init error:** if `Drivetrain.init()` throws (e.g. a motor name missing from
+  the configuration), telemetry shows `DRIVETRAIN NOT CONFIGURED: <message>` and
+  the OpMode idles: no `drive()` call is made at all.
+- **Stop:** `drive(0, 0, 0)` (only if init succeeded).
+- **Telemetry:** status, scale, and the three stick inputs (before scaling).
+  Plain Driver Station telemetry; no FTC Dashboard.
+- **Note:** `V2DriveOnly` has no Dashboard code, but `robot/Drivetrain.java`
+  (protected) itself has `@Config` from `com.acmerobotics`, so the Dashboard
+  library still loads with it, as it does for `V2TeleOp`.
+- `V2DriveOnlySourceTest` checks the source text: no `com.acmerobotics`, no
+  `Pinpoint`, `Turret` or `Intake` in the code.
 
 ---
 
@@ -67,7 +105,7 @@ runs and drives.
 | Running | Right bumper | Toggle mode INTAKE ↔ SHOOT (once per press). SHOOT also spins the flywheel; one rumble when it is READY. |
 | Running | Left bumper | Toggle which HIVE CELL is up for **our** alliance (once per press) |
 | Running | Dpad up | Reset pose to the alliance corner (once per press, see below) |
-| Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake. In INTAKE it only matters while sensor 1 is unset (then the intake runs only while held). |
+| Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake, and (review Run 4) balls passing the entry sensor **are counted** there too (same debounces); it is **not** stopped at 4 in SHOOT. In INTAKE it only matters while sensor 1 is unset (then the intake runs only while held). |
 | Running | **Left trigger** (hold) | Intake reverse, only while held. **Does not reset the count** (review Run 3, R5): each ball pushed back out past the entry sensor counts down by 1 (floor 0). |
 | Running | **Circle** (hold) | Transfer reverse, only while held. **Never changes the count** (review Run 3, R5). |
 | Running | **Square** (hold) | Feed: runs the transfer in SHOOT when sensor 2 is unset |
@@ -159,7 +197,9 @@ In short: in **INTAKE** the intake and transfer run until sensor 1 has counted
 4 balls (`FULL`), and the gate is closed. Press Right bumper for **SHOOT**: the
 gate opens (after its delay), the transfer runs until sensor 2 reads empty for
 its debounce time (`EMPTIED`), then the mode switches back to INTAKE by itself
-and the count resets. A manual switch back to INTAKE keeps the count.
+and the count resets. A manual switch back to INTAKE keeps the count. Since
+review Run 4 the entry sensor also **counts in SHOOT** (not while a reverse is
+held); the count is reset only by `EMPTIED` and Triangle.
 **The empty check only starts once sensor 2 has seen a ball in this SHOOT
 session** (review Run 3, R14), so balls still on their way up aren't cut off.
 Enter SHOOT with no balls (or with sensor 2 misaimed) and it stays in SHOOT
@@ -234,8 +274,11 @@ helpers); NOT verified on the robot.** Rules and statuses are in
 
 Telemetry: `Flywheel status` (with `(fallback)` when the fallback speed is
 used), target / faster reading (review Fix 2) in ticks/s, motor 1 / motor 2,
-`FLYWHEEL ENCODER MISMATCH` warning, `FLYWHEEL_MAX_TPS UNSET: flywheel off` and
-`MISMATCH_TPS UNSET: never READY` while those are NaN, RPM (NaN while `TICKS_PER_REV` is unset),
+`FLYWHEEL ENCODER MISMATCH` warning (review Run 4: `never READY (MISMATCH_HOLD_SEC unset: no power cut)`
+or `power 0 if it lasts MISMATCH_HOLD_SEC`), `FLYWHEEL_MAX_TPS UNSET: flywheel off`,
+`MISMATCH_TPS UNSET: never READY` and `SPIN-UP CHECK UNSET (MIN_SPINUP_TPS / SPINUP_TIMEOUT_SEC): flywheel off`
+while those are NaN, `FLYWHEEL ENCODERS DEAD: power 0 until you leave SHOOT` on `ENCODER_DEAD`
+(spin-up timeout, latched until Right bumper switches to INTAKE), RPM (NaN while `TICKS_PER_REV` is unset),
 power, `Shooter ready (to gate)`, shot distance (or `NaN (no target / pivot
 unset)`), and the hood status and sent position (or `limits unset: nothing
 sent`). A missing motor or servo shows `FLYWHEEL / HOOD: not configured (...)`;
@@ -263,6 +306,8 @@ intake / transfer / gate → flywheel power → hood), the same method the cycle
 | `FLYWHEEL_MAX_TPS` | NaN | Hard overspeed cutoff on **either** encoder (review Fix 2): power 0 above it (`OVERSPEED`); a target above it = `TARGET_ABOVE_MAX`. **NaN = the flywheel refuses to run** (`CONFIG_UNSET`). Must be above every table / fallback speed |
 | `ShotTables.loadSpeed` / `loadHood` | empty | `TABLE_EMPTY`: flywheel off, hood gets nothing |
 | `Flywheel` names, directions, `TICKS_PER_REV`, `MISMATCH_TPS` | see `robot/README.md` | `MISMATCH_TPS` NaN = runs, **never READY** (review Fix 2) |
+| `Flywheel.MIN_SPINUP_TPS`, `SPINUP_TIMEOUT_SEC` | NaN | Review Run 4 spin-up check (both encoders dead → `ENCODER_DEAD`, latched until you leave SHOOT). **NaN = the flywheel refuses to run** (`CONFIG_UNSET`) |
+| `Flywheel.MISMATCH_HOLD_SEC` | NaN | Review Run 4: a mismatch must last this long before power is cut. **NaN = never cut** (only `ENCODER_MISMATCH`, never READY) |
 | `Hood.MIN_POS`, `MAX_POS` | NaN | Hood sends nothing until set (inside the gear-contact range) |
 
 ### What happens when

@@ -31,6 +31,7 @@ Small helper classes with no hardware of their own.
 | `MovingShot` | V2 shoot-on-the-move aiming (review run, Stream 1): `compute` (virtual aim point, effective distance, status), `Config` / `V2Config` (all NaN / off), `VelocityEstimator`, turret-rate feasibility. | Logic only, unit-tested. **NOT verified on the robot. Not wired into any OpMode.** |
 | `DriftFilter` | Pinpoint drift filter (review run, Stream 2): `AxisFilter`, `PoseFilter`, `Config` / `V2Config` (all NaN), and the drift-logger statistics (`WindowAverager`, `randomWalkSigma` (corrected for window averaging, Fix 1), `randomWalkSigmaRaw`, `lagSigma`, `lagSigmaCorrected`, `windowAverageBias`, `RunningStats`). | Logic only, unit-tested. **NOT verified on the robot. Not wired into anything.** Statistics used by `tuning/V2DriftLogger`. |
 | `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector` (review Fix 3), `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning`; `RunawayDetector` and `StallDetector` also by `TurretLoop` (review Fix 3). |
+| `FloorVision` | Floor camera logic (ThriftyCam, POLLEN by brightness): `Target` (x, y, radius, area, circularity, xError), brightness / area / circularity filters, `select` and `nearest` (largest radius), `xError`, `distanceFromRadius` / `radiusCalibration`, `pixelToFloor` (`FloorPoint`), `sameSetting`; noise filters `SizeByRow` (radius = a + b·y fit), `Persistence` (N of M frames), and `filter` (`Selection` with per-filter reject counts). | Logic only, unit-tested (`FloorVisionTest`). **NOT verified on the robot.** Used by `Vision/ThriftyCam` and `tuning/V2CameraTuning`. Not wired into any match OpMode. |
 
 
 **V2 turret file layout.** The V2 turret logic lives in two files, each holding
@@ -334,8 +335,9 @@ state can be handed over.
     **guard** → `controller.calculate(...)` → `output.setPower(...)`. It returns the power.
   - **Runaway / stale guard (review Fix 3).** `GuardConfig(oppositeDeg,
     errorGrowthDeg, stallSec, stallMinMoveDeg, stallMinPower)`, all NaN in
-    `GuardConfig.UNSET`. While homed, each `update()` checks, with the power sent
-    on the **previous** loop:
+    `GuardConfig.UNSET`. Review Run 4 added an optional 6th value,
+    `settledDeadbandDeg` (the 5-argument constructor = NaN = no exemption). While
+    homed, each `update()` checks, with the power sent on the **previous** loop:
     1. the reading is valid, else `STALE_ENCODER_INVALID` (the turn count can't be
        trusted after a gap);
     2. `TurretTuning.RunawayDetector` (the tuning OpMode's, reused): motion against
@@ -344,6 +346,13 @@ state can be handed over.
     3. `TurretTuning.StallDetector` (new): pushing at ≥ `stallMinPower` without
        moving `stallMinMoveDeg` for `stallSec` → `STALE_NO_MOTION` (an unplugged
        analog encoder reads a constant voltage, so the angle stops changing).
+       **Settle exemption (review Run 4):** with `settledDeadbandDeg` set and
+       \|angle − clamped target\| ≤ it, this check is skipped and its window
+       restarts (pushing time from before never counts after leaving). Runaway
+       checks (2.) still run there. NaN = the check applies everywhere (as before);
+       a set value must be finite > 0, else `THRESHOLDS_UNSET`. Trade-off: an
+       encoder that freezes inside the deadband is not caught by this check.
+       Tests: `TurretSettleExemptionTest`.
 
     A trip sends power **0** and **latches** until a successful `home()` or
     `restore()` (or a new loop: OpMode restart). Not homed: no checks (the
@@ -461,6 +470,9 @@ in as `nowSec`, so the tests control it.
   keeping the count and armed state. The controller calls it on every loop that
   doesn't sample the entry sensor, so the first sample after a gap can't pass
   the debounce at once.
+- Review Run 4: the controller samples the entry sensor in **both** modes (SHOOT
+  too, same debounces, not while a reverse is held), keeps the count across mode
+  switches, and resets it only on `EMPTIED` and `resetCount()` (Triangle).
 - `getCount()`, `isFull()`, `reset()` (0 and re-armed), `setCount(0..4)`.
 
 ### GateLogic
@@ -540,11 +552,18 @@ Rules:
   `WAITING_FOR_EMPTY`, transfer running); **the driver can still switch modes**.
   So entering SHOOT with no balls, or a misaimed top sensor, means a manual
   switch back.
-- The counter counts up only in INTAKE (and down only under intake reverse, R5).
-  On every other loop its debounce timers are cleared (R4).
-- In SHOOT, manual intake runs whatever the count is. G407 there is up to the driver.
-- A **manual** switch back to INTAKE (driver) keeps the count; only `EMPTIED`
-  resets it. The gate closes immediately either way.
+- The counter counts up in **INTAKE and SHOOT** (SHOOT since review Run 4: entry
+  passes with the same debounces, also under the fire override and while waiting
+  for the gate) and down only under intake reverse (R5); no count-up while a
+  reverse is held. On a loop without a valid entry sample its debounce timers are
+  cleared (R4).
+- In SHOOT the count only goes **up** (balls shot out are not counted down until
+  `EMPTIED`), so it can be high there, never low.
+- In SHOOT, manual intake runs whatever the count is (it is counted now, but not
+  stopped at 4). G407 there is still up to the driver.
+- A **manual** switch either way (driver) keeps the count; only `EMPTIED` and
+  `resetCount()` (Triangle) reset it. The gate closes immediately on a switch to
+  INTAKE.
 - **Fire override (Stage F5, `Inputs.fireOverride`, held):** in SHOOT the gate
   opens and the transfer runs **regardless of** shooterReady, sensor 2 (also when
   unconfigured), the gate open delay and the transfer start delay. Manual reverse
@@ -681,33 +700,43 @@ error is `> dropTolTps`, and then needs the full hold time again.
 | `readyHoldSec` | NaN | How long the error must stay within `readyTolTps`. UNVERIFIED |
 | `fallbackTps` | NaN | Target when the distance is unknown (Stage F Part 2). NaN = flywheel off (`NO_TARGET_DISTANCE`). UNVERIFIED |
 | `maxTps` | NaN | Hard overspeed cutoff on **either** reading (review Fix 2). **NaN = the flywheel refuses to run** (`CONFIG_UNSET`, power 0). Must be above every table / fallback speed. UNVERIFIED |
-| `mismatchTps` | NaN | Max allowed \|tps1 − tps2\| (review Fix 2). Beyond it: power 0 (`ENCODER_MISMATCH`). **NaN = runs but never READY** (a mismatch can't be detected). UNVERIFIED |
+| `mismatchTps` | NaN | Max allowed \|tps1 − tps2\| (review Fix 2). Beyond it: `ENCODER_MISMATCH`, never READY; power 0 once it lasted `mismatchHoldSec`. **NaN = runs but never READY** (a mismatch can't be detected). UNVERIFIED |
+| `mismatchHoldSec` | NaN | Review Run 4: how long a mismatch must last before power is cut (≥ 0; 0 = at once, the pre-Run-4 rule). Shorter mismatches (spin-up transients) show `ENCODER_MISMATCH` and block READY only. Never latched. **NaN = never cut** (status only). UNVERIFIED |
+| `minSpinupTps` | NaN | Review Run 4 spin-up check: with power 1, the **faster** reading must rise above this within `spinupTimeoutSec`, else power 0 and `ENCODER_DEAD` (latched until SHOOT is left). Catches **both** encoders dead. Keep well below the lowest table / fallback speed. **NaN = the flywheel refuses to run** (`CONFIG_UNSET`). UNVERIFIED |
+| `spinupTimeoutSec` | NaN | Spin-up check time limit (> 0). Longer than the slowest healthy time to pass `minSpinupTps`. **NaN = the flywheel refuses to run**. UNVERIFIED |
 
-A set value must be finite and > 0 (hold time ≥ 0), else the constructor throws.
+A set value must be finite and > 0 (`readyHoldSec`, `mismatchHoldSec` ≥ 0), else the constructor throws.
 
 Status (first match wins; Stage F Part 2 order, `TABLE_EMPTY` before the distance;
-review Fix 2 added `maxTps`, `TARGET_ABOVE_MAX`, `OVERSPEED`, `ENCODER_MISMATCH`):
+review Fix 2 added `maxTps`, `TARGET_ABOVE_MAX`, `OVERSPEED`, `ENCODER_MISMATCH`;
+review Run 4 added `ENCODER_DEAD`, the spin-up settings and the mismatch hold):
 
 | Status | When | Power | Ready |
 |---|---|---|---|
-| `NOT_SHOOT_MODE` | mode is not SHOOT | 0 | no |
+| `NOT_SHOOT_MODE` | mode is not SHOOT (also clears the `ENCODER_DEAD` latch) | 0 | no |
+| `ENCODER_DEAD` | latched by the spin-up check below (target shown as NaN) | 0 | no |
 | `TABLE_EMPTY` | speed table has no points (checked **before** any lookup; no data at all = always off, even with a fallback) | 0 | no |
 | `NO_TARGET_DISTANCE` | distance NaN / infinite **and** `fallbackTps` NaN (also mid-shot: **stops**) | 0 | no |
-| `CONFIG_UNSET` | `bangBandTps` or `maxTps` NaN | 0 | no |
+| `CONFIG_UNSET` | `bangBandTps`, `maxTps`, `minSpinupTps` or `spinupTimeoutSec` NaN | 0 | no |
 | `TARGET_ABOVE_MAX` | target (table or fallback) > `maxTps` | 0 | no |
 | `SPINNING_UP` | both readings NaN (no feedback) | 0 | no |
 | `ENCODER_MISMATCH` | one reading NaN / infinite (one motor can't be checked) | 0 | no |
 | `OVERSPEED` | either reading > `maxTps` (checked before the mismatch) | 0 | no |
-| `ENCODER_MISMATCH` | \|tps1 − tps2\| > `mismatchTps` (equal = allowed) | 0 | no |
+| `ENCODER_MISMATCH` | \|tps1 − tps2\| > `mismatchTps` (equal = allowed) for at least `mismatchHoldSec` | 0 | no |
+| `ENCODER_DEAD` | bang-bang commands power 1 and the faster reading has been ≤ `minSpinupTps` for `spinupTimeoutSec` (any power-0 loop or a reading above restarts the timer); **latches** | 0 | no |
+| `ENCODER_MISMATCH` | mismatch shorter than `mismatchHoldSec`, or `mismatchHoldSec` NaN | bang-bang | no |
 | `CONFIG_UNSET` | a ready setting or `mismatchTps` is NaN: flywheel **runs**, never ready | bang-bang | no |
 | `SPINNING_UP` | running, not ready yet | bang-bang | no |
 | `READY` | ready (see detector above) | bang-bang | yes |
 
-Every power-0 row above resets the ready state and the bang-bang memory. None of
-them latch: each loop is checked again (a dead encoder with `mismatchTps` set keeps
-the flywheel near `mismatchTps` at most, cycling on and off). Tests:
+Every power-0 row above resets the ready state and the bang-bang memory. Only
+`ENCODER_DEAD` latches (until a loop out of SHOOT); the others are checked again
+each loop (a dead encoder with `mismatchTps` and `mismatchHoldSec` set keeps the
+flywheel near `mismatchTps` at most, cycling on and off; with `mismatchHoldSec`
+NaN it is held at the target by the healthy encoder, never READY). Tests:
 `FlywheelTwoEncoderTest` (fake flywheel with a dead, stuck-low and stuck-high encoder;
-the old average shown overspeeding for the record).
+the old average shown overspeeding for the record), `FlywheelSpinupTimeoutTest` and
+`FlywheelMismatchHoldTest` (review Run 4).
 A new distance gives a new target straight away.
 
 **Fallback (Stage F Part 2):** with the distance unknown and `fallbackTps` set,
@@ -803,7 +832,7 @@ or invalid settings give 0 output (never a guessed default).
 | `HoldButton` | Fires once after a button is held `holdSec` (used for homing). |
 | `measuredRatio(enc, protractor, home)` | \|encoder deg since home\| / \|protractor − home\|. NaN under 1° of turret movement. |
 | `adjust(value, step, dir, min, max)` | One button step, clamped. Unchanged if step is NaN. |
-| `pasteLines(...)` / `javaNumber(v)` | Lines to paste into `TurretServos` / `TurretEncoderTracker`. NaN prints as `Double.NaN`. |
+| `pasteLines(...)` / `javaNumber(v)` | Lines to paste into `TurretServos` / `TurretEncoderTracker`. NaN limits / home print as `Double.NaN`; an untuned (NaN) gain `KP` / `KD` / `MAX_POWER` prints `// KD: not tuned, leave the current value` instead (review Run 4: `TurretController` throws on a NaN gain). |
 
 Tests: `TurretLimitGuardTest`, `TurretJogRampTest`, `TurretRunawayDetectorTest`,
 `TurretDirectionTestTest`, `TurretTuningMiscTest`, and `TurretGuardTest` (`StallDetector`).
@@ -1116,3 +1145,27 @@ MT2 positions that feed this filter. Revisit in the Limelight stage.
 x and y; vision noise is unbiased (a wrong camera mount or field map is a bias
 the filter will follow); the MT2 conversion in `Limelight.java` matches the
 BIOBUZZ field; the yaw sent to the Limelight is in the frame it expects.
+
+## Floor camera logic (`FloorVision.java`)
+
+Pure logic for `Vision/ThriftyCam` (no OpenCV, no hardware imports). Unit-tested
+on a PC (`FloorVisionTest`); **NOT verified on the robot.** Rule: a NaN (unset)
+setting never lets anything through. Filters return false, math returns NaN.
+
+| Method | What it does |
+|---|---|
+| `validBrightnessWindow(min, max)` / `inBrightnessWindow(y, min, max)` | Y (0..255) window checks. NaN or min > max = invalid. |
+| `passesArea(area, min, max)` / `passesCircularity(c, min)` | Shape filters. Any NaN = false. |
+| `select(candidates, minArea, maxArea, minCirc)` | Targets that pass both, **largest radius first**. Never null. |
+| `nearest(targets)` | Largest radius (closest), or null. |
+| `xError(x, width)` | (x − centre) / half-width, clamped to −1..+1. |
+| `distanceFromRadius(r, k)` | k / r. **k is a calibration constant, NaN until measured**; get it with `radiusCalibration(tapeDistance, r)`. |
+| `pixelToFloor(u, v, camHeight, tiltDownDeg, fx, fy, cx, cy, targetHeight)` | Pinhole projection (no distortion, no roll) to forward / right inches from the point under the lens. NaN in, or a ray at or above the horizon, gives an invalid (NaN) `FloorPoint`. Use the ball's centre height as `targetHeight` (0 = floor). |
+| `sameSetting(a, b)` | NaN-aware equality (detects a changed setting). |
+| `SizeByRow.fit(ys, radii)` | Least-squares `radius = a + b·y`. Skips NaN / non-positive samples. **UNSET (NaN)** with fewer than `MIN_SAMPLES` (3, a choice) valid samples, or when every y is the same (degenerate). |
+| `SizeByRow.accepts(y, r, tol)` | `abs(r − expected) / expected <= tol`. **Unset model or NaN tolerance = always true (filter off).** Expected radius <= 0 (outside the calibrated range) rejects. Also `expectedRadius`, `relativeDeviation`, `largestDeviation` (for choosing a tolerance), `isDisabled`. |
+| `Persistence` | `configure(N, M, maxDistPx)` (any NaN or N < 1, M < N, dist < 0 = **disabled, passes everything**; a change clears the history), `update(frame)` returns the detections whose track was hit in >= N of the last M frames. Tracks are matched largest radius first to the nearest track within `maxDistPx` of its last position, so a moving ball is followed. A track with no hit in M frames is dropped. `reset()`. |
+| `filter(raw, minArea, maxArea, minCirc, sizeModel, sizeTol, persistence)` | area → circularity → size by row → persistence. Returns `Selection`: `kept` (largest radius first), `bestShape` (largest after area + circularity, used for calibration), `rawCount`, `badRadius`, `areaRejects`, `circularityRejects`, `sizeRejects`, `persistenceRejects`, `filteredCount()`. |
+
+No camera height, tilt, intrinsics or `k` exist anywhere in the repo yet: they
+must be measured on the V2 camera mount.

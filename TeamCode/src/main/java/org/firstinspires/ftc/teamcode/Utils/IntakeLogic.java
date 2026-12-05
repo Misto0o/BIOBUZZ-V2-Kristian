@@ -219,7 +219,9 @@ public final class IntakeLogic {
      * Intake + transfer + gate decisions for one loop (Stage E Part 1): pure logic, no hardware,
      * unit-tested on a PC. NOT verified on the robot.
      *
-     * Sensor 1 (intake entry) counts balls; sensor 2 (top of magazine) detects empty. A ball is
+     * Sensor 1 (intake entry) counts balls in both modes (in SHOOT since review Run 4; the count is
+     * kept across mode switches and reset only by EMPTIED or resetCount()); sensor 2 (top of
+     * magazine) detects empty. A ball is
      * "present" when distance <= threshold (the REV Color Sensor V3 reads 6.0 in when it sees
      * nothing). All thresholds and debounces are UNVERIFIED placeholders; NaN = unset.
      *
@@ -448,8 +450,14 @@ public final class IntakeLogic {
                 return out(0, t, gate, mode, Status.FULL); // manual intake ignored (G407)
             }
 
-            // SHOOT
-            counter.clearTimers(); // R4: the entry sensor is not sampled in SHOOT
+            // SHOOT. Review Run 4: entry-sensor passes count here too (same debounces), so balls taken
+            // with Right trigger in SHOOT are counted (G407). Reverse returned above, so no count-up
+            // while a reverse is held. Only EMPTIED (below) and resetCount() reset the count.
+            if (counter.isConfigured() && isFinite(t1) && isFinite(in.sensor1DistIn)) {
+                counter.update(in.sensor1DistIn <= t1, now);
+            } else {
+                counter.clearTimers(); // R4: no sample this loop
+            }
             int intake = in.manualIntake ? 1 : 0;
 
             // Manual fire override (Stage F5): only while held; manual reverse above still wins.

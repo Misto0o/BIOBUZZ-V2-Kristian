@@ -25,8 +25,12 @@ public final class ShooterHardware {
      * Safety:
      * - init() sends power 0 only (G403) and sets FLOAT, directions and RUN_WITHOUT_ENCODER.
      * - If either motor is missing, nothing is ever sent (never one motor alone).
-     * - Encoder mismatch beyond MISMATCH_TPS: FlywheelController gives power 0 (ENCODER_MISMATCH);
-     *   while MISMATCH_TPS is NaN the flywheel runs but is never READY.
+     * - Encoder mismatch beyond MISMATCH_TPS: FlywheelController shows ENCODER_MISMATCH (never READY)
+     *   and gives power 0 once it lasted MISMATCH_HOLD_SEC (review Run 4; NaN = never cut, status
+     *   only); while MISMATCH_TPS is NaN the flywheel runs but is never READY.
+     * - Both encoders dead: power 1 with no reading above MIN_SPINUP_TPS for SPINUP_TIMEOUT_SEC gives
+     *   power 0 (ENCODER_DEAD, latched until SHOOT is left); while either is NaN the flywheel refuses
+     *   to run (review Run 4).
      */
     public static final class Flywheel {
 
@@ -45,6 +49,24 @@ public final class ShooterHardware {
          * FLYWHEEL step 2 shows the largest difference seen.
          */
         public static final double MISMATCH_TPS = Double.NaN;
+        /**
+         * Spin-up check (review Run 4), ticks/s: with power 1, the faster encoder must read above this
+         * within SPINUP_TIMEOUT_SEC, else FlywheelController gives power 0 and ENCODER_DEAD (latched
+         * until SHOOT is left). Catches BOTH encoders dead. Keep it well below the lowest table /
+         * fallback speed. REQUIRED: NaN = the flywheel refuses to run (CONFIG_UNSET). UNVERIFIED.
+         */
+        public static final double MIN_SPINUP_TPS = Double.NaN;
+        /**
+         * Mismatch hold (review Run 4), seconds (>= 0): a difference beyond MISMATCH_TPS must last
+         * this long before power is cut (longer than the spin-up transient). Not latched.
+         * NaN = never cut (status ENCODER_MISMATCH and never READY only). UNVERIFIED.
+         */
+        public static final double MISMATCH_HOLD_SEC = Double.NaN;
+        /**
+         * Spin-up check time limit, seconds (> 0). Longer than the slowest healthy time to pass
+         * MIN_SPINUP_TPS (low battery). REQUIRED: NaN = the flywheel refuses to run. UNVERIFIED.
+         */
+        public static final double SPINUP_TIMEOUT_SEC = Double.NaN;
 
         public static final Flywheel INSTANCE = new Flywheel();
         private Flywheel() {}

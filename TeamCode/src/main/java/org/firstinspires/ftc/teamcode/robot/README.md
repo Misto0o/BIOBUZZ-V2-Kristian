@@ -167,6 +167,7 @@ robot configuration, or be changed here.
 | `KP`, `KD`, `MAX_POWER` | 0.0 | **Placeholders, not tuned values.** 0 means no output even when homed. |
 | `RUNAWAY_OPPOSITE_DEG`, `RUNAWAY_ERROR_GROWTH_DEG` | NaN | Runaway guard (review Fix 3), same meaning as in **Tune: V2 Turret**: motion against the power / error growth that trips. Must exceed normal overshoot. **Any NaN = the turret never moves.** UNVERIFIED |
 | `STALL_SEC`, `STALL_MIN_MOVE_DEG`, `STALL_MIN_POWER` | NaN | Stale guard (review Fix 3): pushing at ≥ `STALL_MIN_POWER` for `STALL_SEC` without moving `STALL_MIN_MOVE_DEG` trips `STALE_NO_MOTION`. **Any NaN = the turret never moves.** UNVERIFIED |
+| `SETTLED_DEADBAND_DEG` | NaN | Review Run 4, **optional**: within this many degrees of the target the stall check is suspended (a turret parked just short of the target, still pushed by the P term, doesn't trip `STALE_NO_MOTION`). NaN = no exemption, the stall check applies everywhere; the turret still moves. A set value must be finite > 0 (else the turret never moves, `TURRET GUARD UNSET`). Keep it small: an encoder that freezes inside it isn't caught by the stall check. UNVERIFIED |
 
 **Key methods**
 - `init(HardwareMap)`: gets the 3 servos (and sets their directions) and the
@@ -370,7 +371,10 @@ servo that moves over the gear-contact range.
 | `MOTOR1_DIRECTION` | `REVERSE` | Same effect as the old robot's `-power` on motor 1. UNVERIFIED |
 | `MOTOR2_DIRECTION` | `FORWARD` | Same effect as the old robot's `+power` on motor 2. UNVERIFIED |
 | `TICKS_PER_REV` | **NaN** | Telemetry RPM only; NaN shows RPM as NaN. |
-| `MISMATCH_TPS` | **NaN** | Max allowed \|v1 − v2\| (ticks/s). **Required** (review Fix 2): beyond it `FlywheelController` gives power 0 (`ENCODER_MISMATCH`); **NaN = the flywheel runs but is never READY**. UNVERIFIED |
+| `MISMATCH_TPS` | **NaN** | Max allowed \|v1 − v2\| (ticks/s). **Required** (review Fix 2): beyond it `FlywheelController` shows `ENCODER_MISMATCH` (never READY) and cuts power once it lasted `MISMATCH_HOLD_SEC` (review Run 4); **NaN = the flywheel runs but is never READY**. UNVERIFIED |
+| `MISMATCH_HOLD_SEC` | **NaN** | Review Run 4: seconds a mismatch must last before power is cut (≥ 0; longer than the spin-up transient). Not latched. **NaN = never cut** (status and "never READY" only). UNVERIFIED |
+| `MIN_SPINUP_TPS` | **NaN** | Review Run 4 spin-up check: with power 1 the faster encoder must read above this within `SPINUP_TIMEOUT_SEC`, else power 0 and `ENCODER_DEAD`, latched until SHOOT is left (catches **both** encoders dead). Well below the lowest table / fallback speed. **Required: NaN = the flywheel refuses to run** (`CONFIG_UNSET`). UNVERIFIED |
+| `SPINUP_TIMEOUT_SEC` | **NaN** | Spin-up check time limit (> 0), longer than the slowest healthy time to pass `MIN_SPINUP_TPS` (low battery). **Required: NaN = the flywheel refuses to run.** UNVERIFIED |
 
 - `init(HardwareMap)`: gets **both** motors in one try/catch. If either is
   missing, `isConfigured()` is false, `getError()` says why, and **nothing is ever
@@ -447,7 +451,7 @@ If the hood gear slips or the physical zero shifts:
 ### Open assumptions (all UNVERIFIED)
 - Names `shoot1`, `shoot2`, `hood`; both motor directions; ticks per rev.
 - That both motors drive the flywheel together (so each encoder reads the flywheel speed).
-- `MISMATCH_TPS`, `MIN_POS`, `MAX_POS`, and where the gear-contact range ends.
+- `MISMATCH_TPS`, `MISMATCH_HOLD_SEC`, `MIN_SPINUP_TPS`, `SPINUP_TIMEOUT_SEC`, `MIN_POS`, `MAX_POS`, and where the gear-contact range ends.
 
 ---
 

@@ -186,6 +186,9 @@ public class V2TeleOp extends OpMode {
             fc.fallbackTps = FLYWHEEL_FALLBACK_TPS;
             fc.maxTps = FLYWHEEL_MAX_TPS;
             fc.mismatchTps = Flywheel.MISMATCH_TPS;
+            fc.mismatchHoldSec = Flywheel.MISMATCH_HOLD_SEC;   // review Run 4
+            fc.minSpinupTps = Flywheel.MIN_SPINUP_TPS;         // review Run 4
+            fc.spinupTimeoutSec = Flywheel.SPINUP_TIMEOUT_SEC; // review Run 4
             flywheel = new FlywheelController(fc, speedTable);
             hoodSelector = new HoodSelector(Hood.MIN_POS, Hood.MAX_POS);
             shooterOk = true;
@@ -471,9 +474,17 @@ public class V2TeleOp extends OpMode {
             telemetry.addData("Flywheel target / faster (tps)", "%.0f / %.0f",
                     flyOut == null ? Double.NaN : flyOut.targetTps, f.getFasterTps());
             telemetry.addData("Flywheel motor 1 / 2 (tps)", "%.0f / %.0f", f.getVelocity1Tps(), f.getVelocity2Tps());
-            if (f.isMismatch()) telemetry.addLine("FLYWHEEL ENCODER MISMATCH: power 0");
+            if (f.isMismatch()) telemetry.addLine(Double.isNaN(Flywheel.MISMATCH_HOLD_SEC)
+                    ? "FLYWHEEL ENCODER MISMATCH: never READY (MISMATCH_HOLD_SEC unset: no power cut)"
+                    : "FLYWHEEL ENCODER MISMATCH: power 0 if it lasts MISMATCH_HOLD_SEC");
             if (Double.isNaN(FLYWHEEL_MAX_TPS)) telemetry.addLine("FLYWHEEL_MAX_TPS UNSET: flywheel off");
             if (Double.isNaN(Flywheel.MISMATCH_TPS)) telemetry.addLine("MISMATCH_TPS UNSET: never READY");
+            if (Double.isNaN(Flywheel.MIN_SPINUP_TPS) || Double.isNaN(Flywheel.SPINUP_TIMEOUT_SEC)) {
+                telemetry.addLine("SPIN-UP CHECK UNSET (MIN_SPINUP_TPS / SPINUP_TIMEOUT_SEC): flywheel off");
+            }
+            if (flyOut != null && flyOut.status == FlywheelController.Status.ENCODER_DEAD) {
+                telemetry.addLine("FLYWHEEL ENCODERS DEAD: power 0 until you leave SHOOT");
+            }
             telemetry.addData("Flywheel RPM", "%.0f", f.getRpm());
             telemetry.addData("Flywheel power", "%.2f", f.getLastPower());
             telemetry.addData("Shooter ready (to gate)", flyOut != null && flyOut.ready);

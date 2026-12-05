@@ -327,20 +327,43 @@ public final class TurretControl {
                 Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
 
         public final double oppositeDeg, errorGrowthDeg, stallSec, stallMinMoveDeg, stallMinPower;
+        /**
+         * Settle exemption (review Run 4), turret degrees: while |angle - target| <= this, the stall
+         * check is suspended (a turret parked just short of the target, still pushed by the P term,
+         * is not a stale encoder). NaN = no exemption, the stall check applies everywhere.
+         */
+        public final double settledDeadbandDeg;
 
+        /** No settle exemption (settledDeadbandDeg NaN): the stall check applies everywhere. */
         public GuardConfig(double oppositeDeg, double errorGrowthDeg,
                            double stallSec, double stallMinMoveDeg, double stallMinPower) {
+            this(oppositeDeg, errorGrowthDeg, stallSec, stallMinMoveDeg, stallMinPower, Double.NaN);
+        }
+
+        /** @param settledDeadbandDeg NaN (no exemption) or finite > 0 */
+        public GuardConfig(double oppositeDeg, double errorGrowthDeg,
+                           double stallSec, double stallMinMoveDeg, double stallMinPower,
+                           double settledDeadbandDeg) {
             this.oppositeDeg = oppositeDeg;
             this.errorGrowthDeg = errorGrowthDeg;
             this.stallSec = stallSec;
             this.stallMinMoveDeg = stallMinMoveDeg;
             this.stallMinPower = stallMinPower;
+            this.settledDeadbandDeg = settledDeadbandDeg;
         }
 
         /** True only if every threshold is set and valid. */
         public boolean isValid() {
             return TurretTuning.RunawayDetector.thresholdsValid(oppositeDeg, errorGrowthDeg)
-                    && TurretTuning.StallDetector.thresholdsValid(stallSec, stallMinMoveDeg, stallMinPower);
+                    && TurretTuning.StallDetector.thresholdsValid(stallSec, stallMinMoveDeg, stallMinPower)
+                    && (Double.isNaN(settledDeadbandDeg) // optional; a set value must be finite > 0
+                        || (!Double.isInfinite(settledDeadbandDeg) && settledDeadbandDeg > 0));
+        }
+
+        /** True when the settle exemption is set and |angleDeg - targetDeg| is within it. */
+        boolean isSettled(double angleDeg, double targetDeg) {
+            return !Double.isNaN(settledDeadbandDeg) && !Double.isNaN(angleDeg) && !Double.isNaN(targetDeg)
+                    && Math.abs(angleDeg - targetDeg) <= settledDeadbandDeg;
         }
     }
 
@@ -371,6 +394,8 @@ public final class TurretControl {
      * previous loop. A trip sends power 0 and LATCHES (status shown by {@link #getGuardStatus()})
      * until a successful home() or restore(), or a new loop (OpMode restart). If the GuardConfig is
      * not valid (NaN thresholds, the default), the loop sends power 0 every time: THRESHOLDS_UNSET.
+     * Within GuardConfig.settledDeadbandDeg of the (clamped) target the stall check is suspended and
+     * its window restarts (review Run 4; NaN = no exemption). The runaway checks always run.
      *
      * Target and limits start as NaN (unset).
      */
@@ -444,6 +469,13 @@ public final class TurretControl {
             if (runaway.update(angle, clampedTarget(), lastPower, guard.oppositeDeg, guard.errorGrowthDeg)) {
                 latched = runaway.getReason() == TurretTuning.RunawayDetector.Reason.OPPOSITE_MOTION
                         ? GuardStatus.RUNAWAY_OPPOSITE_MOTION : GuardStatus.RUNAWAY_ERROR_GROWING;
+                return;
+            }
+            if (guard.isSettled(angle, clampedTarget())) {
+                // Settle exemption (review Run 4): parked within the deadband of the target, still
+                // pushed by the P term. No stall check, and the window restarts so pushing time from
+                // before the deadband never counts after leaving it. Runaway checks still ran above.
+                stall.reset(); // not tripped here (latched would be set), so this only clears the window
                 return;
             }
             if (stall.update(angle, lastPower, dtSec, guard.stallSec, guard.stallMinMoveDeg, guard.stallMinPower)) {

@@ -633,11 +633,21 @@ public final class TurretTuning {
         }
         dirs.append(" };");
         out.add(dirs.toString());
-        out.add("public static final double KP = " + javaNumber(kP) + ";");
-        out.add("public static final double KD = " + javaNumber(kD) + ";");
-        out.add("public static final double MAX_POWER = " + javaNumber(maxPower) + ";");
+        out.add(gainLine("KP", kP));
+        out.add(gainLine("KD", kD));
+        out.add(gainLine("MAX_POWER", maxPower));
         out.add("// Utils/TurretControl.java, TurretEncoderTracker:");
         out.add("public static final double HOME_ANGLE_DEG = " + javaNumber(homeDeg) + ";");
         return out;
+    }
+
+    /**
+     * A gain never prints NaN (review Run 4): TurretController throws on a NaN gain, so a pasted
+     * "KD = Double.NaN" would disable the turret. An untuned (non-finite) gain prints a comment.
+     * Limits and thresholds still print Double.NaN (NaN = unset is their safe meaning).
+     */
+    private static String gainLine(String name, double v) {
+        if (!finite(v)) return "// " + name + ": not tuned, leave the current value";
+        return "public static final double " + name + " = " + javaNumber(v) + ";";
     }
 }

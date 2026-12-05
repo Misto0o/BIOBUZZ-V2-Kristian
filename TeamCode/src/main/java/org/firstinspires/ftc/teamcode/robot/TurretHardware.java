@@ -83,6 +83,12 @@ public final class TurretHardware {
         public static final double STALL_MIN_MOVE_DEG = Double.NaN;
         /** Power at or above which the turret is expected to move (0..1]. Below it, no stall check. */
         public static final double STALL_MIN_POWER = Double.NaN;
+        /**
+         * Settle exemption (review Run 4), turret degrees: within this of the target the stall check
+         * is suspended. NaN = no exemption (the stall check applies everywhere; the turret still moves).
+         * Optional, UNVERIFIED.
+         */
+        public static final double SETTLED_DEADBAND_DEG = Double.NaN;
 
         public static final TurretServos INSTANCE = new TurretServos();
         private TurretServos() {}
@@ -117,7 +123,8 @@ public final class TurretHardware {
                     new TurretController(KP, KD, MAX_POWER),
                     this::setAllServos,
                     new GuardConfig(RUNAWAY_OPPOSITE_DEG, RUNAWAY_ERROR_GROWTH_DEG,
-                            STALL_SEC, STALL_MIN_MOVE_DEG, STALL_MIN_POWER)); // review Fix 3
+                            STALL_SEC, STALL_MIN_MOVE_DEG, STALL_MIN_POWER,
+                            SETTLED_DEADBAND_DEG)); // review Fix 3 + Run 4
             loop.setLimits(MIN_DEG, MAX_DEG);
             lastNanos = 0;
         }

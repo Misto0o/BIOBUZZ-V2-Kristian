@@ -1101,3 +1101,320 @@ line endings unchanged (same stat with `--ignore-cr-at-eol`).
    instead?
 8. The `chooseReachable` non-finite **limits** case now returns NaN (I added it alongside R3);
    confirm.
+
+---
+
+## Run 4 (2026-11-21, on top of `1324ce9`, uncommitted)
+
+Pre-check: `git log --oneline -5` starts with `1324ce9 feat: hardening run 3 (ball count, debounce,
+travel range, tests, docs)`; working tree clean at the start. Baseline before any change: compile
+`BUILD SUCCESSFUL`; **593 tests in 42 classes, 0 failures** (same as the end of Run 3).
+Nothing here has run on a robot: every result is "compiled" or "unit-tested on a PC".
+
+### Item 1 - flywheel spin-up timeout (both encoders dead): DONE
+- `Utils/ShooterLogic.FlywheelController`: new `Config.minSpinupTps` and `Config.spinupTimeoutSec`
+  (both NaN), new status `ENCODER_DEAD`, getter `isEncoderDeadLatched()`.
+  - Rule: on a loop where bang-bang commands power 1 and the **faster** reading is `<= minSpinupTps`,
+    a timer runs; after `spinupTimeoutSec` (`>=`) power 0 and `ENCODER_DEAD`, **latched**. Any loop
+    with power 0 (bang-bang 0 or any `off` status) or a reading above `minSpinupTps` restarts the timer.
+  - Latch: checked right after `NOT_SHOOT_MODE` (so it wins over everything else in SHOOT, target
+    NaN). Cleared only by a loop with the mode not SHOOT.
+  - **Either setting NaN = the flywheel refuses to run** (power 0, `CONFIG_UNSET`, same line as
+    `bangBandTps` / `maxTps`). The brief says "Both settings NaN = refuses"; I read it as "each one
+    NaN = refuses", the fail-closed reading (a timeout without a speed, or the reverse, can't work).
+  - Validation as the other speeds: NaN or finite > 0, else `IllegalArgumentException`.
+- One encoder dead: the healthy one is the faster reading and rises above `minSpinupTps`, so this
+  check never fires; the mismatch check (item 2) owns that case.
+- Hardware: `robot/ShooterHardware.Flywheel.MIN_SPINUP_TPS`, `SPINUP_TIMEOUT_SEC` (NaN, UNVERIFIED),
+  next to `MISMATCH_TPS`. Passed to the controller by `teleop/V2TeleOp` and
+  `tuning/V2ShooterDataCollection`; both show `SPIN-UP CHECK UNSET ...: flywheel off` while either is
+  NaN, and V2TeleOp shows `FLYWHEEL ENCODERS DEAD: power 0 until you leave SHOOT` on the status.
+  In Shooter Data, RB off (mode INTAKE) clears the latch.
+- **Behavior change for the robot:** today both are NaN, so the flywheel is off in V2TeleOp and in
+  Tune: V2 Shooter Data until they are set (it was already off: `FLYWHEEL_MAX_TPS` is NaN).
+- Failing tests first: new `test/.../Utils/FlywheelSpinupTimeoutTest` (17 tests). Red run with a
+  compile-only stub (enum value + the two fields, no logic): **610 tests, 12 failed**, exactly the
+  12 that need the new rule (`bothEncodersZeroCutsPowerAfterTheTimeout`,
+  `encoderDeadIsLatchedWhileInShoot`, `bothEncodersZeroInTheFakeFlywheelTrips`, `tooSlowSpinUpTrips`,
+  `readingAtExactlyMinIsNotAbove`, `timerRestartsWhenPowerIsCutOrTheReadingIsAboveMin`,
+  `nanSpinupSettingsRefuseToRun`, three validation tests, `latchClearedOnLeavingShoot`,
+  `cycleStepWithBothEncodersDeadGivesPowerZero`). Green from the start (behavior that already held):
+  `oneEncoderDeadDoesNotTripTheSpinupCheck`, `slowButValidSpinUpDoesNotTrip` (passes 100 tps at
+  0.42 s with a 0.5 s limit, then reaches the target), `powerZeroIsNotCommandedSoNoTrip`,
+  `defaultConfigHasSpinupSettingsUnset`, `healthyRunAfterClearingReachesReady`.
+- **Existing tests: fixture only, no assertion changed.** Because NaN now means "refuses to run",
+  every existing flywheel fixture had to set the two new settings. They got **inert** TEST values
+  (`minSpinupTps = 1`, `spinupTimeoutSec = 1000`), so no existing test can reach the timeout:
+  `FlywheelControllerTest.cfg()`, `FlywheelFallbackTest.cfg()`, `FlywheelTwoEncoderTest.cfg()`,
+  `ShooterCycleTest` (setup and `fallbackSpeedPathFeedsWithoutADistance`). All of them passed in the
+  red run with the fixture change (the stub ignored the fields), and pass after.
+  `FlywheelControllerTest.defaultConfigIsAllUnsetAndOff` (default Config = `CONFIG_UNSET`, power 0)
+  is unchanged and still green.
+- Results: compile `BUILD SUCCESSFUL`; **610 tests in 43 classes, 0 failures, 0 errors, 0 skipped**
+  (593 + 17).
+
+### Item 2 - mismatch cut only after MISMATCH_HOLD_SEC, never latched: DONE
+- `FlywheelController.Config.mismatchHoldSec` (NaN; NaN or finite >= 0, else
+  `IllegalArgumentException`). Rule, on loops with two valid readings:
+  - `|tps1 - tps2| > mismatchTps` starts a timer (cleared as soon as they agree within
+    `mismatchTps`, and on every loop without two valid readings or out of SHOOT);
+  - timer `>= mismatchHoldSec`: power 0, `ENCODER_MISMATCH`, every loop while it lasts (not a
+    one-loop pulse); **not latched**: the first loop the readings agree, bang-bang runs again;
+  - shorter, or hold **NaN**: status `ENCODER_MISMATCH`, **bang-bang power keeps running on the
+    faster reading**, not READY (READY hold reset), so a brief spin-up mismatch never cuts power.
+  - `mismatchHoldSec = 0` = cut on the first mismatch loop, i.e. exactly the pre-Run-4 rule.
+- Not changed, on purpose: **one NaN reading still cuts at once** (it can only happen with the
+  flywheel unconfigured, see Run 3 item 11a); `OVERSPEED` is still checked first and cuts at once.
+  The mismatch timer keeps running through an `OVERSPEED` loop (readings were valid).
+- The spin-up check (item 1) runs on the "status only" mismatch loops too. With one dead encoder the
+  healthy reading is the faster one, so neither it nor the cut can overspeed the wheel
+  (`nanHoldWithOneDeadEncoderNeverOverspeeds`).
+- Hardware: `Flywheel.MISMATCH_HOLD_SEC` (NaN, UNVERIFIED), passed by V2TeleOp and Shooter Data. The
+  mismatch telemetry line no longer says "power 0" unconditionally: with the hold NaN it says
+  `never READY (MISMATCH_HOLD_SEC unset: no power cut)`, else `power 0 if it lasts MISMATCH_HOLD_SEC`.
+- **Behavior change on the robot side:** with `MISMATCH_HOLD_SEC` NaN (today) a mismatch no longer
+  cuts power, it only blocks READY. That is what the brief asks ("NaN = never cut, status only"). It
+  is safe against overspeed for a single bad encoder (control on the faster reading + `OVERSPEED`,
+  Run 3 item 11a), but a dead encoder now gives a wheel held at target that never becomes READY
+  instead of a wheel that won't spin. See decisions.
+- Failing tests first: new `test/.../Utils/FlywheelMismatchHoldTest` (15 tests). Red run with a
+  field-only stub: **625 tests, 8 failed**, exactly the ones needing the hold:
+  `briefSpinUpMismatchDoesNotCut`, `mismatchShorterThanHoldTwiceDoesNotAddUp`,
+  `sustainedMismatchCutsAfterTheHold`, `recoveryAfterTheCutIsImmediateAndNotLatched`,
+  `leavingShootClearsTheHoldTimer`, `nanHoldNeverCutsButShowsTheStatusAndIsNeverReady`,
+  `negativeHoldRejected`, `infiniteHoldRejected`. Green from the start (rules that stay):
+  `zeroHoldCutsOnTheFirstMismatchLoop`, `mismatchDuringTheHoldBlocksReady`,
+  `nanHoldWithOneDeadEncoderNeverOverspeeds`, `nanHoldWithoutMismatchCanBeReady`,
+  `oneNaNReadingStillCutsAtOnce`, `overspeedStillCutsAtOnceDuringAMismatch`, `defaultHoldIsUnset`.
+  One expectation in my own new test was wrong before the first run (power 1 instead of 0 in
+  `mismatchDuringTheHoldBlocksReady`: the wheel sat inside the band from a power-0 start); fixed
+  before the red run, with a comment.
+- **Existing tests: fixture only, no assertion changed.** The same five fixtures as item 1 got
+  `mismatchHoldSec = 0` (the old immediate cut), so `FlywheelTwoEncoderTest.mismatchBeyondLimitIsOff`,
+  `cycleStepWithDeadEncoderGivesPowerZeroAndNotReady`, the fake-flywheel tests and the ShooterCycleTest
+  mismatch case still test the exact behavior they tested before. They passed in the red run and after.
+- Results: compile `BUILD SUCCESSFUL`; **625 tests in 44 classes, 0 failures, 0 errors, 0 skipped**
+  (610 + 15).
+
+### Item 3 - turret stall settle exemption (SETTLED_DEADBAND_DEG): DONE
+- `Utils/TurretControl.GuardConfig`: new field `settledDeadbandDeg` and a 6-argument constructor.
+  The existing 5-argument constructor is kept and means NaN (no exemption), so every existing caller
+  and test is unchanged. `isValid()`: NaN is valid (optional); a set value must be finite > 0, else
+  `THRESHOLDS_UNSET` (power 0, fail-closed like the other thresholds).
+- `TurretLoop.checkGuard`: after the runaway checks, if `|angle - clamped target| <= settledDeadbandDeg`
+  the stall check is skipped **and its window restarts** (`stall.reset()`, which only clears the
+  window: a trip would already have latched). So pushing time from before the deadband never counts
+  after leaving it. The target is the clamped one, the same the controller and the runaway check use.
+  Runaway checks (opposite motion, error growing) still run inside the deadband.
+- Hardware: `robot/TurretHardware.TurretServos.SETTLED_DEADBAND_DEG` (NaN, UNVERIFIED, optional),
+  passed to the `GuardConfig` in `init()`. NaN keeps today's behavior: the turret still moves once
+  the five Fix 3 thresholds are set; this one is not required.
+- Failing tests first: new `test/.../Utils/TurretSettleExemptionTest` (9 tests; fake turret with a
+  physical stop, kP 0.2 so 1 deg of error still pushes with 0.2 >= `STALL_MIN_POWER` 0.1). Red run
+  with a field-only stub: **634 tests, 3 failed**: `stoppedJustShortOfTheTargetWhilePushedDoesNotTrip`
+  (stuck 1 deg short of 45 with power 0.2 for 6 s: OK with a 2 deg deadband),
+  `leavingTheDeadbandStartsAFreshStallWindow` (0.2 s of stale pushing, 1 s inside the deadband, then
+  outside: needs a full `STALL_SEC` again), `nanDeadbandIsValidAndInvalidValuesRefuseToMove` (0, -1,
+  infinity). Green from the start: `sameCaseWithoutTheExemptionTripsAsBefore` (NaN and the
+  5-argument constructor still trip), `stuckOutsideTheDeadbandStillTrips` (5 deg short),
+  `staleEncoderFarFromTheTargetStillTrips`, `normalMoveIsIdenticalWithAndWithoutTheExemption`,
+  `fiveArgumentConstructorHasNoExemption`, `productionDeadbandIsUnset`.
+- No existing test changed (`TurretGuardTest`, `TurretLoopTest` use the 5-argument constructor).
+- **Trade-off this adds (new risk, by design of the request):** an encoder that freezes while its
+  reading is inside the deadband is no longer caught by the stall check. If `kP * |error|` there is
+  `>= STALL_MIN_POWER`, the turret can keep turning slowly with nobody noticing, until a hard stop
+  (R502 stall). Without the exemption (NaN) that case trips `STALE_NO_MOTION` after `STALL_SEC`.
+  Mitigation: keep the deadband small, so that `kP * SETTLED_DEADBAND_DEG` is close to
+  `STALL_MIN_POWER` (then the exemption only covers pushes the stall check would barely see). See
+  decisions.
+- Results: compile `BUILD SUCCESSFUL`; **634 tests in 45 classes, 0 failures, 0 errors, 0 skipped**
+  (625 + 9).
+
+### Item 4 - ball count in SHOOT; keep across manual switches; reset only by EMPTIED / Triangle: DONE
+- `Utils/IntakeLogic.IntakeTransferController.update`, SHOOT branch: the one line
+  `counter.clearTimers()` became "if the counter, entry threshold and entry reading are set and
+  valid: `counter.update(entry present, now)`, else `clearTimers()` (R4)". Same `BallPassCounter`,
+  so the same debounces, armed state and `MAX_BALLS` cap. It runs at the top of SHOOT, so it also
+  counts during the fire override, while waiting for the gate / READY, and with the top sensor unset.
+- Not while a reverse is held: the reverse branch returns before this (unchanged): intake reverse
+  still counts **down** (Run 3 R5), transfer reverse alone keeps the count.
+- Keep / reset rules: **no code change was needed.** A mode change never touched the counter
+  (`mode != lastMode` only resets the full / empty / start-delay timers and `topBallSeen`), and the
+  only `counter.reset()` calls are in `resetCount()` (Triangle) and `EMPTIED`. The new tests pin both.
+- Failing tests first: new `test/.../Utils/BallCountInShootTest` (15 tests). Red run: **649 tests,
+  8 failed**: 7 new (`entryPassesCountInShoot`, `entryPassesCountInShootWithoutManualIntakeToo`,
+  `shootUsesTheSameDebounce`, `shootCountIsCappedAtMaxBalls`, `fireOverrideLoopsCountToo`,
+  `manualShootToIntakeSwitchKeepsTheCount`, `triangleResetsInShoot`) plus the changed test below.
+  Green from the start (rules that already held): `transferReverseInShootDoesNotCountUp`,
+  `intakeReverseInShootStillCountsDown`, `unsetOrInvalidEntryReadingInShootNeverCounts`,
+  `invalidGapInShootClearsTheTimers`, `ballAtTheSensorAcrossAModeSwitchCountsOnce`,
+  `enteringShootKeepsTheCount`, `emptiedResetsTheCountGatheredInShoot`, `nothingElseResetsTheCount`.
+- **One existing assertion changed (it encoded the old rule; renamed because the old name stated it):**
+  `IntakeTransferControllerTest.manualIntakeInShootIsNotCounted` -> `manualIntakeInShootIsCounted`:
+  `assertEquals(1, c.getCount())` -> `assertEquals(4, ...)` and the following
+  `assertEquals(1, step(c, in(I)).count)` -> `assertEquals(4, ...)`. Same inputs (1 ball in INTAKE,
+  then 3 entry passes in SHOOT with Right trigger): Run 3 wrote it to document exactly the
+  "uncounted in SHOOT" remainder that this item removes. The `intakePower == 1` assertions in its
+  loop are unchanged (manual intake in SHOOT still runs; see decisions).
+- Note on a Run 3 test: `staleTimerAfterShootGapDoesNotCountABlip` still passes unchanged, but now
+  because the SHOOT loops sample "absent" (they read `NO_BALL`), not because SHOOT skipped the
+  sample. The R4 gap case in SHOOT (an invalid reading) is now covered by
+  `invalidGapInShootClearsTheTimers`.
+- Known limits (documented, not changed):
+  - The count in SHOOT counts balls **in** only; balls shot out are not counted down until `EMPTIED`
+    resets to 0. So the count can be **high** in SHOOT (safe for G407: the intake stops early), never low.
+  - Manual intake in SHOOT is **not stopped** at 4 (only INTAKE ignores Right trigger at `FULL`). The
+    count is right now, but nothing acts on it in SHOOT. See decisions.
+  - If a ball is counted at the entry while the top sensor stays empty for `EMPTY_DEBOUNCE_SEC`
+    (ball stuck between the two sensors), `EMPTIED` resets the count to 0 with that ball inside.
+- Results: compile `BUILD SUCCESSFUL`; **649 tests in 46 classes, 0 failures, 0 errors, 0 skipped**
+  (634 + 15).
+
+### Item 5 - turret paste lines never print a NaN gain: DONE
+- `Utils/TurretTuning.pasteLines`: `KP`, `KD` and `MAX_POWER` go through a new private
+  `gainLine(name, v)`: a finite value prints the paste line as before; a non-finite one (NaN or
+  infinite) prints `// KD: not tuned, leave the current value` (same for KP / MAX_POWER) instead of
+  `public static final double KD = Double.NaN;`. `MIN_DEG`, `MAX_DEG` and `HOME_ANGLE_DEG` still print
+  `Double.NaN` (NaN = unset is their safe meaning). `javaNumber` is unchanged (still used for the
+  telemetry line in V2TurretTuning). 0.0 is a real value and still prints (`KD = 0.0`).
+- **The one existing assertion changed, as the brief asked:** `TurretTuningMiscTest.pasteLinesContent`
+  `assertTrue(l.contains("public static final double KD = Double.NaN;"))` ->
+  `assertTrue(l.contains("// KD: not tuned, leave the current value"))` plus
+  `assertFalse(l.toString().contains("KD = Double.NaN"))`. **Why:** `TurretController` throws on a
+  NaN gain (`TurretControllerTest.nanGainThrows`), so pasting that line makes `TurretServos.init()`
+  throw and V2TeleOp shows `TURRET: not configured` (Run 3 test review, item 1). The test locked in a
+  paste line that can't work. All its other assertions are unchanged.
+- New tests (same class): `untunedGainsPrintACommentNeverNaN` (NaN, +infinity, NaN: three comments, no
+  gain line has NaN or is a declaration), `tunedGainsStillPrintPasteLines`,
+  `unsetLimitsAndHomeStillPrintNaN`. Red run: **652 tests, 2 failed** (`pasteLinesContent` with the
+  changed assertion, `untunedGainsPrintACommentNeverNaN`); the other two were green from the start.
+- Results: compile `BUILD SUCCESSFUL`; **652 tests in 46 classes, 0 failures, 0 errors, 0 skipped**
+  (649 + 3).
+
+### Item 6 - docs for the new settings and their order: DONE
+- `BUILD_DAY_CHECKLIST.md`: header (Run 4); **C.3 order** now: A.4 hand-spin PASS -> Mechanism Test
+  step 2 -> `MISMATCH_TPS` -> `MISMATCH_HOLD_SEC` (or leave NaN) -> `MIN_SPINUP_TPS` +
+  `SPINUP_TIMEOUT_SEC` (required: NaN = flywheel off in V2 TeleOp **and** Shooter Data) -> `maxTps` /
+  `FLYWHEEL_MAX_TPS` -> band and ready -> tables; three new C.3 rows; the `MISMATCH_TPS` row wording
+  (cut after the hold); two new C.3 check boxes (both encoders unplugged -> `ENCODER_DEAD`; healthy
+  full-power spin-up never trips). **C.1**: new optional `SETTLED_DEADBAND_DEG` row, last in the
+  guard order (NaN doesn't block the turret), guard check box note. Section 1.4 G407 and Appendix B
+  ball count row: counting in SHOOT, keep / reset rules, SHOOT not capped at 4.
+- `robot/README.md`: Flywheel rows `MISMATCH_TPS` (reworded), `MISMATCH_HOLD_SEC`,
+  `MIN_SPINUP_TPS`, `SPINUP_TIMEOUT_SEC`; TurretServos row `SETTLED_DEADBAND_DEG`; open assumptions.
+- `Utils/README.md`: FlywheelController config table (3 new rows), status table (`ENCODER_DEAD`
+  twice, the mismatch rows split into "cut" and "status only", `CONFIG_UNSET`), latch note and test
+  names; BallPassCounter / controller counting rules; TurretLoop guard (settle exemption); `pasteLines`.
+- `teleop/README.md`: Right trigger row, INTAKE/SHOOT summary, telemetry lines, placeholder table.
+- `tuning/README.md`: Shooter Data (spin-up settings required, latch cleared by RB, mismatch hold),
+  Tune: V2 Turret paste-line note and guard step 12.5 (`SETTLED_DEADBAND_DEG`, optional, last).
+- Root `README.md`: two-encoder safety bullet and a "Review Run 4" status bullet.
+- No README needed in `pedro/`; no new class or OpMode, so no new folder-map entries.
+- Results (docs only): compile `BUILD SUCCESSFUL`; **652 tests in 46 classes, 0 failures**.
+
+---
+
+## Run 4: final state
+
+### Results (real numbers)
+- Compile: `./gradlew :TeamCode:compileDebugJavaWithJavac` -> `BUILD SUCCESSFUL` (only the existing
+  "source/target value 8 is obsolete" and deprecation notes).
+- Tests: `./gradlew :TeamCode:testDebugUnitTest` -> `BUILD SUCCESSFUL`, **652 tests in 46 classes,
+  0 failures, 0 errors, 0 skipped** (counted from the JUnit XML reports). Baseline 593 in 42:
+  +59 tests (item 1: 17, item 2: 15, item 3: 9, item 4: 15, item 5: 3), +4 classes
+  (`FlywheelSpinupTimeoutTest`, `FlywheelMismatchHoldTest`, `TurretSettleExemptionTest`,
+  `BallCountInShootTest`).
+- Every behavior change had a red run first: item 1 (12 of 610 failed), item 2 (8 of 625),
+  item 3 (3 of 634), item 4 (8 of 649), item 5 (2 of 652).
+- **Run on a robot: nothing.** Everything is compiled and unit-tested on a PC only.
+
+### Item status
+| Item | Status |
+|---|---|
+| 1 Flywheel spin-up timeout (`ENCODER_DEAD`, latched) | DONE |
+| 2 Mismatch cut after `MISMATCH_HOLD_SEC`, not latched | DONE |
+| 3 Turret stall settle exemption (`SETTLED_DEADBAND_DEG`) | DONE |
+| 4 Ball count in SHOOT, keep / reset rules | DONE (keep / reset already held; tests added) |
+| 5 Paste lines: no NaN gains | DONE |
+| 6 Docs and checklist order | DONE |
+
+### Existing tests changed
+- **Assertions changed (2 tests, both named and explained in their items):**
+  - `TurretTuningMiscTest.pasteLinesContent` (item 5, as the brief asked): the `KD = Double.NaN`
+    line -> the "not tuned" comment, plus a check that no `KD = Double.NaN` line is printed.
+  - `IntakeTransferControllerTest.manualIntakeInShootIsNotCounted` -> renamed
+    `manualIntakeInShootIsCounted` (item 4): count `1` -> `4` (two assertions). It was written in
+    Run 3 to document the exact behavior item 4 removes.
+- **Fixture only, no assertion changed:** `FlywheelControllerTest.cfg()`, `FlywheelFallbackTest.cfg()`,
+  `FlywheelTwoEncoderTest.cfg()`, `ShooterCycleTest` (2 configs): `minSpinupTps = 1`,
+  `spinupTimeoutSec = 1000` (inert, item 1) and `mismatchHoldSec = 0` (= the old immediate cut,
+  item 2). Needed because NaN now means "refuses to run". They passed in each red run (the stubs
+  ignored the fields) and after.
+- No test deleted, none weakened.
+
+### Hard limits checked
+- `git diff` is empty for `robot/Pinpoint.java`, `Vision/Limelight.java`, `robot/Drivetrain.java`,
+  `robot/Intake.java`, `robot/Turret.java`, `Utils/ShooterTables.java`, `CLAUDE.md` and every Gradle
+  file. Old DECODE repo: not opened.
+- V2TeleOp diff: 3 config lines and the flywheel telemetry lines (mismatch text, spin-up unset,
+  encoders dead), nothing else. V2ShooterDataCollection: the same 3 config lines and 2 telemetry
+  changes.
+- No commit, push, branch, reset or clean. No refactor, rename or move of code (one **test method**
+  renamed, above). The existing `GuardConfig` 5-argument constructor and `off()` kept their meaning;
+  `GuardConfig` got an added 6-argument constructor and `FlywheelController` a private `cut()`.
+- New robot settings, all NaN / UNVERIFIED: `Flywheel.MIN_SPINUP_TPS`, `SPINUP_TIMEOUT_SEC`,
+  `MISMATCH_HOLD_SEC`, `TurretServos.SETTLED_DEADBAND_DEG`. No value invented.
+- Line endings: `git diff --stat` and `git diff --stat --ignore-cr-at-eol` agree (21 files, 593+, 73-
+  before this final section).
+
+### git status at the end (nothing committed)
+```
+ M BUILD_DAY_CHECKLIST.md
+ M README.md
+ M REVIEW_REPORT.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/IntakeLogic.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/ShooterLogic.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/TurretControl.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/TurretTuning.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/ShooterHardware.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/TurretHardware.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/V2TeleOp.java
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md
+ M TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/V2ShooterDataCollection.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/FlywheelControllerTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/FlywheelFallbackTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/FlywheelTwoEncoderTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/IntakeTransferControllerTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/ShooterCycleTest.java
+ M TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/TurretTuningMiscTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/BallCountInShootTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/FlywheelMismatchHoldTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/FlywheelSpinupTimeoutTest.java
+?? TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Utils/TurretSettleExemptionTest.java
+```
+
+### Decisions you need to make
+1. **"Both settings NaN" (item 1):** I made **either** `MIN_SPINUP_TPS` or `SPINUP_TIMEOUT_SEC` NaN
+   refuse to run (fail-closed). If you meant "only when both are NaN", say so; one NaN would then
+   need its own meaning.
+2. **Mismatch default (item 2):** with `MISMATCH_HOLD_SEC` NaN (today) a mismatch **never cuts
+   power** any more; it only blocks READY. Before Run 4 it cut at once. That follows the brief, but
+   it means the conservative "cut at once" behavior is now opt-in (`MISMATCH_HOLD_SEC = 0`). Keep
+   NaN = never cut, or make NaN = cut at once?
+3. **Settle exemption trade-off (item 3):** an encoder that freezes inside the deadband is not
+   caught by the stall check, and the turret can keep turning slowly at `kP * error`. Acceptable
+   with a small deadband, or do you want an extra limit (e.g. a maximum time inside the deadband with
+   power applied)?
+4. **Manual intake in SHOOT at 4 balls (item 4):** it is now counted but still not stopped. Stop it
+   at `FULL` in SHOOT too (like INTAKE), or keep it a driver rule?
+5. **Count in SHOOT only goes up** until `EMPTIED`, so after shooting some balls and taking more
+   the count can read high (intake stops early in INTAKE). OK, or should shots count down (needs a
+   sensor at the flywheel, or the top pair)?
+6. **`ENCODER_DEAD` latch until SHOOT is left:** the driver clears it with Right bumper (to
+   INTAKE) and back. Fine for a match, or should it latch until the OpMode restarts?
+7. Still open from Run 3: decisions 1, 3, 6 and 8 there (R14 telemetry, run-on after reverse,
+   `Pinpoint.java:77` comment, `chooseReachable` non-finite limits). Run 3 decisions 2, 4, 5 and 7
+   are covered by this run's items 4, 1-2, 3 and 5.

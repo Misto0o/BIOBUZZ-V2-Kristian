@@ -761,9 +761,10 @@ public class IntakeTransferControllerTest {
     }
 
     @Test
-    public void manualIntakeInShootIsNotCounted() {
-        // Documents the R5 remainder (not changed in Run 3): balls taken in SHOOT with Right trigger
-        // pass the entry sensor uncounted, so the count can be LOW (G407 is up to the driver there).
+    public void manualIntakeInShootIsCounted() {
+        // Review Run 4 item 4 (was manualIntakeInShootIsNotCounted, which documented the R5
+        // remainder: count 1 here). Balls taken in SHOOT with Right trigger now count at the entry
+        // sensor with the same debounces, so the count is 1 + 3 = 4, and a manual switch keeps it.
         IntakeTransferController c = new IntakeTransferController(cfg());
         passBalls(c, 1);
         Inputs x = in(S);
@@ -775,8 +776,8 @@ public class IntakeTransferControllerTest {
             x.sensor1DistIn = NO_BALL;
             for (int k = 0; k < 7; k++) step(c, x);
         }
-        assertEquals(1, c.getCount());
-        assertEquals(1, step(c, in(I)).count);         // manual switch back keeps the (low) count
+        assertEquals(4, c.getCount());
+        assertEquals(4, step(c, in(I)).count);         // manual switch back keeps the count
     }
 
     // ── Config validation ──

@@ -56,6 +56,9 @@ public class ShooterCycleTest {
         f.readyHoldSec = HOLD;
         f.maxTps = 5000;     // review Fix 2: required, NaN = off (test value, above every speed here)
         f.mismatchTps = 50;  // review Fix 2: required for READY (test value)
+        f.mismatchHoldSec = 0;      // review Run 4: 0 = cut on the first mismatch loop (the pre-Run-4 rule)
+        f.minSpinupTps = 1;         // review Run 4: required, NaN = off (inert TEST value)
+        f.spinupTimeoutSec = 1000;  // review Run 4: required, NaN = off (inert TEST value)
         fly = new FlywheelController(f, speed);
 
         hoodTable = new DistanceTable();
@@ -299,6 +302,9 @@ public class ShooterCycleTest {
         f.readyHoldSec = HOLD;
         f.maxTps = 5000;
         f.mismatchTps = 50;
+        f.mismatchHoldSec = 0;      // review Run 4: 0 = cut on the first mismatch loop (the pre-Run-4 rule)
+        f.minSpinupTps = 1;         // review Run 4: required, NaN = off (inert TEST value)
+        f.spinupTimeoutSec = 1000;  // review Run 4: required, NaN = off (inert TEST value)
         f.fallbackTps = 900;                          // TEST value
         DistanceTable speed = new DistanceTable();
         speed.addPoint(DIST, TARGET);
