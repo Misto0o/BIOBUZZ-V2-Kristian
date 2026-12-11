@@ -46,6 +46,35 @@ public class V2DriveTest extends OpMode {
     /** Ramp-up rate (per second) for both modes. NaN = disabled. */
     public static double RAMP_PER_SEC = Double.NaN;
 
+    /**
+     * The direction constants in robot/Drivetrain.java, in ProtectedNames.DRIVE order (fl, bl, fr, br).
+     * HardwareNamesSyncTest checks that each motor's setDirection uses its own constant.
+     */
+    static final String[] DIR_CONSTANTS = {"FL_DIR", "BL_DIR", "FR_DIR", "BR_DIR"};
+
+    /** The constant line as written in Drivetrain.java, e.g. "FL_DIR = DcMotor.Direction.REVERSE". */
+    static String directionConstantLine(String name, String direction) {
+        int i = DriveCheck.indexOf(name);
+        if (i < 0) throw new IllegalArgumentException("unknown motor " + name);
+        return DIR_CONSTANTS[i] + " = DcMotor.Direction." + direction;
+    }
+
+    /** The constant line with the opposite direction ("?" if the current one is not FORWARD / REVERSE). */
+    static String flipConstantLine(String name, String currentDirection) {
+        String flipped = "FORWARD".equals(currentDirection) ? "REVERSE"
+                : "REVERSE".equals(currentDirection) ? "FORWARD" : "?";
+        return directionConstantLine(name, flipped);
+    }
+
+    /** Per-motor advice; a BACKWARD wheel gets the Drivetrain.java constant line to paste. */
+    static String motorAdvice(DriveCheck.Results r, String name, String currentDirection) {
+        if (r.getMotor(name) == Verdict.BACKWARD) {
+            return "FLIP " + name + ": " + flipConstantLine(name, currentDirection)
+                    + " in robot/Drivetrain.java (protected: ask first), then re-run the COMPOSITE test";
+        }
+        return r.motorAdvice(name, currentDirection);
+    }
+
     private enum Mode { SINGLE, COMPOSITE }
 
     private Mode mode = Mode.SINGLE;
@@ -184,7 +213,7 @@ public class V2DriveTest extends OpMode {
             String dir = String.valueOf(motors[i].getDirection());
             telemetry.addData(name, String.format(Locale.US, "dir %s  enc %d  power %.2f  | %s",
                     dir, motors[i].getCurrentPosition(), motors[i].getPower(),
-                    results.motorAdvice(name, dir)));
+                    motorAdvice(results, name, dir)));
         }
         for (Composite c : Composite.values()) {
             telemetry.addData("Composite " + c, results.compositeAdvice(c));

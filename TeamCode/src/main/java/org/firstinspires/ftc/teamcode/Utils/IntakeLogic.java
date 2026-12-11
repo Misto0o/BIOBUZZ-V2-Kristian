@@ -9,6 +9,10 @@ import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
  * Merged file (no behavior change): BallPassCounter, GateLogic, IntakeTransferController
  * (Stage E Part 1), each a static nested class. SensorPairCombiner added in Stage E1 (4 ball
  * sensors); IntakeTransferController's transferStartDelaySec added in Stage F Part 1.
+ * BallCounter (digital entry beam + exit sensors) added in the ball-count rework: the four REV
+ * Color Sensor V3 are removed from the robot, and V2TeleOp counts with BallCounter only.
+ * BallPassCounter / SensorPairCombiner and the controller's distance inputs are kept because the
+ * gate / transfer / shooter unit tests still drive the controller through them.
  */
 public final class IntakeLogic {
 
@@ -144,6 +148,273 @@ public final class IntakeLogic {
     }
 
     /**
+     * Ball counter from DIGITAL sensors (ball-count rework, Luke's intake): pure logic, no hardware,
+     * unit-tested on a PC. NOT verified on the robot.
+     *
+     * Sensors (read by robot/IntakeHardware.BallSensors as digital channels, never over I2C):
+     * - Entry: one Pololu Digital Distance Sensor v2, 5 cm (item 5460). ACTIVE-LOW: pin low = object
+     *   within 5 cm. Readings.entryBlocked is the already-decoded "object there" (see detected()).
+     * - Exit: 1 to 4 Brushland Labs Color Rangefinders at the top of the magazine, Pin 0 = "ball
+     *   present" (distance below the threshold written by "Tune: V2 Exit Sensor Setup").
+     *
+     * Rules. Every time is an UNVERIFIED placeholder; NaN = that rule does nothing.
+     * - Entry +1: the beam must read clear for entryMinClearSec ("armed"), then blocked for
+     *   entryDebounceSec: one count per ball. A beam already blocked at start-up is not counted.
+     *   While the intake is REVERSING (reversing = true) a blocked beam does not count up; instead a
+     *   ball that blocks and then clears the beam, with the clear starting while reversing, counts -1.
+     *   entryHold (transfer reverse alone) tracks the beam but never counts up.
+     * - Entry stuck: blocked for longer than entryStuckSec (while fewer than MAX_BALLS are counted:
+     *   with a full magazine the last ball may rest at the beam) raises isEntryStuck() and stops
+     *   entry counting until the beam reads clear for entryMinClearSec again.
+     * - Exit -1: an exit sensor's debounced "seen" (exitDebounceSec) ENDS while exitEnabled is true
+     *   (gate open / SHOOT): the ball has left upward. Counted on the falling edge so a ball parked
+     *   under the sensor while the gate was closed is still counted when it leaves. A falling edge
+     *   while exitEnabled is false is ignored (ball dropped back, or left backwards via the intake).
+     * - Several exit sensors: a falling edge on a DIFFERENT sensor within exitMergeWindowSec of the
+     *   last counted exit is the same ball (one exit). The same sensor again is always a new ball.
+     * - Drift fix: count 0 but an exit sensor reads "seen" continuously for driftFixSec: count = 1.
+     * - Count is always clamped to 0..MAX_BALLS (rule G407: at most 4 scoring elements).
+     * - Missing entry sensor (or entry times NaN, or stuck): isCountAvailable() is false. The count
+     *   is then "unavailable", not zero; callers must not treat getCount() as real.
+     */
+    public static final class BallCounter {
+
+        /** Rule G407: a robot may control at most 4 scoring elements. */
+        public static final int MAX_BALLS = BallPassCounter.MAX_BALLS;
+        /** Exit sensors supported (exitSensor1..exitSensor4). How many are fitted is UNVERIFIED. */
+        public static final int MAX_EXIT_SENSORS = 4;
+
+        /** All times in seconds, all UNVERIFIED; NaN = unset = that rule does nothing. */
+        public static final class Config {
+            /** Entry beam must read blocked this long to count a ball. */
+            public double entryDebounceSec = Double.NaN;
+            /** Entry beam must read clear this long between two balls (re-arm). */
+            public double entryMinClearSec = Double.NaN;
+            /** Entry beam blocked longer than this = stuck fault (entry counting stops). NaN = no check. */
+            public double entryStuckSec = Double.NaN;
+            /** Exit pin must hold "seen" / "clear" this long to change state. */
+            public double exitDebounceSec = Double.NaN;
+            /** Falling edges on different exit sensors within this window = one ball. */
+            public double exitMergeWindowSec = Double.NaN;
+            /** Count 0 while an exit sensor has seen a ball this long: count = 1. */
+            public double driftFixSec = Double.NaN;
+        }
+
+        /** One loop's decoded sensor states ("detected", not raw pin levels). */
+        public static final class Readings {
+            /** False if the entry beam is missing from the configuration. */
+            public boolean entryAvailable = false;
+            /** Object within the beam's range (pin low on the Pololu sensor). */
+            public boolean entryBlocked = false;
+            /** Per exit sensor: false if missing from the configuration. */
+            public final boolean[] exitAvailable = new boolean[MAX_EXIT_SENSORS];
+            /** Per exit sensor: Pin 0 says "ball present". */
+            public final boolean[] exitSeen = new boolean[MAX_EXIT_SENSORS];
+        }
+
+        /**
+         * Pin level to "detected". The Pololu 5460 is active-low (pin low = object); the Brushland
+         * Pin 0 polarity is UNVERIFIED (see IntakeHardware.BallSensors.EXIT_ACTIVE_LOW).
+         * @param pinHigh DigitalChannel.getState()
+         */
+        public static boolean detected(boolean pinHigh, boolean activeLow) {
+            return activeLow ? !pinHigh : pinHigh;
+        }
+
+        private enum Beam { UNKNOWN, CLEAR, BLOCKED }
+
+        private final double entryDebounceSec, entryMinClearSec, entryStuckSec;
+        private final double exitDebounceSec, exitMergeWindowSec, driftFixSec;
+
+        private int count = 0;
+
+        // Entry beam.
+        private boolean entryAvailable = false;
+        private Beam entryState = Beam.UNKNOWN;
+        private boolean entryRaw = false;
+        private double entryRawSince = Double.NaN;
+        private boolean clearStartedReversing = false;
+        private boolean entryStuck = false;
+
+        // Exit sensors.
+        private final boolean[] exitAvailable = new boolean[MAX_EXIT_SENSORS];
+        private final boolean[] exitRaw = new boolean[MAX_EXIT_SENSORS];
+        private final double[] exitRawSince = { Double.NaN, Double.NaN, Double.NaN, Double.NaN };
+        private final boolean[] exitStable = new boolean[MAX_EXIT_SENSORS];
+        private double lastExitSec = Double.NaN;
+        private int exitClaimed = 0; // bit i = sensor i already reported the last counted exit
+
+        // Events, for tuning telemetry. Never reset except by resetEvents().
+        private int entryEvents, entryReverseEvents, entryIgnoredFull, exitEvents, exitMerged,
+                exitIgnoredClosed, driftFixes;
+
+        /** @throws IllegalArgumentException if c is null or a time is negative or infinite */
+        public BallCounter(Config c) {
+            if (c == null) throw new IllegalArgumentException("config must not be null");
+            entryDebounceSec = BallPassCounter.checkDebounce(c.entryDebounceSec, "entryDebounceSec");
+            entryMinClearSec = BallPassCounter.checkDebounce(c.entryMinClearSec, "entryMinClearSec");
+            entryStuckSec = BallPassCounter.checkDebounce(c.entryStuckSec, "entryStuckSec");
+            exitDebounceSec = BallPassCounter.checkDebounce(c.exitDebounceSec, "exitDebounceSec");
+            exitMergeWindowSec = BallPassCounter.checkDebounce(c.exitMergeWindowSec, "exitMergeWindowSec");
+            driftFixSec = BallPassCounter.checkDebounce(c.driftFixSec, "driftFixSec");
+        }
+
+        /** Entry debounce and minimum clear time both set. */
+        public boolean isEntryConfigured() {
+            return !Double.isNaN(entryDebounceSec) && !Double.isNaN(entryMinClearSec);
+        }
+
+        /** Exit debounce and merge window both set. */
+        public boolean isExitConfigured() {
+            return !Double.isNaN(exitDebounceSec) && !Double.isNaN(exitMergeWindowSec);
+        }
+
+        /**
+         * True only when the count can be trusted: entry beam present (last update), entry times
+         * set, and the beam is not stuck. False = "unavailable", NOT zero.
+         */
+        public boolean isCountAvailable() {
+            return entryAvailable && isEntryConfigured() && !entryStuck;
+        }
+
+        /** Entry beam blocked longer than entryStuckSec (feeds the LED fault state). */
+        public boolean isEntryStuck() { return entryStuck; }
+
+        /** Any available exit sensor reads "seen" right now (raw, not debounced). */
+        public boolean isAnyExitSeen() {
+            for (int i = 0; i < MAX_EXIT_SENSORS; i++) if (exitAvailable[i] && exitRaw[i]) return true;
+            return false;
+        }
+
+        /** At least one exit sensor was available in the last update. */
+        public boolean isAnyExitAvailable() {
+            for (boolean a : exitAvailable) if (a) return true;
+            return false;
+        }
+
+        /**
+         * Feeds one loop.
+         * @param reversing   the intake is running in reverse (balls go out through the entry)
+         * @param entryHold   track the entry beam but never count up (transfer reverse alone)
+         * @param exitEnabled gate open / SHOOT: a ball leaving past an exit sensor is a shot
+         * @return the count after this loop
+         * @throws IllegalArgumentException if r is null or nowSec is not finite
+         */
+        public int update(double nowSec, Readings r, boolean reversing, boolean entryHold, boolean exitEnabled) {
+            BallPassCounter.checkTime(nowSec);
+            if (r == null) throw new IllegalArgumentException("readings must not be null");
+            updateEntry(nowSec, r.entryAvailable, r.entryBlocked, reversing, entryHold);
+            for (int i = 0; i < MAX_EXIT_SENSORS; i++) {
+                updateExit(i, nowSec, r.exitAvailable[i], r.exitSeen[i], exitEnabled);
+            }
+            return count;
+        }
+
+        private void updateEntry(double now, boolean available, boolean blocked, boolean reversing, boolean hold) {
+            entryAvailable = available;
+            if (!available || !isEntryConfigured()) {
+                // Missing / unset: forget the beam, so a reappearing sensor must read clear first.
+                entryState = Beam.UNKNOWN;
+                entryRawSince = Double.NaN;
+                entryStuck = false;
+                return;
+            }
+            if (Double.isNaN(entryRawSince) || blocked != entryRaw) {
+                entryRaw = blocked;
+                entryRawSince = now;
+                if (!blocked) clearStartedReversing = reversing;
+            }
+            double held = now - entryRawSince;
+            if (blocked) {
+                if (!Double.isNaN(entryStuckSec) && held > entryStuckSec && count < MAX_BALLS) entryStuck = true;
+                if (entryState == Beam.CLEAR && held >= entryDebounceSec && !entryStuck) {
+                    entryState = Beam.BLOCKED;
+                    if (!reversing && !hold) {
+                        if (count < MAX_BALLS) {
+                            count++;
+                            entryEvents++;
+                        } else {
+                            entryIgnoredFull++;
+                        }
+                    }
+                }
+            } else if (held >= entryMinClearSec) {
+                if (entryState == Beam.BLOCKED && !entryStuck && clearStartedReversing) {
+                    if (count > 0) count--;
+                    entryReverseEvents++;
+                }
+                entryState = Beam.CLEAR;
+                entryStuck = false;
+            }
+        }
+
+        private void updateExit(int i, double now, boolean available, boolean seen, boolean enabled) {
+            exitAvailable[i] = available;
+            if (!available) {
+                exitRaw[i] = false;
+                exitRawSince[i] = Double.NaN;
+                exitStable[i] = false;
+                return;
+            }
+            if (Double.isNaN(exitRawSince[i]) || seen != exitRaw[i]) {
+                exitRaw[i] = seen;
+                exitRawSince[i] = now;
+            }
+            double held = now - exitRawSince[i];
+            if (seen && !Double.isNaN(driftFixSec) && held >= driftFixSec && count == 0) {
+                count = 1;
+                driftFixes++;
+            }
+            if (!isExitConfigured() || held < exitDebounceSec || seen == exitStable[i]) return;
+            exitStable[i] = seen;
+            if (seen) return; // rising edge: the ball is still in the robot
+            if (!enabled) {
+                exitIgnoredClosed++;
+                return;
+            }
+            int bit = 1 << i;
+            if (!Double.isNaN(lastExitSec) && now - lastExitSec <= exitMergeWindowSec && (exitClaimed & bit) == 0) {
+                exitClaimed |= bit; // same ball seen by another sensor
+                exitMerged++;
+                return;
+            }
+            if (count > 0) count--;
+            exitEvents++;
+            lastExitSec = now;
+            exitClaimed = bit;
+        }
+
+        public int getCount() { return count; }
+
+        public boolean isFull() { return count >= MAX_BALLS; }
+
+        /** Driver reset: count 0. Sensor states are kept, so a blocked beam does not count again. */
+        public void resetCount() {
+            count = 0;
+            lastExitSec = Double.NaN;
+            exitClaimed = 0;
+        }
+
+        /** @throws IllegalArgumentException if n is not 0..MAX_BALLS */
+        public void setCount(int n) {
+            if (n < 0 || n > MAX_BALLS) throw new IllegalArgumentException("count must be 0.." + MAX_BALLS + ", got " + n);
+            count = n;
+        }
+
+        public int getEntryEvents() { return entryEvents; }
+        public int getEntryReverseEvents() { return entryReverseEvents; }
+        public int getEntryIgnoredFull() { return entryIgnoredFull; }
+        public int getExitEvents() { return exitEvents; }
+        public int getExitMerged() { return exitMerged; }
+        public int getExitIgnoredClosed() { return exitIgnoredClosed; }
+        public int getDriftFixes() { return driftFixes; }
+
+        public void resetEvents() {
+            entryEvents = entryReverseEvents = entryIgnoredFull = exitEvents = exitMerged = exitIgnoredClosed = driftFixes = 0;
+        }
+    }
+
+    /**
      * Ball gate open/closed decision (Stage E Part 1): pure logic, no hardware, unit-tested on a PC.
      * NOT verified on the robot.
      *
@@ -225,6 +496,10 @@ public final class IntakeLogic {
      * "present" when distance <= threshold (the REV Color Sensor V3 reads 6.0 in when it sees
      * nothing). All thresholds and debounces are UNVERIFIED placeholders; NaN = unset.
      *
+     * Ball-count rework: with Config.digitalCounter set (V2TeleOp), "sensor 1" is the digital
+     * entry beam counted by BallCounter and "sensor 2" is "any exit sensor sees a ball"; the
+     * distance fields are then ignored. Everything else below is the same on both paths.
+     *
      * Status priority (first match wins): MANUAL_REVERSE, then per mode (see README).
      * The caller must adopt Output.requestedMode as its mode for the next loop.
      */
@@ -282,6 +557,13 @@ public final class IntakeLogic {
              * Only used when the transfer waits for a configured gate. 0.0 = no delay, UNVERIFIED.
              */
             public double transferStartDelaySec = 0.0;
+            /**
+             * Ball-count rework: non-null = count with BallCounter from the DIGITAL entry beam and
+             * exit sensors (Inputs.digital); the exit sensors also replace "sensor 2" for the
+             * empty check. The distance fields above are then ignored. null = the original distance
+             * sensors (kept for the controller's unit tests; the robot no longer has them).
+             */
+            public BallCounter.Config digitalCounter = null;
         }
 
         /** One loop's inputs. Fill every field each loop. */
@@ -303,6 +585,8 @@ public final class IntakeLogic {
              * shooterReady, sensor 2, the gate delay and the transfer start delay. Ignored in INTAKE.
              */
             public boolean fireOverride = false;
+            /** Digital sensor states, used only when Config.digitalCounter is set. Default: all missing. */
+            public final BallCounter.Readings digital = new BallCounter.Readings();
         }
 
         public static final class Output {
@@ -314,28 +598,36 @@ public final class IntakeLogic {
             public final RobotMode requestedMode;
             public final Status status;
             public final int count;
+            /** False = the count is "unavailable" (sensor missing / unset / stuck), not zero. */
+            public final boolean countAvailable;
 
             Output(double intakePower, int transferDir, GateCommand gate,
-                   RobotMode requestedMode, Status status, int count) {
+                   RobotMode requestedMode, Status status, int count, boolean countAvailable) {
                 this.intakePower = intakePower;
                 this.transferDir = transferDir;
                 this.gate = gate;
                 this.requestedMode = requestedMode;
                 this.status = status;
                 this.count = count;
+                this.countAvailable = countAvailable;
             }
 
             @Override
             public String toString() {
                 return "Output{" + status + ", intake=" + intakePower + ", transfer=" + transferDir
-                        + ", gate=" + gate + ", mode=" + requestedMode + ", count=" + count + "}";
+                        + ", gate=" + gate + ", mode=" + requestedMode + ", count=" + count
+                        + (countAvailable ? "" : " (unavailable)") + "}";
             }
         }
 
         private final double t1, t2, emptyDebounceSec, runOnSec;
         private final boolean requireShooterReady, transferWaitsForGate;
         private final BallPassCounter counter;
+        /** Non-null = digital counting (Config.digitalCounter). */
+        private final BallCounter ballCounter;
         private final GateLogic gateLogic;
+        // This loop's sensor verdicts, from whichever counting path is active.
+        private boolean entryOk = false, topValid = false, topPresent = false;
 
         private RobotMode lastMode = null;
         private double fullSince = Double.NaN;
@@ -367,6 +659,7 @@ public final class IntakeLogic {
             requireShooterReady = c.requireShooterReady;
             transferWaitsForGate = c.transferWaitsForGate;
             counter = new BallPassCounter(c.presentDebounceSec, c.absentDebounceSec);
+            ballCounter = c.digitalCounter == null ? null : new BallCounter(c.digitalCounter);
             gateLogic = new GateLogic(c.gateOpenDelaySec, c.requireShooterReady);
         }
 
@@ -375,12 +668,65 @@ public final class IntakeLogic {
          * ({@link #isCountResetWarning()}) until the next EMPTIED.
          */
         public void resetCount() {
-            counter.reset();
+            resetCounter();
             fullSince = Double.NaN;
             countResetWarning = true;
         }
 
-        public int getCount() { return counter.getCount(); }
+        public int getCount() { return ballCounter != null ? ballCounter.getCount() : counter.getCount(); }
+
+        /**
+         * Digital counting: false while the count is "unavailable" (entry beam missing, its times
+         * unset, or stuck). Distance path: always true (unchanged behavior; it reports
+         * SENSOR_UNCONFIGURED instead).
+         */
+        public boolean isCountAvailable() { return ballCounter == null || ballCounter.isCountAvailable(); }
+
+        /** Digital counting: entry beam stuck (feeds the LED fault). Always false on the distance path. */
+        public boolean isEntryStuck() { return ballCounter != null && ballCounter.isEntryStuck(); }
+
+        /** The digital counter (events, sensor states for telemetry), or null on the distance path. */
+        public BallCounter getBallCounter() { return ballCounter; }
+
+        private void resetCounter() {
+            if (ballCounter != null) ballCounter.resetCount();
+            else counter.reset();
+        }
+
+        private boolean isFull() {
+            return ballCounter != null ? ballCounter.isFull() : counter.isFull();
+        }
+
+        /**
+         * Runs this loop's counting step (exactly one per update(), before any decision) and sets
+         * entryOk / topValid / topPresent.
+         * Distance path: same samples as before (reverse branch: updateReverse with intake reverse,
+         * else clearTimers; otherwise update), only moved to one place.
+         * Digital path: BallCounter.update; exits count only in SHOOT with the gate open (or not
+         * configured, or the fire override held).
+         */
+        private void stepCounter(Inputs in, double now, RobotMode mode, GateCommand gate) {
+            boolean reverse = in.intakeReverse || in.transferReverse;
+            if (ballCounter != null) {
+                boolean exitEnabled = mode == RobotMode.SHOOT
+                        && (gate == GateCommand.OPEN || !in.gateConfigured || in.fireOverride);
+                ballCounter.update(now, in.digital, in.intakeReverse, in.transferReverse && !in.intakeReverse,
+                        exitEnabled);
+                entryOk = ballCounter.isCountAvailable();
+                topValid = ballCounter.isAnyExitAvailable();
+                topPresent = ballCounter.isAnyExitSeen();
+                return;
+            }
+            entryOk = counter.isConfigured() && isFinite(t1) && isFinite(in.sensor1DistIn);
+            if (reverse ? in.intakeReverse && entryOk : entryOk) {
+                if (reverse) counter.updateReverse(in.sensor1DistIn <= t1, now);
+                else         counter.update(in.sensor1DistIn <= t1, now);
+            } else {
+                counter.clearTimers(); // R4: no sample this loop
+            }
+            topValid = isFinite(t2) && isFinite(in.sensor2DistIn);
+            topPresent = topValid && in.sensor2DistIn <= t2;
+        }
 
         /** Telemetry line while {@link #isCountResetWarning()} is true (review R5). */
         public static final String COUNT_RESET_WARNING = "count reset: balls may still be held, G407";
@@ -413,21 +759,15 @@ public final class IntakeLogic {
                 topBallSeen = false;
             }
             lastMode = mode;
-            if (mode == RobotMode.SHOOT && isFinite(t2) && isFinite(in.sensor2DistIn) && in.sensor2DistIn <= t2) {
-                topBallSeen = true;
-            }
             GateCommand gate = gateLogic.update(mode, now, in.shooterReady);
             if (gate == GateCommand.OPEN && Double.isNaN(gateOpenSince)) gateOpenSince = now;
+            stepCounter(in, now, mode, gate); // the one counting step of this loop
+            if (mode == RobotMode.SHOOT && topPresent) topBallSeen = true;
 
             // Manual reverse overrides everything, only while held (review R5: no count reset).
             // Intake reverse: a ball pushed back out past the entry sensor counts DOWN (floor 0),
             // in either mode. Transfer reverse alone never changes the count.
             if (in.intakeReverse || in.transferReverse) {
-                if (in.intakeReverse && counter.isConfigured() && isFinite(t1) && isFinite(in.sensor1DistIn)) {
-                    counter.updateReverse(in.sensor1DistIn <= t1, now);
-                } else {
-                    counter.clearTimers(); // R4: no sample this loop
-                }
                 fullSince = Double.NaN;
                 emptySince = Double.NaN;
                 return out(in.intakeReverse ? -1 : 0, in.transferReverse ? -1 : 0,
@@ -435,13 +775,11 @@ public final class IntakeLogic {
             }
 
             if (mode == RobotMode.INTAKE) {
-                if (!counter.isConfigured() || !isFinite(t1) || !isFinite(in.sensor1DistIn)) {
-                    counter.clearTimers(); // R4: no sample this loop
+                if (!entryOk) {
                     int p = in.manualIntake ? 1 : 0;
                     return out(p, p, gate, mode, Status.SENSOR_UNCONFIGURED);
                 }
-                counter.update(in.sensor1DistIn <= t1, now);
-                if (!counter.isFull()) {
+                if (!isFull()) {
                     fullSince = Double.NaN;
                     return out(1, 1, gate, mode, Status.INTAKING);
                 }
@@ -453,11 +791,7 @@ public final class IntakeLogic {
             // SHOOT. Review Run 4: entry-sensor passes count here too (same debounces), so balls taken
             // with Right trigger in SHOOT are counted (G407). Reverse returned above, so no count-up
             // while a reverse is held. Only EMPTIED (below) and resetCount() reset the count.
-            if (counter.isConfigured() && isFinite(t1) && isFinite(in.sensor1DistIn)) {
-                counter.update(in.sensor1DistIn <= t1, now);
-            } else {
-                counter.clearTimers(); // R4: no sample this loop
-            }
+            // (The counting step itself ran in stepCounter() above.)
             int intake = in.manualIntake ? 1 : 0;
 
             // Manual fire override (Stage F5): only while held; manual reverse above still wins.
@@ -481,7 +815,7 @@ public final class IntakeLogic {
             }
             boolean allowed = gateOk && delayOk && readyOk;
 
-            if (!isFinite(t2) || !isFinite(emptyDebounceSec) || !isFinite(in.sensor2DistIn)) {
+            if (!topValid || !isFinite(emptyDebounceSec)) {
                 emptySince = Double.NaN;
                 int t = (allowed && in.feed) ? 1 : 0;
                 return out(intake, t, gate, mode, Status.SENSOR_UNCONFIGURED);
@@ -491,13 +825,13 @@ public final class IntakeLogic {
                 return out(intake, 0, gate, mode, Status.WAITING_FOR_GATE);
             }
 
-            if (in.sensor2DistIn <= t2 || !topBallSeen) {
+            if (topPresent || !topBallSeen) {
                 // Ball at the top, or none seen yet this session (R14: balls may still be on the way).
                 emptySince = Double.NaN;
             } else {
                 if (Double.isNaN(emptySince)) emptySince = now;
                 if (now - emptySince >= emptyDebounceSec) {
-                    counter.reset();
+                    resetCounter();
                     countResetWarning = false; // R5: the magazine was confirmed empty
                     emptySince = Double.NaN;
                     fullSince = Double.NaN;
@@ -518,7 +852,7 @@ public final class IntakeLogic {
         }
 
         private Output out(double intake, int transfer, GateCommand gate, RobotMode mode, Status s) {
-            return new Output(intake, transfer, gate, mode, s, counter.getCount());
+            return new Output(intake, transfer, gate, mode, s, getCount(), isCountAvailable());
         }
 
         private static double checkThreshold(double v, String name) {

@@ -2,29 +2,28 @@ package org.firstinspires.ftc.teamcode.robot;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.acmerobotics.dashboard.config.Config;
+
 @Config
-// FINAL DRIVETRAIN CODE DO NOT TOUCH
 public class Drivetrain {
 
     private static Drivetrain INSTANCE;
 
-    private DcMotorEx frontLeftMotor;
-    private DcMotorEx backLeftMotor;
-    private DcMotorEx frontRightMotor;
-    private DcMotorEx backRightMotor;
+    // V2 starting guess: left side reversed, right side forward.
+    // Flip a wheel here if it spins the wrong way (see the test below).
+    private static final DcMotor.Direction FL_DIR = DcMotor.Direction.REVERSE;
+    private static final DcMotor.Direction BL_DIR = DcMotor.Direction.REVERSE;
+    private static final DcMotor.Direction FR_DIR = DcMotor.Direction.FORWARD;
+    private static final DcMotor.Direction BR_DIR = DcMotor.Direction.FORWARD;
 
+    private DcMotorEx frontLeftMotor, backLeftMotor, frontRightMotor, backRightMotor;
     private double turnSpeed = 1;
-
 
     private Drivetrain() {}
 
     public static Drivetrain getInstance() {
-        if (INSTANCE == null) {
-            INSTANCE = new Drivetrain();
-        }
+        if (INSTANCE == null) INSTANCE = new Drivetrain();
         return INSTANCE;
     }
 
@@ -34,30 +33,25 @@ public class Drivetrain {
         frontRightMotor = hardwareMap.get(DcMotorEx.class, "fr");
         backRightMotor  = hardwareMap.get(DcMotorEx.class, "br");
 
-        frontLeftMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        backLeftMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        frontRightMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        backRightMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        frontLeftMotor.setDirection(FL_DIR);
+        backLeftMotor.setDirection(BL_DIR);
+        frontRightMotor.setDirection(FR_DIR);
+        backRightMotor.setDirection(BR_DIR);
 
-        frontLeftMotor.setDirection(DcMotor.Direction.FORWARD);
-        backLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        frontRightMotor.setDirection(DcMotor.Direction.FORWARD);
-        backRightMotor.setDirection(DcMotor.Direction.FORWARD);
+        for (DcMotorEx m : new DcMotorEx[]{frontLeftMotor, backLeftMotor, frontRightMotor, backRightMotor}) {
+            m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        }
     }
-    //strafing code
+
+    /** Robot-centric mecanum. y = forward, x = strafe right, rx = turn right. */
     public void drive(double y, double x, double rx) {
-        double denominator = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
-        frontLeftMotor.setPower( (x + y + rx) / denominator);
-        backLeftMotor.setPower(  (x - y - rx) / denominator);  // rx negated
-        frontRightMotor.setPower((x - y + rx) / denominator);  // rx negated
-        backRightMotor.setPower( (x + y - rx) / denominator);
+        double d = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
+        frontLeftMotor.setPower((y + x + rx) / d);
+        backLeftMotor.setPower((y - x + rx) / d);
+        frontRightMotor.setPower((y - x - rx) / d);
+        backRightMotor.setPower((y + x - rx) / d);
     }
 
-    public void setTurnSpeed(double speed) {
-        this.turnSpeed = speed;
-    }
-
-    public double getTurnSpeed() {
-        return turnSpeed;
-    }
+    public void setTurnSpeed(double speed) { this.turnSpeed = speed; }
+    public double getTurnSpeed() { return turnSpeed; }
 }

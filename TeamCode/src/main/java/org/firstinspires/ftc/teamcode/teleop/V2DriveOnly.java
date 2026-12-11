@@ -24,7 +24,7 @@ public class V2DriveOnly extends OpMode {
      * Stick scale for the first drive tests, 0-1. A UI choice to keep first tests slow, NOT a measured
      * robot value. Raise it (up to 1.0) once the B.1 checks in BUILD_DAY_CHECKLIST.md pass.
      */
-    public static final double FIRST_TEST_SCALE = 0.3;
+    public static final double FIRST_TEST_SCALE = 1;
 
     private boolean driveReady = false;
     private String status = "not initialized";

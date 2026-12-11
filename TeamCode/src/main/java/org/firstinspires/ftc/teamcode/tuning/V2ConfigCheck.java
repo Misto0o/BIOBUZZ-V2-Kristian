@@ -3,23 +3,27 @@ package org.firstinspires.ftc.teamcode.tuning;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.limelightvision.LLStatus;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
-import com.qualcomm.hardware.rev.RevColorSensorV3;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.teamcode.Prism.GoBildaPrismDriver;
 import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
 import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Kind;
 import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Presence;
 import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.Vision.ThriftyCam;
+import org.firstinspires.ftc.teamcode.robot.PrismLeds;
 import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
 import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
 import org.firstinspires.ftc.teamcode.robot.TurretHardware.AnalogTurretEncoder;
@@ -39,6 +43,9 @@ import java.util.TreeSet;
  *
  * NO ACTUATOR COMMANDS AT ALL: no setPower, setPosition, setDirection, setMode or
  * setZeroPowerBehavior. Motors and servos are only looked up (motor encoder counts are read).
+ * Digital devices (entryBeam, exitSensor1..4) are only read with getState() (no setMode; REV hub
+ * digital channels start as inputs); each exit sensor also shows its channel vs the Pin 0 channel.
+ * The Prism and the webcam are only looked up (nothing sent, no camera stream).
  * Limelight: Triangle calls start() (polling, not an actuator), Square reads getStatus() once
  * (a network request, so only on a press); stop() is always called on exit if it was started.
  */
@@ -60,7 +67,7 @@ public class V2ConfigCheck extends OpMode {
         }
     }
 
-    /** The 22 names, from the robot constants where they are public. */
+    /** The 25 names, from the robot constants where they are public (ball-count rework: 4 REV color sensors out; entryBeam, exitSensor1..4, prism, Webcam 1 in). */
     public static final Entry[] ENTRIES = {
             new Entry(ProtectedNames.DRIVE[0], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
             new Entry(ProtectedNames.DRIVE[1], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
@@ -78,10 +85,13 @@ public class V2ConfigCheck extends OpMode {
             new Entry(Wedge.LEFT_NAME, Kind.SERVO, Servo.class, "Wedge.LEFT_NAME"),
             new Entry(Wedge.RIGHT_NAME, Kind.SERVO, Servo.class, "Wedge.RIGHT_NAME"),
             new Entry(ProtectedNames.PINPOINT, Kind.PINPOINT, GoBildaPinpointDriver.class, "robot/Pinpoint"),
-            new Entry(BallSensors.NAMES[0], Kind.COLOR_V3, RevColorSensorV3.class, "BallSensors.NAMES[0]"),
-            new Entry(BallSensors.NAMES[1], Kind.COLOR_V3, RevColorSensorV3.class, "BallSensors.NAMES[1]"),
-            new Entry(BallSensors.NAMES[2], Kind.COLOR_V3, RevColorSensorV3.class, "BallSensors.NAMES[2]"),
-            new Entry(BallSensors.NAMES[3], Kind.COLOR_V3, RevColorSensorV3.class, "BallSensors.NAMES[3]"),
+            new Entry(BallSensors.ENTRY_NAME, Kind.DIGITAL, DigitalChannel.class, "BallSensors.ENTRY_NAME"),
+            new Entry(BallSensors.EXIT_NAMES[0], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[0]"),
+            new Entry(BallSensors.EXIT_NAMES[1], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[1]"),
+            new Entry(BallSensors.EXIT_NAMES[2], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[2]"),
+            new Entry(BallSensors.EXIT_NAMES[3], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[3]"),
+            new Entry(PrismLeds.NAME, Kind.PRISM, GoBildaPrismDriver.class, "PrismLeds.NAME"),
+            new Entry(ThriftyCam.WEBCAM_NAME, Kind.WEBCAM, WebcamName.class, "ThriftyCam.WEBCAM_NAME"),
             new Entry(TurretServos.ENCODER_NAME, Kind.ANALOG, AnalogInput.class, "TurretServos.ENCODER_NAME"),
             new Entry(ProtectedNames.LIMELIGHT, Kind.LIMELIGHT, Limelight3A.class, "Vision/Limelight"),
     };
@@ -174,9 +184,12 @@ public class V2ConfigCheck extends OpMode {
             telemetry.addData(e.name, String.format("%s %s  %s", presence[i], e.type.getSimpleName(), reading));
         }
         telemetry.addData("Found / expected", found.total() + " / " + expected.total());
-        telemetry.addData("Motors / servos / I2C / analog / Limelight", String.format(Locale.US, "%d/%d  %d/%d  %d/%d  %d/%d  %d/%d",
+        telemetry.addData("Motors / servos / I2C / analog / digital / Limelight / webcam",
+                String.format(Locale.US, "%d/%d  %d/%d  %d/%d  %d/%d  %d/%d  %d/%d  %d/%d",
                 found.motors(), expected.motors(), found.servos(), expected.servos(), found.i2c(), expected.i2c(),
-                found.analog(), expected.analog(), found.limelight(), expected.limelight()));
+                found.analog(), expected.analog(), found.digital(), expected.digital(),
+                found.limelight(), expected.limelight(), found.webcam(), expected.webcam()));
+        telemetry.addLine("Exit sensors: fit 1 to 4; MISSING exitSensorN is fine if that sensor is not fitted");
         telemetry.addData("R503 (8 motors, 8 servos)", expected.r503Ok() ? "OK by the code's names" : "OVER LIMIT");
         StringBuilder u = new StringBuilder();
         for (String n : unused) u.append(u.length() == 0 ? "" : ", ").append(n);
@@ -193,8 +206,17 @@ public class V2ConfigCheck extends OpMode {
             switch (e.kind) {
                 case MOTOR:
                     return "enc " + ((DcMotor) d).getCurrentPosition();
-                case COLOR_V3:
-                    return String.format(Locale.US, "%.2f in", ((RevColorSensorV3) d).getDistance(DistanceUnit.INCH));
+                case DIGITAL: {
+                    DigitalChannel c = (DigitalChannel) d;
+                    boolean high = c.getState(); // read only
+                    String info = c.getConnectionInfo();
+                    if (e.name.equals(BallSensors.ENTRY_NAME)) {
+                        return "pin " + (high ? "HIGH" : "LOW") + " = " + (BallCounter.detected(high, BallSensors.ENTRY_ACTIVE_LOW)
+                                ? "BLOCKED (object within 5 cm)" : "clear") + " | " + info;
+                    }
+                    return "pin " + (high ? "HIGH" : "LOW") + " = " + (BallCounter.detected(high, BallSensors.EXIT_ACTIVE_LOW)
+                            ? "BALL" : "no ball") + " | " + BallSensors.pin0ChannelCheck(info, BallSensors.EXIT_PIN0_CHANNEL);
+                }
                 case ANALOG: {
                     AnalogInput a = (AnalogInput) d;
                     double v = a.getVoltage(), max = a.getMaxVoltage();

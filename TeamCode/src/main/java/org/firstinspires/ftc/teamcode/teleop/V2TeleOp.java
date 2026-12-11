@@ -9,7 +9,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
 import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
+import org.firstinspires.ftc.teamcode.Utils.LedStatus;
 import org.firstinspires.ftc.teamcode.Utils.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
@@ -28,6 +29,7 @@ import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.Intake;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
+import org.firstinspires.ftc.teamcode.robot.PrismLeds;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
 import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
 import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
@@ -35,10 +37,12 @@ import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
 
 /**
  * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos)
- * + intake / transfer / gate / ball sensors (Stage E Part 4; 4 ball sensors in Stage E1)
+ * + intake / transfer / gate / ball sensors (Stage E Part 4; digital entry beam + exit sensors since the
+ *   ball-count rework: counted by IntakeLogic.BallCounter, no I2C reads in the loop)
  * + shooter flywheel and hood (Stage F Part 4): the flywheel runs only in SHOOT, and the gate /
  * transfer wait for the flywheel to be READY (when the flywheel is configured).
  * + flower wedge toggle (Stage H): Dpad right, both modes, nothing sent until the first press.
+ * + status LEDs (goBILDA Prism, optional): from signals already in the loop; missing = no change.
  * The old robot/Turret and Vision/Limelight are intentionally NOT initialized.
  * No actuator moves during init (G403). The turret is NOT verified on hardware, and with
  * the UNVERIFIED placeholders below it cannot move; telemetry shows why (the status).
@@ -56,9 +60,8 @@ public class V2TeleOp extends OpMode {
     // Shared there with the shooter tuning OpMode (Stage F5), not duplicated here.
 
     // ── Intake / transfer / gate placeholders (ALL UNVERIFIED) ──
-    // Sensor thresholds live in BallSensors; transfer power in TransferMotor; gate positions in Gate.
-    private static final double PRESENT_DEBOUNCE_SEC = Double.NaN; // UNVERIFIED; NaN = unset
-    private static final double ABSENT_DEBOUNCE_SEC  = Double.NaN; // UNVERIFIED; NaN = unset
+    // Ball-count times (debounces, stuck, merge, drift fix) live in BallSensors; transfer power in
+    // TransferMotor; gate positions in Gate.
     private static final double EMPTY_DEBOUNCE_SEC   = Double.NaN; // UNVERIFIED; NaN = unset
     private static final double RUN_ON_SEC           = 0.0;        // UNVERIFIED (team default 0)
     private static final double GATE_OPEN_DELAY_SEC  = 0.0;        // UNVERIFIED
@@ -118,6 +121,10 @@ public class V2TeleOp extends OpMode {
     private final WedgeToggle wedgeToggle = new WedgeToggle(Wedge.FIRST_PRESS_STATE);
     private WedgeLogic.Output wedgeOut = null;
 
+    // ── Status LEDs (Prism). Optional: if missing, nothing below runs and the robot behaves as before. ──
+    private final PrismLeds leds = new PrismLeds();
+    private final LedStatus.Selector ledSelector = new LedStatus.Selector();
+
     @Override
     public void init() {
         // Only gets hardware and sets BRAKE/directions; no power is applied.
@@ -162,7 +169,7 @@ public class V2TeleOp extends OpMode {
             gateError = String.valueOf(e.getMessage());
         }
         try {
-            BallSensors.INSTANCE.init(hardwareMap); // a missing sensor just reads NaN
+            BallSensors.INSTANCE.init(hardwareMap); // never throws: a missing sensor is skipped
             sensorsOk = true;
         } catch (RuntimeException e) {
             sensorsOk = false;
@@ -207,11 +214,16 @@ public class V2TeleOp extends OpMode {
             wedgeError = String.valueOf(e.getMessage());
         }
 
+        // Status LEDs: never throws (missing = NOT_CONFIGURED); guarded anyway so driving can't be blocked.
+        try {
+            leds.init(hardwareMap);
+        } catch (RuntimeException e) {
+            // leds stays NOT_CONFIGURED
+        }
+
         IntakeTransferController.Config c = new IntakeTransferController.Config();
-        c.sensor1ThresholdIn = BallSensors.SENSOR1_THRESHOLD_IN;
-        c.sensor2ThresholdIn = BallSensors.SENSOR2_THRESHOLD_IN;
-        c.presentDebounceSec = PRESENT_DEBOUNCE_SEC;
-        c.absentDebounceSec = ABSENT_DEBOUNCE_SEC;
+        // Digital counting (entry beam + exit sensors); the distance thresholds are no longer used.
+        c.digitalCounter = BallSensors.counterConfig();
         c.emptyDebounceSec = EMPTY_DEBOUNCE_SEC;
         c.runOnSec = RUN_ON_SEC;
         c.gateOpenDelaySec = GATE_OPEN_DELAY_SEC;
@@ -222,7 +234,15 @@ public class V2TeleOp extends OpMode {
                 REQUIRE_SHOOTER_READY, flywheelConfigured, FEED_WITHOUT_SHOOTER); // unit-tested (Run 3)
         c.transferWaitsForGate = TRANSFER_WAITS_FOR_GATE;
         c.transferStartDelaySec = TRANSFER_START_DELAY_SEC;
-        itc = new IntakeTransferController(c);
+        try {
+            itc = new IntakeTransferController(c);
+        } catch (IllegalArgumentException e) {
+            // A bad BallSensors time must not stop the OpMode: count "unavailable" (all NaN), drive works.
+            c.digitalCounter = new BallCounter.Config();
+            sensorsError = "bad ball-count constant: " + e.getMessage();
+            sensorsOk = false;
+            itc = new IntakeTransferController(c);
+        }
         itcOut = null;
     }
 
@@ -238,7 +258,7 @@ public class V2TeleOp extends OpMode {
 
         Pinpoint.INSTANCE.periodic(); // sensor read only
         // Ball sensors: reads only. No intake / transfer / gate calls during init (G403).
-        if (sensorsOk) BallSensors.INSTANCE.update();
+        readBallSensors();
         // Flywheel: reads speeds only (no setPower). Hood: no command until Start (G403).
         if (shooterOk) Flywheel.INSTANCE.update();
 
@@ -260,6 +280,7 @@ public class V2TeleOp extends OpMode {
         addShooterTelemetry();
         addIntakeTelemetry();
         addWedgeTelemetry();
+        updateLeds(); // LEDs are not an actuator (may update in init)
         telemetry.update();
     }
 
@@ -304,7 +325,7 @@ public class V2TeleOp extends OpMode {
         // Shooter + intake / transfer / gate, in one shared step (ShooterLogic.cycleStep, Stage F5):
         // flywheel decision -> shooterReady -> intake controller (may switch SHOOT -> INTAKE when the
         // magazine empties) -> flywheel power 0 unless still SHOOT -> hood with the final mode.
-        if (sensorsOk) BallSensors.INSTANCE.update();
+        readBallSensors();
         // Both encoder readings go to the controller (review Fix 2), never the average.
         double tps1 = Double.NaN, tps2 = Double.NaN;
         if (shooterOk) {
@@ -316,9 +337,13 @@ public class V2TeleOp extends OpMode {
             tps2 = Flywheel.INSTANCE.getVelocity2Tps();
         }
         IntakeTransferController.Inputs in = new IntakeTransferController.Inputs();
-        // Each position's two sensors combined into one distance (SensorPairCombiner, Stage E1).
-        in.sensor1DistIn = sensorsOk ? BallSensors.INSTANCE.getEntry().distIn : Double.NaN;
-        in.sensor2DistIn = sensorsOk ? BallSensors.INSTANCE.getTop().distIn : Double.NaN;
+        // Digital entry beam + exit sensors (ball-count rework). Missing = unavailable (never zero).
+        try {
+            if (sensorsOk) BallSensors.INSTANCE.fill(in.digital);
+        } catch (RuntimeException e) {
+            sensorsOk = false;
+            sensorsError = "fill failed: " + e.getMessage();
+        }
         in.gateConfigured = gateOk && Gate.INSTANCE.isConfigured();
         in.manualIntake = gamepad1.right_trigger > TRIGGER_PRESSED;
         in.intakeReverse = gamepad1.left_trigger > TRIGGER_PRESSED;
@@ -366,7 +391,7 @@ public class V2TeleOp extends OpMode {
         double loopMs = lastLoopNanos == 0 ? Double.NaN : (nowNanos - lastLoopNanos) / 1e6;
         lastLoopNanos = nowNanos;
 
-        telemetry.addData("Loop (ms)", "%.1f", loopMs); // check on the robot with all 4 ball sensors
+        telemetry.addData("Loop (ms)", "%.1f", loopMs); // check on the robot with every sensor fitted
         telemetry.addData("Alliance", alliance);
         telemetry.addData("Mode", mode);
         addPoseTelemetry();
@@ -374,7 +399,19 @@ public class V2TeleOp extends OpMode {
         addShooterTelemetry();
         addIntakeTelemetry();
         addWedgeTelemetry();
+        updateLeds();
         telemetry.update();
+    }
+
+    /** Digital reads only (no I2C). Guarded: a sensor problem never blocks driving. */
+    private void readBallSensors() {
+        if (!sensorsOk) return;
+        try {
+            BallSensors.INSTANCE.update();
+        } catch (RuntimeException e) {
+            sensorsOk = false;
+            sensorsError = "read failed: " + e.getMessage();
+        }
     }
 
     @Override
@@ -387,6 +424,39 @@ public class V2TeleOp extends OpMode {
         if (transferOk) TransferMotor.INSTANCE.stop();
         // Gate: no command on stop.
         // Wedge: no command on stop.
+        try {
+            leds.off(); // black; does nothing if the Prism is missing
+        } catch (RuntimeException e) {
+            // never block stop
+        }
+    }
+
+    /** Status LEDs from signals already in the loop (no new sensor or I2C reads). Prism missing = nothing. */
+    private void updateLeds() {
+        if (!leds.isConfigured()) {
+            telemetry.addData("LEDs", leds.describe());
+            return;
+        }
+        try {
+            LedStatus.Inputs li = new LedStatus.Inputs();
+            li.mode = mode;
+            // Count "unavailable" shows as 0 balls; the missing sensor shows as NOT_CONFIGURED below.
+            li.ballCount = itc.isCountAvailable() ? (itcOut != null ? itcOut.count : itc.getCount()) : 0;
+            li.shooterReady = flyOut != null && flyOut.ready;
+            li.fireOverride = itcOut != null && itcOut.status == IntakeTransferController.Status.FIRE_OVERRIDE;
+            li.fault = LedStatus.isFault(turretOk ? TurretServos.INSTANCE.getGuardStatus() : null,
+                    flyOut == null ? null : flyOut.status)
+                    || itc.isEntryStuck(); // entry beam blocked too long: entry counting stopped
+            li.alliance = alliance;
+            boolean ballSensorsFound = sensorsOk && BallSensors.INSTANCE.isEntryPresent()
+                    && BallSensors.INSTANCE.exitsFound() > 0;
+            li.hardwareNotConfigured = !(turretOk && intakeOk && transferOk && gateOk && ballSensorsFound && wedgeOk
+                    && shooterOk && Flywheel.INSTANCE.isConfigured());
+            leds.show(ledSelector.update(li, getRuntime())); // sends only on change
+        } catch (RuntimeException e) {
+            // LEDs must never stop the loop
+        }
+        telemetry.addData("LEDs", leds.describe());
     }
 
     private void addWedgeTelemetry() {
@@ -404,12 +474,13 @@ public class V2TeleOp extends OpMode {
     }
 
     private void addIntakeTelemetry() {
-        if (itcOut != null) {
-            telemetry.addData("Intake status", itcOut.status);
-            telemetry.addData("Balls", "%d / 4", itcOut.count);
+        if (itcOut != null) telemetry.addData("Intake status", itcOut.status);
+        if (itc.isCountAvailable()) {
+            telemetry.addData("Balls", "%d / 4", itcOut != null ? itcOut.count : itc.getCount());
         } else {
-            telemetry.addData("Balls", "%d / 4", itc.getCount());
+            telemetry.addData("Balls", "UNAVAILABLE (entry beam missing, times unset or stuck): manual intake only");
         }
+        if (itc.isEntryStuck()) telemetry.addLine("ENTRY BEAM STUCK BLOCKED: entry counting stopped until it clears");
         // Review R5: after Triangle, until the magazine is confirmed empty (EMPTIED).
         if (itc.isCountResetWarning()) telemetry.addLine(IntakeTransferController.COUNT_RESET_WARNING);
         if (intakeOk) {
@@ -436,20 +507,17 @@ public class V2TeleOp extends OpMode {
             telemetry.addLine("BALL SENSORS: not configured (" + sensorsError + ")");
         } else {
             BallSensors b = BallSensors.INSTANCE;
-            for (int i = 0; i < BallSensors.COUNT; i++) {
-                telemetry.addData(SENSOR_LABELS[i] + " (in)", b.isPresent(i)
-                        ? String.format("%.2f", b.getDistanceIn(i)) : "missing (" + b.getError(i) + ")");
+            telemetry.addData("Entry beam (" + BallSensors.ENTRY_NAME + ")", !b.isEntryPresent()
+                    ? "missing (" + b.getEntryError() + ")"
+                    : (BallCounter.detected(b.getEntryPinHigh(), BallSensors.ENTRY_ACTIVE_LOW) ? "BLOCKED" : "clear"));
+            StringBuilder ex = new StringBuilder();
+            for (int i = 0; i < BallSensors.EXIT_COUNT; i++) {
+                if (ex.length() > 0) ex.append("  ");
+                ex.append(i + 1).append(':').append(!b.isExitPresent(i) ? "-"
+                        : (BallCounter.detected(b.getExitPinHigh(i), BallSensors.EXIT_ACTIVE_LOW) ? "BALL" : "no"));
             }
-            addCombinedTelemetry("Entry", b.getEntry(), BallSensors.SENSOR1_THRESHOLD_IN);
-            addCombinedTelemetry("Top", b.getTop(), BallSensors.SENSOR2_THRESHOLD_IN);
+            telemetry.addData("Exit sensors (- = not fitted)", ex.toString());
         }
-    }
-
-    private static final String[] SENSOR_LABELS = { "Entry A", "Entry B", "Top A", "Top B" };
-
-    private void addCombinedTelemetry(String label, SensorPairCombiner.Result r, double thresholdIn) {
-        telemetry.addData(label + " combined (" + BallSensors.COMBINE_MODE + ")", "%.2f in, %s, present %s",
-                r.distIn, r.status, Double.isNaN(thresholdIn) ? "threshold unset" : String.valueOf(r.present(thresholdIn)));
     }
 
     private void addShooterTelemetry() {

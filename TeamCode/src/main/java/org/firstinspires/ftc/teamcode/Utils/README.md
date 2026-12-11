@@ -16,22 +16,25 @@ Small helper classes with no hardware of their own.
 | `TurretControl.TurretLoop` | One V2 turret control loop: read → track → guard → control → output. Review Fix 3 added the runaway / stale guard (`GuardConfig`, `GuardStatus`). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretHardware.TurretServos`. |
 | `RobotMode` | `INTAKE` or `SHOOT`. Shared by `teleop/V2TeleOp` and `TurretTargetSelector`. | Ready to use. |
 | `TurretAiming.TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
-| `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the intake entry sensor (max 4). | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
+| `IntakeLogic.BallCounter` | V2 (ball-count rework): ball count from the digital entry beam (+1, reverse −1, stuck fault) and 1–4 exit sensors (−1 only with the gate open / SHOOT, double-sensor merge, drift fix), clamped 0..4 (G407). | Logic only, unit-tested (`BallCounterTest`). **NOT verified on the robot.** Used by `teleop/V2TeleOp` (through `IntakeTransferController`) and `tuning/V2BallSensorTuning`. |
+| `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the old distance entry sensor (max 4). | Logic only, unit-tested. **No longer used by the robot** (REV sensors removed); kept for the controller's distance path, which the gate / transfer / shooter tests still use. |
 | `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
 | `IntakeLogic.IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
-| `IntakeLogic.SensorPairCombiner` | V2: combines the two ball sensors at one position into one distance (ANY / ALL). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/IntakeHardware.BallSensors`, `teleop/V2TeleOp`, `tuning/V2BallSensorTuning`. |
+| `IntakeLogic.SensorPairCombiner` | V2: combines two distance readings at one position into one distance (ANY / ALL). | Logic only, unit-tested. **No longer used by any OpMode** (the four REV Color Sensor V3 were removed in the ball-count rework). Kept with its tests. |
 | `ShooterLogic.DistanceTable` | V2: 1D distance → value table (linear, clamped). Lookups never throw. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp` and the tuning OpMode. |
 | `ShooterLogic.ShotTables` | V2: flywheel speed and hood tables by distance. | **Empty until collected on V2.** |
 | `ShooterLogic.FlywheelController` | V2: bang-bang flywheel control + ready detector with status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `ShooterLogic.HoodSelector` | V2: hood position from the table, clamped; NaN = send nothing. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file since Stage F5 (moved out of `ShooterLogic`, no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
-| `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. Used by `tuning/V2BallSensorTuning`. |
+| `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. **No longer used by any OpMode** (it served the REV color sensors, removed in the ball-count rework). Kept with its tests. |
 | `WedgeLogic` | V2 flower wedge (Stage H): `WedgeToggle` (edge-detected toggle, UNKNOWN until the first press after Start), `WedgeState`, `outputFor` (a position per servo or nothing), tuning helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/Wedge`, `teleop/V2TeleOp`, `tuning/V2WedgeTuning`. |
 | `BringUpLogic` | Bring-up tool logic (Stage J): `ProtectedNames`, `DriveCheck`, `PushTest`, `encoderPair`, `speedAllowed`, `CoastTimer`, `Tally`, helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by the 4 bring-up OpModes in `tuning/`. |
 | `MovingShot` | V2 shoot-on-the-move aiming (review run, Stream 1): `compute` (virtual aim point, effective distance, status), `Config` / `V2Config` (all NaN / off), `VelocityEstimator`, turret-rate feasibility. | Logic only, unit-tested. **NOT verified on the robot. Not wired into any OpMode.** |
 | `DriftFilter` | Pinpoint drift filter (review run, Stream 2): `AxisFilter`, `PoseFilter`, `Config` / `V2Config` (all NaN), and the drift-logger statistics (`WindowAverager`, `randomWalkSigma` (corrected for window averaging, Fix 1), `randomWalkSigmaRaw`, `lagSigma`, `lagSigmaCorrected`, `windowAverageBias`, `RunningStats`). | Logic only, unit-tested. **NOT verified on the robot. Not wired into anything.** Statistics used by `tuning/V2DriftLogger`. |
 | `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector` (review Fix 3), `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning`; `RunawayDetector` and `StallDetector` also by `TurretLoop` (review Fix 3). |
+| `LedStatus` | Status-LED logic: `desired(Inputs)` by priority (fault > override > ready > SHOOT > FULL > INTAKE fill count/4 > not-configured > idle in alliance colour), `isFault`, `Selector` (anti-flicker + rate limit, same object when unchanged), `State` / `Look` / `Pattern`, `examples()`. | Logic only, unit-tested (`LedStatusTest`). **NOT verified on the robot.** Used by `robot/PrismLeds`, `teleop/V2TeleOp`, `tuning/V2LedTuning`. |
 | `FloorVision` | Floor camera logic (ThriftyCam, POLLEN by brightness): `Target` (x, y, radius, area, circularity, xError), brightness / area / circularity filters, `select` and `nearest` (largest radius), `xError`, `distanceFromRadius` / `radiusCalibration`, `pixelToFloor` (`FloorPoint`), `sameSetting`; noise filters `SizeByRow` (radius = a + b·y fit), `Persistence` (N of M frames), and `filter` (`Selection` with per-filter reject counts). | Logic only, unit-tested (`FloorVisionTest`). **NOT verified on the robot.** Used by `Vision/ThriftyCam` and `tuning/V2CameraTuning`. Not wired into any match OpMode. |
+| `FieldCentricMath` | Field-centric stick math for the **tuning** test only: `rotate` (by −heading, gm0 formula), `fieldCentricCommand` / `robotCentricCommand` (scaled `{y, x, rx}` for `Drivetrain.drive`), `zeroedHeadingRad` (offset zero, wrapped), `wrapRad`, `validScale`. NaN heading / stick / invalid scale = zero motion. | Logic only, unit-tested (`FieldCentricMathTest`: 0, 90, 180, −90 degrees, NaN). **NOT verified on the robot.** Used only by `tuning/V2FieldCentricTest`; the match drivetrain stays robot-centric. |
 
 
 **V2 turret file layout.** The V2 turret logic lives in two files, each holding
@@ -441,10 +444,55 @@ and `org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand`.
 `ThresholdCapture` stays in its own file.
 
 > **Status: logic only, unit-tested (`BallPassCounterTest`, `GateLogicTest`,
-> `IntakeTransferControllerTest`, `SensorPairCombinerTest`). NOT verified on the robot.** Used by
+> `IntakeTransferControllerTest`, `SensorPairCombinerTest`, `BallCounterTest`). NOT verified on the robot.** Used by
 > `teleop/V2TeleOp` (Stage E Part 4) with the `robot/` hardware classes.
 
-Hardware these are written for (all **UNVERIFIED** until the robot exists):
+> **Ball-count rework:** the four REV Color Sensor V3 are **removed**. V2 TeleOp
+> now counts with **`BallCounter`** (digital entry beam + exit sensors, below) by
+> setting `Config.digitalCounter`. The distance path described next
+> (`BallPassCounter`, `SensorPairCombiner`, `sensor1/2…`) is unchanged and still
+> unit-tested, because the gate / transfer / fire-override / shooter-cycle tests
+> drive the controller through it; no OpMode uses it any more.
+
+### BallCounter (ball-count rework)
+Pure logic, unit-tested (`BallCounterTest`); **NOT verified on the robot.**
+Sensors (read by `robot/IntakeHardware.BallSensors` as **digital channels**, never
+over I2C):
+- **Entry:** one Pololu Digital Distance Sensor v2, 5 cm (item 5460),
+  **ACTIVE-LOW: pin low = object within 5 cm**. `detected(pinHigh, activeLow)`
+  turns a pin level into "detected".
+- **Exit:** 1 to 4 Brushland Color Rangefinders at the top of the magazine;
+  Pin 0 = ball present.
+
+Rules (`Config`, all times **UNVERIFIED**, **NaN = that rule does nothing**):
+
+| Field | Rule |
+|---|---|
+| `entryDebounceSec`, `entryMinClearSec` | **+1** per clear→blocked edge: the beam must read clear for `entryMinClearSec`, then blocked for `entryDebounceSec`. A beam already blocked at start-up is not counted. While the intake is **reversing**, a blocked beam does not count up; a ball that blocks then clears the beam (clear starting while reversing) counts **−1**. Transfer reverse alone (`entryHold`) never counts up. |
+| `entryStuckSec` | Beam blocked longer than this, with fewer than 4 counted (a full magazine may rest its last ball at the beam), raises `isEntryStuck()` and **stops entry counting** until the beam reads clear for `entryMinClearSec`. V2 TeleOp shows it and feeds it to the LED **FAULT**. NaN = no check. |
+| `exitDebounceSec`, `exitMergeWindowSec` | **−1** when an exit sensor's debounced "seen" **ends** (the ball has left) **while `exitEnabled`** (SHOOT with the gate open, or gate not configured, or fire override). A falling edge with the gate closed / in INTAKE is ignored, so a ball dropping back or leaving backwards through the intake is not a shot. A falling edge on a **different** sensor within `exitMergeWindowSec` of the last counted exit is the **same ball**; the same sensor again is always a new ball. |
+| `driftFixSec` | Count 0 but an exit sensor reads "seen" continuously this long: count becomes **1**. |
+
+- The count is always **clamped to 0..4** (`MAX_BALLS`, rule **G407**: at most 4
+  scoring elements).
+- `isCountAvailable()` is false when the entry beam is missing, its times are
+  NaN, or it is stuck: the count is **"unavailable", not zero**. The controller
+  then reports `SENSOR_UNCONFIGURED` in INTAKE (manual intake only) and
+  `Output.countAvailable` is false.
+- `resetCount()` (Triangle in V2 TeleOp, through the controller) sets 0 and keeps
+  the sensor states, so a ball sitting at the beam is not counted again.
+- Event counters for tuning: `getEntryEvents()`, `getEntryReverseEvents()`,
+  `getEntryIgnoredFull()`, `getExitEvents()`, `getExitMerged()`,
+  `getExitIgnoredClosed()`, `getDriftFixes()`, `resetEvents()`.
+
+**In the controller** (`Config.digitalCounter` non-null): `BallCounter.update()`
+runs once per loop with `Inputs.digital` (filled by `BallSensors.fill`); FULL uses
+its count; the exit sensors replace "sensor 2" for the SHOOT empty check
+(`EMPTIED`, `isTopBallSeen()`): no exit sensor found = `SENSOR_UNCONFIGURED` in
+SHOOT. Gate logic, the transfer rules and "transfer stops in INTAKE when full"
+are unchanged. New: `isCountAvailable()`, `isEntryStuck()`, `getBallCounter()`.
+
+Hardware the distance path was written for (all **UNVERIFIED** until the robot exists):
 four REV Color Sensor V3, two per position (Stage E1). **Sensor 1** (the
 entry pair, combined into one distance by `SensorPairCombiner`) sits at the
 intake entry and counts balls. **Sensor 2** (the top pair, combined) sits at
@@ -493,7 +541,8 @@ Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `sensor1ThresholdIn`, `sensor2ThresholdIn` | NaN | "Ball present" distance, inches. UNVERIFIED. |
+| `digitalCounter` | null | Ball-count rework: non-null = count with `BallCounter` from `Inputs.digital` (V2 TeleOp sets it from `BallSensors.counterConfig()`); the distance fields below are then ignored. |
+| `sensor1ThresholdIn`, `sensor2ThresholdIn` | NaN | Distance path only. "Ball present" distance, inches. UNVERIFIED. |
 | `presentDebounceSec`, `absentDebounceSec` | NaN | Counter debounces. UNVERIFIED. |
 | `emptyDebounceSec` | NaN | Sensor 2 must read empty this long. UNVERIFIED. |
 | `runOnSec` | 0.0 | Transfer keeps running after the intake auto-stops. Team default, UNVERIFIED. |
@@ -508,7 +557,7 @@ missing; with 4 sensors, each position's combined `SensorPairCombiner` distance)
 `update(inputs)`. The `Output` has:
 - `intakePower`: −1 / 0 / +1 (matches `Intake.reverse()` / `idle()` / `on()`).
 - `transferDir`: −1 / 0 / +1. The hardware wrapper multiplies it by its own power.
-- `gate`, `requestedMode`, `status`, `count`.
+- `gate`, `requestedMode`, `status`, `count`, `countAvailable` (false = count "unavailable").
 
 **The caller must use `requestedMode` as its mode for the next loop.**
 `resetCount()` is the manual count reset (the caller detects the button press).
@@ -618,8 +667,10 @@ controllers side by side to check it.
 
 ## ThresholdCapture (Stage E Part 3)
 
-> **Status: logic only, unit-tested (`ThresholdCaptureTest`).** Used by the
-> tuning OpMode `tuning/V2BallSensorTuning`.
+> **Status: logic only, unit-tested (`ThresholdCaptureTest`).** Was used by
+> `tuning/V2BallSensorTuning` for the REV color sensors; **no OpMode uses it since
+> the ball-count rework** (digital sensors have no distance to threshold in code;
+> the exit sensors' mm threshold is written with Tune: V2 Exit Sensor Setup).
 
 Helps pick a "ball present" distance threshold for a ball sensor.
 - `addEmpty(dist)` / `addBall(dist)`: add a sample taken with no ball / with a
@@ -894,8 +945,12 @@ Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the placeholders.
 - `speedAllowed(speed, cap)`: false when the cap is unset, the speed is NaN or
   above the cap.
 - `CoastTimer`: seconds since power-off while the speed is above a threshold.
-- `Tally` (motors, servos = SERVO + CRSERVO, I2C = COLOR_V3 + PINPOINT, analog,
-  Limelight; `r503Ok()`), `firstDuplicate`, `num3`, `flipDirection`.
+- `Tally` (motors, servos = SERVO + CRSERVO, I2C = COLOR_V3 + PINPOINT + PRISM,
+  analog, digital, Limelight, webcam; `r503Ok()`), `firstDuplicate`, `num3`,
+  `flipDirection`. Kinds `DIGITAL`, `PRISM`, `WEBCAM` added in the ball-count
+  rework (`COLOR_V3` is kept but no longer listed by the config check).
+- `digitalChannel(connectionInfo)`: the channel number from a REV digital
+  channel's connection info (`"…; digital port N"`, SDK 12.0), or −1.
 
 The power ramp in these tools reuses `TurretTuning.JogRamp`; servo stepping
 reuses `WedgeLogic.step` / `validPosition`.
@@ -1169,3 +1224,40 @@ setting never lets anything through. Filters return false, math returns NaN.
 
 No camera height, tilt, intrinsics or `k` exist anywhere in the repo yet: they
 must be measured on the V2 camera mount.
+
+## Status LED logic (`LedStatus.java`)
+
+Pure logic (no hardware or vendor imports). Unit-tested (`LedStatusTest`);
+**NOT verified on the robot.** The hardware layer is `robot/PrismLeds`.
+
+**Inputs** (all already in `V2TeleOp`'s loop): mode, ball count (0..4, clamped),
+shooter ready (flywheel READY), fire override, fault, alliance, and "a mechanism is
+missing from the config".
+
+**Priority** (first match wins):
+
+| # | State | When | Pattern |
+|---|---|---|---|
+| 1 | FAULT | `isFault`: turret guard tripped (`RUNAWAY_*`, `STALE_*`; not `THRESHOLDS_UNSET`) or flywheel `OVERSPEED`, `ENCODER_MISMATCH`, `ENCODER_DEAD` | slow blink |
+| 2 | OVERRIDE | fire override held | steady |
+| 3 | READY | flywheel READY | steady |
+| 4 | SHOOT | SHOOT mode, not ready | steady |
+| 5 | FULL | 4 balls | steady |
+| 6 | INTAKE | 1-3 balls, **fill = count / 4** | steady |
+| 7 | NOT_CONFIGURED | a mechanism is missing (alliance colour) | slow blink |
+| 8 | IDLE | anything else (0 balls in INTAKE): alliance colour | steady |
+
+NOT_CONFIGURED sits below the game states on purpose, so a missing part on the
+bench doesn't hide the ball count. That's my choice; the brief listed the input but
+gave it no priority.
+
+**Selector** (`update(inputs, nowSec)`): returns the **same State object** while
+nothing changes, so the hardware can skip sending. A new state must be wanted for
+`STABLE_SEC` (0.15 s, anti-flicker; FAULT skips this), and the output changes at
+most every `MIN_UPDATE_SEC` (0.25 s, rate limit). NaN time = keep the output.
+**Both values are UI choices**, not robot measurements.
+
+**Match rules:** `SLOW_BLINK_HZ` = 1 Hz (≤ 2 Hz). The rate limit means no change
+pattern can be faster than 1 / (2 × 0.25 s) = 2 Hz (R202.J: never faster than 5 Hz;
+a test checks both). The alliance colour is never the alliance marker (R402.E). No
+tag-like patterns: only solid fills and a slow blink.

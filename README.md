@@ -5,7 +5,8 @@ Robot code for FTC Team 6183's **V2 robot** in the **BIOBUZZ (2026–2027)** sea
 - Built on the [Pedro Pathing](https://pedropathing.com) Quickstart.
 - FTC SDK **12.0.0**, Pedro Pathing **3.0.2** (`revhub`) with `tuning` **1.0.3**,
   FTC Dashboard **0.6.0**.
-- The drivetrain is **robot-centric** (no field-centric driving).
+- The drivetrain is **robot-centric** (no field-centric driving). Field-centric exists only as a
+  comparison test, **Tune: V2 Field Centric** (`tuning/`, TUNING ONLY, not in V2TeleOp).
 
 > The FTC SDK's own README (setup, release notes) is kept in
 > [`SDK_README.md`](SDK_README.md).
@@ -13,8 +14,9 @@ Robot code for FTC Team 6183's **V2 robot** in the **BIOBUZZ (2026–2027)** sea
 New to the code? Read this page, then the README in each folder below.
 
 **Build day:** [`BUILD_DAY_CHECKLIST.md`](BUILD_DAY_CHECKLIST.md) lists every
-UNVERIFIED value, placeholder and hardware-config name in the code (22 names,
-plus `Webcam 1` for the ThriftyCam in A.6),
+UNVERIFIED value, placeholder and hardware-config name in the code (25 names,
+including the digital ball sensors `entryBeam` / `exitSensor1..4`, `prism` for
+the status LEDs and `Webcam 1` for the ThriftyCam),
 in a safe bring-up order (config → no-movement checks → low-power motion →
 tuning), pointing to the tool for each item (Stage J bring-up tools in `tuning/`), with the match-rule checks (G403, R503, R704, G407) and the open
 Dashboard question for the FTA.
@@ -28,10 +30,11 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 | Folder | What's in it |
 |---|---|
 | [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | Driver-controlled OpModes: `V2TeleOp` (drive, odometry, V2 turret, intake path, shooter and flower wedge wiring) and `V2DriveOnly` ("V2 Drive Only": drivetrain only, scaled to 0.3, for the first drive test). |
-| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors`, `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified), `Wedge` (V2 flower wedge: 2 mirrored servos, unverified). |
+| [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | Robot subsystems: `Drivetrain`, `Pinpoint` (odometry), `Turret` (old-robot scaffolding), `TurretHardware` (V2 turret hardware: `TurretServos` + `AnalogTurretEncoder`, unverified), `Intake` (copied from the old robot), `IntakeHardware` (V2 intake-path hardware: `TransferMotor`, `BallSensors` (digital entry beam + exit sensors), `Gate`, unverified), `ShooterHardware` (V2 shooter hardware: `Flywheel`, `Hood`, unverified), `Wedge` (V2 flower wedge: 2 mirrored servos, unverified), `PrismLeds` (status LEDs on the goBILDA Prism, I2C, optional, unverified). |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` camera / AprilTag code, and `ThriftyCam` (monochrome UVC webcam: POLLEN found by brightness, all thresholds NaN, live view off, not wired in). |
-| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests), `WedgeLogic` (V2 flower wedge toggle and positions), `BringUpLogic` (bring-up tool logic), `MovingShot` (shoot-on-the-move aiming logic, default off, not wired in), `DriftFilter` (Pinpoint drift Kalman filter and drift-logger statistics, all NaN, not wired in), `FloorVision` (floor camera logic: blob filters, nearest POLLEN, xError, distance from radius, pixel-to-floor; calibration NaN). |
-| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"), `V2WedgeTuning` ("Tune: V2 Wedge"), and the bring-up tools `V2ConfigCheck`, `V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J), `V2DriftLogger` ("Tune: V2 Drift Logger", read-only), and `V2CameraTuning` ("Tune: V2 Camera", ThriftyCam only, live view on). The only V2 code that uses FTC Dashboard. |
+| [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | Helpers: `Aliance` enum, `Interpolator` lookup table, `ShooterTables` (empty, old-robot scaffolding), `TurretAiming` (V2 turret aiming: `TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (V2 turret angle and control: `TurretEncoderTracker`, `TurretController`, `TurretLoop`, `RawAngleSource`, `PowerOutput`), `RobotMode`, `IntakeLogic` (V2 intake, transfer and gate logic: `BallCounter` (digital ball count), `BallPassCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`), `ThresholdCapture` (sensor threshold helper), `ShooterLogic` (V2 shooter logic: `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `cycleStep`), `ShotLog` (tuning shot log), `TurretTuning` (V2 turret tuning logic: limit guard, jog ramp, runaway cutoff, direction tests), `WedgeLogic` (V2 flower wedge toggle and positions), `BringUpLogic` (bring-up tool logic), `MovingShot` (shoot-on-the-move aiming logic, default off, not wired in), `DriftFilter` (Pinpoint drift Kalman filter and drift-logger statistics, all NaN, not wired in), `LedStatus` (status-LED priority, anti-flicker and rate limit), `FloorVision` (floor camera logic: blob filters, nearest POLLEN, xError, distance from radius, pixel-to-floor; calibration NaN), `FieldCentricMath` (field-centric stick rotation for the tuning test only). |
+| [`tuning/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tuning/README.md) | **TUNING ONLY** OpModes: `V2BallSensorTuning` ("Tune: V2 Ball Sensors"), `V2ExitSensorSetup` ("Tune: V2 Exit Sensor Setup", one-time Brushland I2C setup, writes only on a button press), `V2ShooterDataCollection` ("Tune: V2 Shooter Data"), `V2TurretTuning` ("Tune: V2 Turret"), `V2WedgeTuning` ("Tune: V2 Wedge"), and the bring-up tools `V2ConfigCheck`, `V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest` (Stage J), `V2DriftLogger` ("Tune: V2 Drift Logger", read-only), `V2CameraTuning` ("Tune: V2 Camera", ThriftyCam only, live view on), `V2LedTuning` ("Tune: V2 LEDs", Prism only, no Dashboard), `V2FieldCentricTest` ("Tune: V2 Field Centric", drivetrain only, field vs robot-centric comparison, no Dashboard) and `V2LowerMechTest` ("Tune: V2 Lower Mechanisms", DELETABLE, intake / transfer / wedge only, no Dashboard). The only V2 code that uses FTC Dashboard. |
+| [`Prism/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Prism/README.md) | **Vendor code, unchanged:** goBILDA Prism I2C driver (`GoBildaPrismDriver`, `PrismAnimations`, `Color`, `Direction`), MIT license (Base 10 Assets, LLC). |
 | `pedro/` | Pedro Pathing setup from the Quickstart: `Constants` (stub), `Tuning` (empty placeholder), and `procedures/` tuner building blocks. Not team-written; no README here. |
 
 Other folders you might see:
@@ -75,7 +78,7 @@ pure-logic classes (no hardware imports) are tested, for example
 `Utils/TurretAiming.TurretAim`. A few tests read source text instead (an OpMode
 can't run on a PC): `HardwareNamesSyncTest`, `FlywheelEncoderCheckSignTest`,
 `BallSensorTuningGainTest`, `teleop/V2DriveOnlySourceTest` (V2DriveOnly: no Dashboard, no
-Pinpoint / Turret / Intake), `Vision/ThriftyCamSourceTest` (no Dashboard in ThriftyCam, live view and thresholds default off / NaN, not in V2TeleOp, camera tuning is camera-only), and **`MatchRuleSourceTest`** (review Run 3: no FTC
+Pinpoint / Turret / Intake), `Vision/ThriftyCamSourceTest` (no Dashboard in ThriftyCam, live view and thresholds default off / NaN, not in V2TeleOp, camera tuning is camera-only), `robot/PrismLedsSourceTest` (no Dashboard in PrismLeds, sends only on change, TeleOp LED calls guarded), `tuning/FieldCentricAndLowerMechSourceTest` (the two new tuning tests: no Dashboard, field-centric only uses `Drivetrain.drive`, lower-mech touches only intake / transfer / wedge, nothing moves in init), and **`MatchRuleSourceTest`** (review Run 3: no FTC
 Dashboard code in `teleop/`, no `com.qualcomm` / `android` code in `Utils/`).
 `robot/SingletonInitResetTest` drives two hardware wrappers with fake devices.
 Passing tests don't prove anything about the robot either.
@@ -83,6 +86,21 @@ Passing tests don't prove anything about the robot either.
 ## Current status / not yet done
 
 Nothing in this repo has been tested on the V2 robot yet.
+
+- **Ball-count rework (logic unit-tested, hardware compiles, NOT verified on the
+  robot).** The four REV Color Sensor V3 are **removed** (team design change).
+  Counting is `Utils/IntakeLogic.BallCounter`: a **Pololu Digital Distance Sensor
+  v2, 5 cm** (`entryBeam`, Digital Device, **pin low = detected**) counts balls in
+  (+1; −1 when a ball goes back out while the intake reverses), and **1 to 4
+  Brushland Color Rangefinders** (`exitSensor1..4`, Digital Devices, Pin 0 = ball)
+  count balls leaving (−1, only in SHOOT with the gate open; two sensors seeing
+  one ball = one). Clamped 0..4 (G407), drift fix, entry-stuck fault (LED FAULT),
+  missing entry beam = count **unavailable** (not zero). **No I2C in the loop**:
+  the Brushland sensors are set up once over I2C with **Tune: V2 Exit Sensor
+  Setup**, then read as digital channels. All times are NaN until tuned with
+  **Tune: V2 Ball Sensors**. The Pololu cable is JST SH, the hub is JST PH: an
+  adapter is needed. Open item: V2 TeleOp does not turn on hub bulk caching, so
+  each digital read is its own hub command (see `BUILD_DAY_CHECKLIST.md`).
 
 - **V2 Drive Only exists** (`teleop/V2DriveOnly`, shown as "V2 Drive Only", group V2):
   starts only `robot/Drivetrain`, robot-centric drive from gamepad 1 with every stick
@@ -212,11 +230,12 @@ Nothing in this repo has been tested on the V2 robot yet.
   - Hardware (Stage E Part 2), compiles, NOT verified: `robot/Intake` (copied
     unchanged) and `robot/IntakeHardware.java` (nested classes): `TransferMotor`
     (`POWER` NaN, so it can't run), `BallSensors`
-    (4 color sensors, two per position combined ANY/ALL, each optional; each
-    needs its own I2C bus, loop time to be checked on the robot), `Gate` (positions NaN, so it sends
+    (since the ball-count rework: digital entry beam + 1 to 4 exit sensors, each
+    optional, see above), `Gate` (positions NaN, so it sends
     nothing). Used by `V2TeleOp`, each part optional.
-  - Tuning (Stage E Part 3): **Tune: V2 Ball Sensors** (`tuning/`) shows the
-    sensor readings and suggests thresholds. Compiles; NOT verified on hardware.
+  - Tuning (Stage E Part 3, reworked for the digital sensors): **Tune: V2 Ball
+    Sensors** (`tuning/`) shows the pin states, the count and its events.
+    Compiles; NOT verified on hardware.
 - **V2 flower wedge (Stage H): logic unit-tested, hardware compiles, NOT
   verified on the robot.** `Utils/WedgeLogic` has the toggle, the state (UP / DOWN /
   UNKNOWN) and a position per servo. `robot/Wedge` has the 2 mirrored servos,
@@ -238,6 +257,21 @@ Nothing in this repo has been tested on the V2 robot yet.
   (radius = a + b·y, calibrated with 4-5 ball positions in Tune: V2 Camera, NaN = off)
   and **persistence** (N of M frames, NaN = off). Pure logic in `Utils/FloorVision`; tuning with
   **Tune: V2 Camera** (raw vs filtered counts, reject reasons). Details and risks: `Vision/README.md`.
+- **Status LEDs (goBILDA Prism): compiles, unit-tested, NOT verified on the robot.**
+  Vendor driver copied unchanged into `Prism/` (MIT, from goBILDA's `Add-Prism` branch).
+  `Utils/LedStatus` picks the state (fault > override > ready > SHOOT > FULL > INTAKE
+  fill count/4 > not-configured > idle in alliance colour), with anti-flicker, a 0.25 s rate
+  limit and a 1 Hz slow blink (R202.J). `robot/PrismLeds` (`prism`, 24 LEDs, both UNVERIFIED)
+  sends only on change and never throws. **V2TeleOp** updates it in init and loop from
+  existing signals; with no Prism it behaves as before. Tuning: **Tune: V2 LEDs**.
+- **Two tuning-only test OpModes (compile; NOT run on the robot; not in V2TeleOp):**
+  **Tune: V2 Field Centric** (`tuning/V2FieldCentricTest`) rotates the sticks by −heading
+  (`Utils/FieldCentricMath`, unit-tested) and calls the existing robot-centric
+  `Drivetrain.drive()`; heading from the Pinpoint, else the Control Hub IMU (orientation unset =
+  field-centric refuses to run); Triangle zeroes the heading (offset only), Cross toggles
+  field / robot, scale 0.3. **Tune: V2 Lower Mechanisms** (`tuning/V2LowerMechTest`, DELETABLE):
+  hold-to-run intake / transfer at a 0.3 cap (UNVERIFIED), wedge stepped 0.01 per press from a
+  hand-typed start position (NaN = locked). See `tuning/README.md` and `BUILD_DAY_CHECKLIST.md` B.1b / B.2.
 - **Old-robot constants are unverified on V2:** Pinpoint pod offsets and encoder
   directions, Drivetrain motor directions, and Limelight camera/AprilTag
   constants all come from the previous robot.

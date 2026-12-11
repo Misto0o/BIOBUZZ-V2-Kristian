@@ -11,10 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * Review R13 (REVIEW_REPORT.md, Run 3). The robot (BallSensors.init) applies BallSensors.GAIN when it
- * is set, so "Tune: V2 Ball Sensors" must apply the same gain at start-up, or the thresholds it
- * suggests are for a different gain. Reads the OpMode's SOURCE TEXT (an OpMode can't run on a PC),
- * like FlywheelEncoderCheckSignTest.
+ * Review R13 (REVIEW_REPORT.md, Run 3): "Tune: V2 Ball Sensors" must use the same sensor settings as
+ * the robot, or what it shows is not what V2TeleOp does. Originally this checked BallSensors.GAIN
+ * (REV Color Sensor V3 gain). Ball-count rework (intentional change): the REV sensors and GAIN are
+ * gone; the same rule now applies to the digital sensors: the OpMode starts from every BallSensors
+ * counting time, uses the robot's BallSensors wrapper (same names, polarity, INPUT mode), and sets it
+ * up before its main loop. Reads the OpMode's SOURCE TEXT (an OpMode can't run on a PC).
  */
 public class BallSensorTuningGainTest {
 
@@ -28,20 +30,23 @@ public class BallSensorTuningGainTest {
     }
 
     @Test
-    public void appliesBallSensorsGainWhenSet() throws IOException {
+    public void startsFromEveryBallSensorsTime() throws IOException {
         String s = source();
-        assertTrue("V2BallSensorTuning must call setGain(BallSensors.GAIN) on each found sensor",
-                s.contains("setGain(BallSensors.GAIN)"));
-        assertTrue("...and only when it is set (NaN = keep the sensor default, as BallSensors.init does)",
-                s.contains("!Float.isNaN(BallSensors.GAIN)"));
+        for (String c : new String[]{"ENTRY_DEBOUNCE_SEC", "ENTRY_MIN_CLEAR_SEC", "ENTRY_STUCK_SEC",
+                "EXIT_DEBOUNCE_SEC", "EXIT_MERGE_WINDOW_SEC", "DRIFT_FIX_SEC"}) {
+            assertTrue("V2BallSensorTuning must start " + c + " from BallSensors." + c,
+                    s.matches("(?s).*" + c + "\\s*=\\s*BallSensors\\." + c + ";.*"));
+        }
     }
 
     @Test
-    public void gainIsAppliedBeforeTheLoop() throws IOException {
+    public void robotWrapperIsSetUpBeforeTheLoop() throws IOException {
         String s = source();
-        int apply = s.indexOf("setGain(BallSensors.GAIN)");
+        int init = s.indexOf("b.init(hardwareMap)");
         int loop = s.indexOf("while (!isStopRequested())");
         assertTrue("expected the main loop in V2BallSensorTuning", loop >= 0);
-        assertTrue("BallSensors.GAIN must be applied at start-up, before the main loop", apply >= 0 && apply < loop);
+        assertTrue("BallSensors (the robot's wrapper) must be set up before the main loop", init >= 0 && init < loop);
+        assertTrue("uses the robot's BallSensors wrapper", s.contains("BallSensors b = BallSensors.INSTANCE;"));
+        assertTrue("decodes with the robot's fill() (same polarity as V2TeleOp)", s.contains("b.fill(r);"));
     }
 }

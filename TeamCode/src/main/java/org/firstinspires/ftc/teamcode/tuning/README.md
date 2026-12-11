@@ -6,7 +6,8 @@
 
 | OpMode (Driver Station name) | Class | Status |
 |---|---|---|
-| **Tune: V2 Ball Sensors** (group `Tuning`) | `V2BallSensorTuning` | Compiles; **NOT verified on hardware.** |
+| **Tune: V2 Ball Sensors** (group `Tuning`) | `V2BallSensorTuning` | Digital entry beam + exit sensors, live count and events (ball-count rework). Moves nothing. Compiles; source-text tested; **NOT verified on hardware.** |
+| **Tune: V2 Exit Sensor Setup** (group `Tuning`) | `V2ExitSensorSetup` | One-time I2C setup of the Brushland exit sensors (writes only on a button press). Sensors only. Compiles; source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Shooter Data** (group `Tuning`) | `V2ShooterDataCollection` | Compiles; **NOT verified on hardware.** |
 | **Tune: V2 Turret** (group `Tuning`) | `V2TurretTuning` | Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Wedge** (group `Tuning`) | `V2WedgeTuning` | Compiles; logic unit-tested; **NOT verified on hardware.** |
@@ -15,72 +16,111 @@
 | **Tune: V2 Drive Test** (group `Tuning`) | `V2DriveTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Mechanism Test** (group `Tuning`) | `V2MechanismTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Drift Logger** (group `Tuning`) | `V2DriftLogger` | Review run, Stream 2. Read-only (no actuator). Compiles; statistics unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 LEDs** (group `Tuning`) | `V2LedTuning` | Prism status LEDs: every state, brightness, send results, 1-minute loop-time test. LEDs only, no Dashboard. Compiles; source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Camera** (group `Tuning`) | `V2CameraTuning` | ThriftyCam POLLEN-by-brightness tuning. Camera only, no actuator. Compiles; source-text tested; **NOT verified on hardware.** |
+| **Tune: V2 Field Centric** (group `Tuning`) | `V2FieldCentricTest` | Field-centric vs robot-centric drive comparison. Drivetrain only (+ Pinpoint or IMU heading), no Dashboard, NOT wired into V2TeleOp. Compiles; rotation math unit-tested (`Utils/FieldCentricMath`), source-text tested; **NOT verified on hardware.** |
+| **Tune: V2 Lower Mechanisms** (group `Tuning`) | `V2LowerMechTest` | **DELETABLE.** Intake, transfer and the two wedge servos only: hold-to-run motors at a low cap, wedge stepped. No Dashboard. Compiles; source-text tested; **NOT verified on hardware.** |
 
 ---
 
-## V2BallSensorTuning
+## V2BallSensorTuning ("Tune: V2 Ball Sensors")
 
-Adapted from the old robot's `Utils/SensorColor`, without the Spindexer
-dependency or the purple/green color ranges. Use it to choose
-`BallSensors.SENSOR1_THRESHOLD_IN`, `SENSOR2_THRESHOLD_IN` and `GAIN` (see
-[`robot/README.md`](../robot/README.md)).
+> **TUNING ONLY.** Compiles; source-text tested (`BallSensorsTest`,
+> `BallSensorTuningGainTest`); **NOT verified on hardware.** Uses FTC Dashboard.
 
-**Moves nothing.** It gets only the four color sensors (names from
-`BallSensors.NAMES`: entry A/B, top A/B), each in its own try/catch, so a
-missing sensor shows `not configured (...)` and the others still work.
-Readings start during init.
+Reworked for the **digital** ball sensors (ball-count rework; the four REV Color
+Sensor V3 and their gain / distance thresholds are gone). Use it to set the
+`BallSensors` counting times and to check `EXIT_ACTIVE_LOW` and
+`EXIT_PIN0_CHANNEL` (see [`robot/README.md`](../robot/README.md)).
 
-**Shown for each sensor:** distance (inches; the SDK reports 0.25–6.0, and 6.0
-when it sees nothing), raw hue / saturation / value and gain.
+**Moves nothing.** It uses only the robot's `BallSensors` wrapper (same names,
+polarity and INPUT mode as V2 TeleOp): no motor, no servo, no drivetrain.
+Digital reads only (no I2C). Readings start during init.
 
-**Shown for each position (entry pair, top pair):** the combined distance for
-both `ANY` and `ALL` with the combiner status, whether the current position
-threshold would call it "present" (or `threshold unset`), which mode the robot
-uses (`BallSensors.COMBINE_MODE`), the captured empty and ball min/max, and a
-suggested threshold. Also the loop time in ms, to see what the 4 sensor reads
-cost (**check it on the robot**; each sensor needs its own I2C bus, see
-`robot/README.md`).
+**Shown live:**
+- Entry beam `entryBeam`: pin HIGH / LOW and BLOCKED / clear (**pin low =
+  detected**, Pololu 5 cm), and its port.
+- Each exit sensor `exitSensor1..4`: pin level, BALL / no ball, and its channel
+  compared with `EXIT_PIN0_CHANNEL` ("not fitted / missing" if absent).
+- The count (`BallCounter`, same rules as V2 TeleOp) or **UNAVAILABLE** with the
+  reason, the stuck flag, and the events: entries +1, reverse −1, entries
+  ignored because full (G407), exits −1, merged double-sensor exits, exits
+  ignored with exit counting off, drift fixes. Also the loop time.
+
+The six times (`ENTRY_DEBOUNCE_SEC`, `ENTRY_MIN_CLEAR_SEC`, `ENTRY_STUCK_SEC`,
+`EXIT_DEBOUNCE_SEC`, `EXIT_MERGE_WINDOW_SEC`, `DRIFT_FIX_SEC`) are **Dashboard
+fields that start from the `BallSensors` constants** (NaN today, so nothing
+counts until you set them). Changing one restarts the count. Copy the values
+that work into `BallSensors`.
 
 ### Controls (gamepad 1)
 
 | Control | Action |
 |---|---|
-| Left bumper | Select entry sensor A / B for the gain buttons |
-| Right bumper | Select top sensor A / B for the gain buttons |
-| Cross / Triangle | Selected entry sensor gain +0.1 / −0.1 per press (never below 1) |
-| Circle / Square | Selected top sensor gain +0.1 / −0.1 per press (never below 1) |
-| Hold Dpad up / down | Capture entry pair **empty** / **ball** readings (both sensors) |
-| Hold Dpad left / right | Capture top pair **empty** / **ball** readings (both sensors) |
-| Options | Clear all captures |
+| Triangle | Reset the count to 0 (same button as V2 TeleOp) |
+| Right bumper | Toggle "exit counting on" (stands in for SHOOT with the gate open) |
+| Hold Left trigger | "Intake reversing": a ball out through the entry counts −1 |
+| Options | Clear the event counters |
 
-At start-up the OpMode applies `BallSensors.GAIN` to every sensor it found
-**when `GAIN` is set** (review Run 3, R13), the same way `BallSensors.init()`
-does on the robot, so the suggested thresholds are for the gain V2TeleOp uses.
-While `GAIN` is NaN (today) the gain starts at whatever the sensor reports
-(`getGain()`). The gain buttons then change it from there. The old robot used
-gain 2 (reference only). Gain changes last only while this OpMode runs: after
-changing the gain, copy it into `BallSensors.GAIN` and capture the thresholds again.
-
-### How to pick a threshold
-1. Configure all four sensors on the robot as **REV Color Sensor V3** with the
-   names above (or change the names in `BallSensors`).
-2. Run **Tune: V2 Ball Sensors**. Adjust the gain if needed.
-3. With **no ball** at the intake entry, hold **Dpad up** for a few seconds.
-   Move a ball around where it really passes and hold **Dpad down**. Both
-   entry sensors are captured together (invalid readings skipped), because
-   they share one threshold. Repeat for the top pair with Dpad left / right.
-4. If it shows a **suggested threshold** (the midpoint between the largest
-   ball reading and the smallest empty reading), copy it into
-   `BallSensors.SENSORx_THRESHOLD_IN` and the gain into `BallSensors.GAIN`.
-   If it shows **OVERLAP**, distance alone can't tell empty from ball at that
-   spot: move the sensor or try another gain.
-5. Re-check with the real balls, lighting and robot. The suggestion is a
-   starting point only (**UNVERIFIED**).
-
-The suggestion math is `Utils/ThresholdCapture` (unit-tested).
+### How to use
+1. Configure `entryBeam` and the fitted `exitSensorN` as **Digital Device**s
+   (exit sensors already set up with **Tune: V2 Exit Sensor Setup**).
+2. Hand in front of the entry beam: it must read **LOW = BLOCKED** within about
+   5 cm and HIGH = clear beyond.
+3. Ball at each exit sensor: it must read **BALL**. If the pin never changes,
+   that name is probably on the Pin 1 channel: move it to the other channel of
+   the port, then record the working parity in `BallSensors.EXIT_PIN0_CHANNEL`.
+   If it reads BALL with **no** ball and "no ball" with one, flip
+   `BallSensors.EXIT_ACTIVE_LOW`.
+4. Set the times on Dashboard, pass real balls by hand (and with the intake,
+   from another OpMode) and watch the events: one +1 per ball, one −1 per ball
+   leaving with exit counting on, merged > 0 when two sensors see one ball.
+5. Copy the times into `BallSensors` (**UNVERIFIED** until checked in matches).
 
 ---
+
+## V2ExitSensorSetup ("Tune: V2 Exit Sensor Setup")
+
+> **TUNING ONLY.** Compiles; source-text tested (`BallSensorsTest`); **NOT
+> verified on hardware.** Uses a Dashboard `@Config` field only.
+
+One-time setup of the **Brushland Labs Color Rangefinder** exit sensors over
+I2C. Contains the team-provided `ColorRangefinder` helper as a package-private
+class in the same file (credit comment and the docs link
+https://docs.brushlandlabs.com kept). No drivetrain, no mechanisms.
+
+**It never writes on its own.** It writes only when you press **Cross**, and then
+prints exactly what was written (register and bytes). It shows each sensor's
+**own distance reading over I2C** in mm, so you can pick the threshold.
+
+| Control | Action |
+|---|---|
+| Dpad left / right | Select `exitSensor1..4` (only names found as REV Color Sensor V3) |
+| Cross | Write **Pin 0 = digital, DISTANCE 0..`PIN0_MAX_DISTANCE_MM`** ("ball present" when closer) |
+
+`PIN0_MAX_DISTANCE_MM` is a Dashboard field, default **NaN = Cross does nothing**
+(refused, and the reason is shown). It must be > 0 and ≤ 100 mm (the helper's
+distance range). Pin 1 is unused for now and is never written.
+
+**Procedure (once per sensor):**
+1. Plug the sensor into an **I2C port** and configure it there as
+   **"REV Color Sensor V3"** named `exitSensorN` (default I2C address **0x52**,
+   so one sensor per I2C bus). A separate setup configuration file is easiest.
+2. Run **Tune: V2 Exit Sensor Setup**. Hold a ball where it passes and read the
+   mm value; set `PIN0_MAX_DISTANCE_MM` on Dashboard a little above it (and
+   below the empty reading).
+3. Press **Cross** once and check the printed write.
+4. **Move the cable to a digital port** and configure that port's Pin 0 channel
+   as a **Digital Device** named `exitSensorN` (robot configuration). The sensor
+   keeps its setup.
+5. Check it with **Tune: V2 Ball Sensors**.
+6. **Holding the sensor's reset button returns it to I2C mode** (and the address
+   to 0x52) if you need to set it up again.
+
+Notes from the helper (UNVERIFIED here): analog output needs the sensor's
+switch flipped away from the connector side, so for digital leave it in the
+other position; `setDigital` waits 25 ms after each write; its `invertHue`
+returns a negative number for hues below 180 (unused here).
 
 ## V2ShooterDataCollection
 
@@ -460,8 +500,11 @@ recorded). A missing servo shows `WEDGE: not configured (...)`.
 **Names kept in sync.** Names that exist only as strings inside protected files
 are in `Utils/BringUpLogic.ProtectedNames`. `HardwareNamesSyncTest` reads the
 source text of `Drivetrain.java`, `Pinpoint.java`, `Intake.java` and
-`Limelight.java` and fails (naming the file and line) if a name or a drivetrain
-`setDirection` line drifts. Everything else uses the public robot constants.
+`Limelight.java` and fails (naming the file and line) if a name drifts, if a
+drive motor's `setDirection` stops using its own constant (`FL_DIR`, `BL_DIR`,
+`FR_DIR`, `BR_DIR`), or if a constant's declaration no longer has the form the
+Drive Test prints (`FL_DIR = DcMotor.Direction.REVERSE`). The values are read from
+the file, not hardcoded in the test. Everything else uses the public robot constants.
 
 **Common safety:** nothing moves in init; every power cap / speed cap /
 threshold starts **NaN = disabled**; motors run only while a button is **held**,
@@ -471,14 +514,20 @@ Servos send nothing until a start position is typed, then one step per press
 
 ### V2ConfigCheck ("Tune: V2 Config Check")
 
-For each of the **22 names** (checklist §0.1), in its own try/catch, it shows
+For each of the **25 names** (checklist §0.1), in its own try/catch, it shows
 **FOUND / MISSING / WRONG TYPE** (with the actual type) and the expected type.
 **No actuator commands at all** (no `setPower`, `setPosition`, `setDirection`,
-`setMode`). Live readings: motor encoder counts, color sensor distances (in),
-analog encoder volts and raw degrees (`AnalogTurretEncoder.voltsToDegrees`),
-Pinpoint status and raw encoders. Also: found / expected totals (motors, servos,
-I2C, analog, Limelight), the R503 check, and configured names the code doesn't
-use (this list can include hubs and built-in devices).
+`setMode`). Live readings: motor encoder counts, the digital pin level of
+`entryBeam` (LOW = BLOCKED) and of each `exitSensorN` (with its channel compared
+with `BallSensors.EXIT_PIN0_CHANNEL`), analog encoder volts and raw degrees
+(`AnalogTurretEncoder.voltsToDegrees`), Pinpoint status and raw encoders. The
+Prism (`prism`) and the webcam (`Webcam 1`) are only looked up (nothing sent, no
+camera stream). Also: found / expected totals (motors, servos, I2C, analog,
+digital, Limelight, webcam), the R503 check, and configured names the code
+doesn't use (this list can include hubs and built-in devices). A MISSING
+`exitSensorN` is fine when that sensor is not fitted (1 to 4 are supported).
+Ball-count rework: the four REV color sensor names were removed; `entryBeam`,
+`exitSensor1..4`, `prism` and `Webcam 1` were added (22 → 25).
 
 **Limelight:** Triangle calls `start()` (needed for `isConnected()`), Square
 reads `getStatus()` **once** (it is a network request). `stop()` is always
@@ -521,8 +570,12 @@ disabled). Telemetry: each motor's name, direction (as the motor reports it),
 encoder count, power, and its result **by name**.
 
 **Advice order:** a wheel that rolls the wrong way alone → flip **that motor's**
-`setDirection` line (printed exactly) in `robot/Drivetrain.java` (protected: ask
-first), then **re-run the composite test**. If every wheel passes alone but a
+direction constant in `robot/Drivetrain.java` (protected: ask first): the test
+prints the line to set, e.g. `FL_DIR = DcMotor.Direction.REVERSE` (the opposite of
+the direction the motor reports; `V2DriveTest.flipConstantLine`), then **re-run the
+composite test**. `BringUpLogic.DriveCheck.flipLine` / `Results.motorAdvice` still
+build the old `setDirection(DcMotor.Direction.X)` form but V2DriveTest no longer
+prints it for a BACKWARD wheel. If every wheel passes alone but a
 composite test fails → the cause is the **signs inside `Drivetrain.drive()`**
 (protected: ask first). The stick-forward signs (fl +, bl −, fr −, br +) are
 copied from `drive()` in `BringUpLogic.DriveCheck.FORWARD_SIGNS`.
@@ -697,3 +750,102 @@ deviation, and the calibration message, sample count and paste lines.
 **Caveats:** watch the FPS and the Control Hub loop time. Manual exposure may be
 refused by the camera (the note says so). Only POLLEN can ever be found, because
 the camera can't see colour (G408, see `Vision/README.md`).
+
+## V2LedTuning
+
+**TUNING ONLY.** goBILDA Prism status LEDs (`robot/PrismLeds`). **LEDs only**: no
+drivetrain, no mechanism, **no Dashboard** (a unit test checks this). Runs in INIT
+and after Start (LEDs are not an actuator). LEDs go off (black) when it stops.
+Compiles; **NOT verified on hardware.**
+
+| Control (gamepad 1) | Action |
+|---|---|
+| Dpad right / left | Next / previous state from `LedStatus.examples()` (13 states: OFF, idle and not-configured for both alliances, INTAKE 1-3, FULL, SHOOT, READY, OVERRIDE, FAULT) |
+| Dpad up / down | Brightness ±10, from 0 up to the `PrismLeds.BRIGHTNESS` cap (50) |
+| Square | Start / stop the **one-minute loop-time test** |
+
+**Telemetry:** Prism status (`not configured (prism)` if missing), `LED_COUNT` in
+the code vs `getNumberOfLEDs()` from the device, the current state, brightness, the
+**result of the last I2C send** (OK / FAILED with the error, and its time in ms),
+the total sends, and the loop test.
+
+**Loop-time test (the cost of the Prism):** for 60 s the state changes every
+1 s (`AUTO_CYCLE_SEC`, 1 Hz: under the 5 Hz limit). It records the loop count,
+mean and max loop time, and the number of sends with their mean and max time.
+Compare the mean loop time with the max send time: in TeleOp a send only
+happens when the state changes (at most every 0.25 s).
+
+**Steps:** robot on blocks; check every state's colour and fill; check that
+`getNumberOfLEDs()` matches `LED_COUNT` (24, UNVERIFIED); pick a brightness that
+drivers can see without glare (write it down: `PrismLeds.BRIGHTNESS` is the
+cap); run the loop test and write the numbers in `BUILD_DAY_CHECKLIST.md` A.7.
+Don't press the Dpad fast: manual presses aren't rate-limited (R202.J, 5 Hz).
+
+## V2FieldCentricTest ("Tune: V2 Field Centric")
+
+**TUNING ONLY, drivetrain only.** The match drivetrain stays **robot-centric**; this test only
+lets you compare. It is NOT wired into V2TeleOp. No FTC Dashboard. Compiles; the rotation math
+is unit-tested (`Utils/FieldCentricMath`, `FieldCentricMathTest`); source-text tested
+(`FieldCentricAndLowerMechSourceTest`); **NOT verified on hardware.**
+
+How it works: the stick vector is rotated by the **negative** of the heading (gm0 formula,
+`rotX = x·cos(−h) − y·sin(−h)`, `rotY = x·sin(−h) + y·cos(−h)`), then the **existing**
+robot-centric `Drivetrain.drive(y, x, rx)` is called. `Drivetrain` is not changed.
+
+Heading source (shown on telemetry):
+1. **Pinpoint** (`robot/Pinpoint`, public API only) if `pinpoint` is in the configuration.
+   `Pinpoint.init()` resets its position and IMU, so keep the robot **still during INIT**.
+2. Otherwise the **Control Hub IMU** (`IMU_NAME = "imu"`, UNVERIFIED), but only if
+   `IMU_LOGO` and `IMU_USB` are set. Both are **null (unset)** today.
+3. Otherwise **NONE**: field-centric **refuses to run** (zero motion, `FIELD-CENTRIC REFUSED`
+   on telemetry). Robot-centric still works.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `POWER_SCALE` | 0.3 | Stick scale (UI choice for a slow test, not a robot value). Invalid = no motion. |
+| `IMU_NAME` | `"imu"` | UNVERIFIED (SDK default name; not in V2ConfigCheck's list). |
+| `IMU_LOGO`, `IMU_USB` | null | Control Hub mounting, UNVERIFIED / unset = IMU not used. |
+
+Controls (gamepad 1): left stick = drive / strafe, right stick X = turn (as V2 Drive Only).
+**Triangle = zero the heading** (stores the current heading as an offset; the hardware is
+**never** reset by this button). **Cross = toggle FIELD / ROBOT-centric** (starts in FIELD).
+Telemetry: mode, heading in degrees (zeroed), heading offset, source, scale, the `drive()` values.
+
+What to check (robot on the floor, open space, hand on STOP, after B.1 passes):
+- [ ] Point the robot at "forward", press **Triangle**: heading reads ~0.
+- [ ] FIELD mode, push the left stick forward: the robot drives forward.
+- [ ] Turn the robot ~90° (right stick or by hand): heading reads about ±90. Push forward again:
+      the robot must still move toward the **original** forward (it strafes).
+- [ ] Turning left (CCW) should make the heading go **positive**. If it goes negative, or the robot
+      moves the wrong way after turning, the heading sign is wrong for this formula: write it down,
+      don't patch it here.
+- [ ] Cross to ROBOT mode: forward is the robot's own front again (compare).
+
+## V2LowerMechTest ("Tune: V2 Lower Mechanisms")
+
+**TUNING ONLY, DELETABLE** (a quick hand test; nothing depends on it). Intake motor, transfer motor
+and the two flower-wedge servos **only**: no drivetrain, turret, shooter, vision or LEDs (checked by
+`FieldCentricAndLowerMechSourceTest`). No FTC Dashboard. Compiles; **NOT verified on hardware.**
+
+Uses the existing names (`intake` via `BringUpLogic.ProtectedNames.INTAKE`, `TransferMotor.NAME`,
+`Wedge.LEFT_NAME` / `RIGHT_NAME`) and copies their wiring (intake: no direction, as `robot/Intake`;
+transfer: `TransferMotor.DIRECTION`; wedge: `Wedge.LEFT_DIRECTION` / `RIGHT_DIRECTION`). Each device
+is optional: a missing one shows `not configured, skipped`. Nothing moves in INIT (G403).
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `POWER_CAP` | 0.3 | UNVERIFIED placeholder (low UI choice). Invalid = motors send 0. |
+| `TRIGGER_THRESHOLD` | 0.5 | Trigger counts as held above this. |
+| `SERVO_STEP` | 0.01 | Wedge step per press. |
+| `LEFT_START_POS`, `RIGHT_START_POS` | NaN | Where each wedge servo **physically** is now. NaN = that servo is locked (no guessed jump). |
+
+Controls (gamepad 1, after Start):
+- Hold **RB** = intake forward, hold **LB** = intake reverse (release = stop, both = stop).
+- Hold **RT** = transfer forward, hold **LT** = transfer reverse.
+- **Dpad up / down** = both wedge servos ± `SERVO_STEP` (one step per press, position on telemetry).
+- **Dpad left / right** = wedge to the **saved** UP / DOWN positions in `robot/Wedge` (checked with
+  `WedgeLogic.outputFor`), only if saved; all four are NaN today, so nothing is sent.
+
+What to check: each motor runs only while its button is held and stops on release; + moves balls
+in / toward the shooter (else note it, see `BUILD_DAY_CHECKLIST.md` B.2 / B.3); the wedge moves a
+small step per press and never hits a stop. Per-side wedge trim and paste lines: use **Tune: V2 Wedge**.

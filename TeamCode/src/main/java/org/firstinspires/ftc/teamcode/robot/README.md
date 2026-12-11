@@ -12,11 +12,12 @@ one copy, which you get through a static field or method instead of `new`.
 | `TurretHardware.AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
 | `Intake` | `Intake.INSTANCE` | **Copied unchanged** from the old robot (Stage E Part 2). Name `intake` UNVERIFIED on V2. Used by `teleop/V2TeleOp`. |
 | `IntakeHardware.TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
-| `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 color sensors (4).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2BallSensorTuning`. |
+| `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 digital ball sensors** (ball-count rework): entry beam `entryBeam` + 1 to 4 exit sensors `exitSensor1..4`, read as digital channels (no I2C). The four REV Color Sensor V3 are removed. Compiles; pure parts unit-tested (`BallSensorsTest`); **NOT verified on hardware.** Used by `teleop/V2TeleOp`, `tuning/V2BallSensorTuning`, `tuning/V2ConfigCheck`. |
 | `ShooterHardware.Flywheel` | `Flywheel.INSTANCE` | **V2 flywheel (2 motors).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `ShooterHardware.Hood` | `Hood.INSTANCE` | **V2 hood servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (limits are NaN). Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `IntakeHardware.Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
 | `Wedge` | `Wedge.INSTANCE` | **V2 flower wedge (2 servos, mirrored).** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp` and `tuning/V2WedgeTuning`. |
+| `PrismLeds` | `new PrismLeds()` (**not** a singleton) | **Status LEDs (goBILDA Prism, I2C).** Compiles; tested with the real vendor driver on a fake I2C client; **NOT verified on hardware.** Used by `teleop/V2TeleOp` (optional) and `tuning/V2LedTuning`. |
 
 Singletons keep their state between OpModes for as long as the app is running,
 so always call the class's init method at the start of every OpMode.
@@ -279,48 +280,76 @@ One motor that moves balls from the intake up to the magazine.
   `stop()` = `setDir(0)`. `getLastPower()`, `isPowerSet()`.
 - `powerFor(dir, power)` is the pure helper, unit-tested in `TransferMotorTest`.
 
-### BallSensors (in `IntakeHardware.java`)
-Four **REV Color Sensor V3** (configure them as "REV Color Sensor V3"): two
-(A, B) at the intake entry and two at the top of the magazine (Stage E1;
-placement UNVERIFIED until built). Indexes `ENTRY_A = 0`, `ENTRY_B = 1`,
-`TOP_A = 2`, `TOP_B = 3`; `NAMES[i]` gives the config name.
+### BallSensors (in `IntakeHardware.java`) — digital, ball-count rework
+The four REV Color Sensor V3 are **removed** (design change from the team; Luke
+built the intake). Counting now uses digital sensors only; the counting rules are
+`Utils/IntakeLogic.BallCounter` (see [`Utils/README.md`](../Utils/README.md)).
+
+- **Entry:** one **Pololu Digital Distance Sensor v2, 5 cm** (item 5460) at the
+  intake entry. Digital output, **ACTIVE-LOW: pin low = object within 5 cm**
+  (the 5 cm range is fixed by the part). Configure as a **Digital Device** named
+  `entryBeam`.
+- **Exit:** **1 to 4 Brushland Labs Color Rangefinders** at the top of the
+  magazine, counting balls that **leave** the robot. How many are fitted is
+  UNVERIFIED: missing names are skipped. Each is set up **once over I2C** with
+  **Tune: V2 Exit Sensor Setup** (`tuning/`), then moved to a **digital port** and
+  read there: **Pin 0 = ball present** (distance below the written threshold),
+  Pin 1 unused for now. Configure the Pin 0 channel as a **Digital Device** named
+  `exitSensor1` … `exitSensor4`.
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `SENSOR1_NAME` | `intakeColorSensor` | Entry A; counts balls. UNVERIFIED (existing name) |
-| `SENSOR1B_NAME` | `intakeColorSensor2` | Entry B. UNVERIFIED |
-| `SENSOR2_NAME` | `magazineColorSensor` | Top A; detects empty. UNVERIFIED (existing name) |
-| `SENSOR2B_NAME` | `magazineColorSensor2` | Top B. UNVERIFIED |
-| `SENSOR1_THRESHOLD_IN`, `SENSOR2_THRESHOLD_IN` | **NaN** | "Ball present" when the **combined** distance ≤ threshold, inches. One threshold per position, shared by its A and B sensors. Pick with **Tune: V2 Ball Sensors** (`tuning/`). |
-| `COMBINE_MODE` | `ANY` | How A and B are combined (`Utils/IntakeLogic.SensorPairCombiner`). ANY = either sees a ball; ALL = both must. Team default, UNVERIFIED |
-| `IGNORE_INVALID` | `true` | A missing or dead sensor falls back to the other one at its position. UNVERIFIED |
-| `GAIN` | **NaN** | NaN = `setGain` is never called (sensor default). The old robot used 2, **reference only**. |
+| `ENTRY_NAME` | `entryBeam` (Digital Device) | UNVERIFIED |
+| `EXIT_NAMES` | `exitSensor1` … `exitSensor4` (Digital Device) | UNVERIFIED; fit 1 to 4 |
+| `ENTRY_ACTIVE_LOW` | `true` | Pololu 5460: pin low = detected (product description, as given by the team) |
+| `EXIT_ACTIVE_LOW` | `false` | Brushland Pin 0 polarity. **UNVERIFIED**: check with **Tune: V2 Ball Sensors** |
+| `EXIT_PIN0_CHANNEL` | `UNVERIFIED` (`EVEN` / `ODD`) | **The one constant** for which channel of a digital port carries Pin 0. The SDK binds a name to a channel in Configure Robot, so code cannot pick the channel; Config Check and Ball Sensors tuning compare each `exitSensorN`'s channel with this and warn |
+| `ENTRY_DEBOUNCE_SEC` | **NaN** | Beam blocked this long = one ball |
+| `ENTRY_MIN_CLEAR_SEC` | **NaN** | Beam clear this long between two balls |
+| `ENTRY_STUCK_SEC` | **NaN** | Beam blocked longer = stuck fault (NaN = no check) |
+| `EXIT_DEBOUNCE_SEC` | **NaN** | Exit pin must hold a state this long |
+| `EXIT_MERGE_WINDOW_SEC` | **NaN** | Two exit sensors within this window = one ball |
+| `DRIFT_FIX_SEC` | **NaN** | Count 0 but an exit sensor sees a ball this long → count 1 |
 
-- `init(HardwareMap)`: gets **each of the 4 sensors in its own try/catch**, so a
-  missing sensor only makes **its** reading NaN and never disables the others.
-  With `IGNORE_INVALID`, the other sensor at that position takes over; if both
-  are missing, the controller shows `SENSOR_UNCONFIGURED`. It never throws for a
-  missing sensor, and it moves nothing.
-- `update()`: call once per loop. Reads **distance only** (inches), one I2C
-  read per present sensor.
-- `getDistanceIn(i)`: NaN if that sensor is missing. `isPresent(i)`, `getError(i)`.
-- `getEntry()` / `getTop()`: that position's A and B combined with
-  `COMBINE_MODE` / `IGNORE_INVALID`. The result's `distIn` goes to the
-  controller's `sensor1DistIn` / `sensor2DistIn`.
-- `readHsv(0..3, float[3])`: hue / saturation / value, for tuning.
-- With only the two existing sensors configured (B sensors missing), the
-  behavior is exactly as before Stage E1 (unit-tested in `SensorPairCombinerTest`).
-- **SDK facts (from the SDK 12 source):** `getDistance()` always returns
-  **0.25–6.0 in**, and **6.0** when it sees nothing. The SDK says accuracy
-  depends on the surface and should be checked by experiment.
+All times are UNVERIFIED; **NaN = that rule does nothing** (with the entry times
+NaN the count is "unavailable" and V2 TeleOp runs the intake manually only).
+`counterConfig()` builds the `BallCounter.Config` from them (V2 TeleOp uses it;
+the tuning OpMode starts from the same values).
 
-**I2C note (UNVERIFIED until wired):** every REV Color Sensor V3 has the same
-fixed I2C address, so **each of the 4 sensors needs its own I2C bus (port)**;
-two V3 on one bus won't work. The Control Hub has 4 I2C buses. The Pinpoint is
-also I2C but has a different address, so it can share a bus with one color
-sensor (check this when wiring). Each present sensor adds one I2C read per
-loop: **measure the loop time on the robot with all 4 sensors** (`Loop (ms)` in
-V2 TeleOp and in the tuning OpMode) before trusting the debounce times.
+- `init(HardwareMap)`: gets **each device in its own try/catch**; a missing one
+  is skipped (shown as missing), **never thrown**. Sets each channel to INPUT
+  (pin direction, not an actuator).
+- `update()`: once per loop, `getState()` on each present channel. **No I2C in the
+  loop** (a Brushland I2C read takes about 7 ms). Digital inputs are part of the
+  hub's bulk read, so the reads are served from the bulk cache **if** bulk
+  caching is on (V2 TeleOp does not turn it on today; see the root README). A
+  read that throws marks that device missing.
+- `fill(BallCounter.Readings)`: decoded "detected" states for the counter;
+  missing devices are "unavailable".
+- `isEntryPresent()`, `getEntryPinHigh()`, `isExitPresent(i)`, `getExitPinHigh(i)`,
+  `exitsFound()`, `get…ConnectionInfo()`, `get…Error()` for telemetry.
+- `pin0ChannelCheck(info, expected)`: pure, unit-tested; reads the channel from
+  the SDK connection info (`"…; digital port N"`).
+
+**Wiring notes (UNVERIFIED until wired):**
+- **Cable mismatch:** the Pololu sensor uses a **JST SH** connector (as given by
+  the team; check the part you received), the REV hub uses **JST PH**: an
+  **adapter cable is needed**. Check the Pololu supply voltage against the hub's
+  digital port before powering it.
+- Each REV digital port has **two channels**. A Brushland sensor drives Pin 0 and
+  Pin 1 onto those two channels; which one is Pin 0 is UNVERIFIED (record it in
+  `EXIT_PIN0_CHANNEL`). If an `exitSensorN` never changes with a ball in front of
+  it, it is probably configured on the Pin 1 channel: move it to the other
+  channel of that port in Configure Robot.
+- **Brushland I2C-then-digital:** plug into an **I2C** port and configure as
+  "REV Color Sensor V3" (default address 0x52) only for the one-time setup, then
+  move the cable to a **digital** port. **Holding the sensor's reset button
+  returns it to I2C mode.** The ported helper notes that analog output needs the
+  sensor's switch flipped away from the connector side; we use digital, so leave
+  it in the digital position (check the Brushland docs, https://docs.brushlandlabs.com).
+- An unplugged digital input normally reads high, which for the active-low
+  entry beam means "clear": a pulled cable is **not** detectable as missing.
+  Config Check shows the live pin level; check it with a hand in front.
 
 ### Gate (in `IntakeHardware.java`)
 One servo that blocks balls.
@@ -343,11 +372,12 @@ One servo that blocks balls.
   that yet.
 
 ### Open assumptions (all UNVERIFIED)
-- Names `intake`, `transfer`, `intakeColorSensor`, `intakeColorSensor2`,
-  `magazineColorSensor`, `magazineColorSensor2`, `gate`.
-- 4 sensors (two per position), their placement and I2C wiring.
+- Names `intake`, `transfer`, `entryBeam`, `exitSensor1` … `exitSensor4`, `gate`.
+- How many exit sensors (1 to 4), their placement and digital wiring; which
+  channel is Pin 0; the Brushland Pin 0 polarity.
 - Intake direction (fixed by the copied file), transfer direction and `POWER`.
-- Both position thresholds, the gain, `COMBINE_MODE` and `IGNORE_INVALID`.
+- Every ball-count time (`ENTRY_*`, `EXIT_*`, `DRIFT_FIX_SEC`) and the exit
+  sensors' Pin 0 distance threshold (written with Tune: V2 Exit Sensor Setup).
 - Gate `OPEN_POS` / `CLOSED_POS`.
 
 ---
@@ -493,3 +523,40 @@ TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
 - Names, directions, all four positions and `FIRST_PRESS_STATE`.
 - That the two servos are linked. If they are independent, the tuning OpMode
   should move each one on its own; the TeleOp wiring stays the same.
+
+## PrismLeds (status LEDs; `PrismLeds.java`)
+
+Drives the **goBILDA Prism RGB LED Driver** over **I2C only (never PWM)** with the
+vendor driver in `Prism/` (copied unchanged). Compiles; unit-tested with the real
+vendor driver on a fake I2C client (`PrismLedsTest`) and by source text
+(`PrismLedsSourceTest`); **NOT verified on hardware.** No Dashboard.
+
+| Constant | Value | Status |
+|---|---|---|
+| `NAME` | `"prism"` | **UNVERIFIED** config name (the vendor example uses the same). Device type: goBILDA® Prism RGB LED Driver. |
+| `LED_COUNT` | 24 (4 strips × 6 LEDs) | **UNVERIFIED** |
+| `BRIGHTNESS` | 50 (vendor scale 0..100) | UI choice (less glare and current), not measured. Also the cap in the tuning OpMode. |
+
+**Methods:** `init(hardwareMap)` (gets the device, reads `getNumberOfLEDs()` once;
+**never throws**: missing = `NOT_CONFIGURED`), `show(LedStatus.State)` (**sends only
+if the state differs from the last one sent**; returns true if it sent), `off()`
+(black; sends only if not already off), `setBrightness(int)` (tuning, capped),
+`describe()` (telemetry text), getters for the status, error, device LED count,
+last state, send count, last send time (ms) and result.
+
+**What one send does:** `clearAllAnimations()`, then one `Solid` (steady) or
+`Blink` (slow blink, `LedStatus.SLOW_BLINK_HZ`, off half the period) animation on
+`LAYER_0` from LED 0 to `lit − 1`, where `lit = round(fill × LED_COUNT)`. The
+blinking runs on the Prism itself, so no I2C traffic is needed to keep blinking.
+
+**Errors:** an I2C exception gives status `ERROR` and never throws. The state is
+still remembered, so a failing device is **not retried every loop**; the next
+different state is tried again.
+
+**Colours** (`colourOf`, UI choice): FAULT orange, OVERRIDE white, READY green,
+SHOOT yellow, FULL purple, INTAKE cyan, IDLE / NOT_CONFIGURED in the alliance colour
+(blue / red), OFF black. The alliance colour is a hint only, **never the alliance
+marker** (R402.E).
+
+**I2C:** the Prism is a 6th I2C device. The vendor driver sets its bus to 400 kHz.
+See `BUILD_DAY_CHECKLIST.md` (0.1, A.7) for wiring and the bus question.

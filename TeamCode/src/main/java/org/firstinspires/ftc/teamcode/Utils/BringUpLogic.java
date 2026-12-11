@@ -305,11 +305,30 @@ public final class BringUpLogic {
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    public enum Kind { MOTOR, CRSERVO, SERVO, COLOR_V3, PINPOINT, ANALOG, LIMELIGHT }
+    /**
+     * COLOR_V3 is no longer in the config check (the REV Color Sensor V3 were removed); kept so the
+     * Tally stays general. DIGITAL = a Digital Device channel; PRISM = goBILDA Prism (I2C); WEBCAM = USB.
+     */
+    public enum Kind { MOTOR, CRSERVO, SERVO, COLOR_V3, PINPOINT, ANALOG, LIMELIGHT, DIGITAL, PRISM, WEBCAM }
 
     public enum Presence { FOUND, MISSING, WRONG_TYPE }
 
-    /** Counts by kind; servos = SERVO + CRSERVO; I2C = COLOR_V3 + PINPOINT. */
+    /**
+     * The channel number at the end of a REV digital channel's connection info, "...; digital port N"
+     * (SDK 12.0 DigitalChannelImpl.getConnectionInfo()), or -1 if it is not in that form.
+     */
+    public static int digitalChannel(String connectionInfo) {
+        if (connectionInfo == null) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("digital port (\\d+)\\s*$").matcher(connectionInfo);
+        if (!m.find()) return -1;
+        try {
+            return Integer.parseInt(m.group(1));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Counts by kind; servos = SERVO + CRSERVO; I2C = COLOR_V3 + PINPOINT + PRISM. */
     public static final class Tally {
         private final EnumMap<Kind, Integer> counts = new EnumMap<>(Kind.class);
 
@@ -325,8 +344,10 @@ public final class BringUpLogic {
         public int get(Kind k) { return counts.get(k); }
         public int motors() { return get(Kind.MOTOR); }
         public int servos() { return get(Kind.SERVO) + get(Kind.CRSERVO); }
-        public int i2c() { return get(Kind.COLOR_V3) + get(Kind.PINPOINT); }
+        public int i2c() { return get(Kind.COLOR_V3) + get(Kind.PINPOINT) + get(Kind.PRISM); }
         public int analog() { return get(Kind.ANALOG); }
+        public int digital() { return get(Kind.DIGITAL); }
+        public int webcam() { return get(Kind.WEBCAM); }
         public int limelight() { return get(Kind.LIMELIGHT); }
         public int total() {
             int t = 0;

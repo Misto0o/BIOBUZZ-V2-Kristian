@@ -65,17 +65,55 @@ public class HardwareNamesSyncTest {
 
     @Test
     public void drivetrainSetDirectionLines() throws IOException {
-        // The Drive Test prints a flip line per field; each field must have exactly one setDirection line.
-        for (String field : DriveCheck.FIELD_NAMES) {
-            List<String> l = lines("robot/Drivetrain.java");
-            Pattern p = Pattern.compile(Pattern.quote(field) + "\\.setDirection\\(DcMotor\\.Direction\\.(FORWARD|REVERSE)\\);");
+        // Drivetrain.java sets each direction from its own constant (FL_DIR, BL_DIR, FR_DIR, BR_DIR) and
+        // the Drive Test prints a constant line to flip. Each field must have exactly one
+        // "field.setDirection(ITS_CONSTANT);" line, and each constant exactly one declaration holding
+        // FORWARD or REVERSE, written in the same form the Drive Test prints.
+        String rel = "robot/Drivetrain.java";
+        List<String> l = lines(rel);
+        for (int i = 0; i < 4; i++) {
+            String field = DriveCheck.FIELD_NAMES[i];
+            String constant = V2DriveTest.DIR_CONSTANTS[i];
+            String name = ProtectedNames.DRIVE[i];
+
+            expectOne(rel, Pattern.compile(Pattern.quote(field) + "\\.setDirection\\(\\s*(\\w+)\\s*\\);"),
+                    constant, field + " setDirection constant");
+
+            Pattern decl = Pattern.compile("\\b" + Pattern.quote(constant)
+                    + "\\s*=\\s*DcMotor\\.Direction\\.(FORWARD|REVERSE)\\s*;");
+            String value = null;
             int count = 0;
-            for (String s : l) if (p.matcher(s).find()) count++;
-            if (count != 1) {
-                fail("robot/Drivetrain.java: expected exactly 1 line '" + field
-                        + ".setDirection(DcMotor.Direction.X);', found " + count);
+            for (int n = 0; n < l.size(); n++) {
+                Matcher m = decl.matcher(l.get(n));
+                if (m.find()) {
+                    count++;
+                    value = m.group(1);
+                    String printed = V2DriveTest.directionConstantLine(name, value);
+                    if (!l.get(n).contains(printed)) {
+                        fail(rel + " line " + (n + 1) + " does not contain the Drive Test's line \"" + printed
+                                + "\" (the printed format drifted from the file)");
+                    }
+                }
             }
+            if (count != 1) {
+                fail(rel + ": expected exactly 1 line '" + constant + " = DcMotor.Direction.X;', found " + count);
+            }
+            String opposite = "FORWARD".equals(value) ? "REVERSE" : "FORWARD";
+            assertEquals(constant + " = DcMotor.Direction." + opposite, V2DriveTest.flipConstantLine(name, value));
         }
+    }
+
+    @Test
+    public void driveTestAdvicePrintsConstantLine() {
+        DriveCheck.Results r = new DriveCheck.Results();
+        r.recordMotor("fr", DriveCheck.Verdict.BACKWARD);
+        String advice = V2DriveTest.motorAdvice(r, "fr", "FORWARD");
+        org.junit.Assert.assertTrue(advice, advice.contains("FR_DIR = DcMotor.Direction.REVERSE"));
+        org.junit.Assert.assertTrue(advice, advice.contains("re-run the COMPOSITE"));
+        org.junit.Assert.assertFalse("old setDirection format printed: " + advice, advice.contains(".setDirection("));
+        assertEquals("not run", V2DriveTest.motorAdvice(r, "fl", "FORWARD"));
+        r.recordMotor("fl", DriveCheck.Verdict.FORWARD);
+        assertEquals("OK (rolls the robot forward)", V2DriveTest.motorAdvice(r, "fl", "REVERSE"));
     }
 
     @Test
@@ -99,10 +137,16 @@ public class HardwareNamesSyncTest {
                 ProtectedNames.LIMELIGHT, "Limelight name");
     }
 
+    /**
+     * Ball-count rework (intentional change): the 4 REV Color Sensor V3 names (I2C) were removed and
+     * entryBeam + exitSensor1..4 (digital), prism (I2C) and "Webcam 1" were added: 22 -> 25 names,
+     * I2C 5 -> 2 (pinpoint + prism), digital 0 -> 5, webcam 0 -> 1. Motors, servos, analog and
+     * Limelight are unchanged.
+     */
     @Test
     public void configCheckTable() {
         V2ConfigCheck.Entry[] e = V2ConfigCheck.ENTRIES;
-        assertEquals(22, e.length);
+        assertEquals(25, e.length);
         String[] names = new String[e.length];
         BringUpLogic.Tally t = new BringUpLogic.Tally();
         for (int i = 0; i < e.length; i++) {
@@ -112,8 +156,20 @@ public class HardwareNamesSyncTest {
         assertNull("duplicate name", BringUpLogic.firstDuplicate(names));
         assertEquals(8, t.motors());
         assertEquals(7, t.servos());
-        assertEquals(5, t.i2c());
+        assertEquals(2, t.i2c());
         assertEquals(1, t.analog());
         assertEquals(1, t.limelight());
+        assertEquals(5, t.digital());
+        assertEquals(1, t.webcam());
+        assertEquals(0, t.get(BringUpLogic.Kind.COLOR_V3));
+        java.util.List<String> l = java.util.Arrays.asList(names);
+        for (String n : new String[]{"entryBeam", "exitSensor1", "exitSensor2", "exitSensor3", "exitSensor4",
+                "prism", "Webcam 1"}) {
+            org.junit.Assert.assertTrue("config check must list " + n, l.contains(n));
+        }
+        for (String n : new String[]{"intakeColorSensor", "intakeColorSensor2", "magazineColorSensor",
+                "magazineColorSensor2"}) {
+            org.junit.Assert.assertFalse("removed REV sensor still listed: " + n, l.contains(n));
+        }
     }
 }

@@ -4,7 +4,7 @@ Driver-controlled OpModes.
 
 | OpMode (Driver Station name) | Class | Status |
 |---|---|---|
-| **V2 TeleOp** (group `V2`) | `V2TeleOp` | Drive, odometry, V2 turret, intake / transfer / gate, shooter and flower wedge wiring. Compiles; logic unit-tested; **not yet tested on the robot.** |
+| **V2 TeleOp** (group `V2`) | `V2TeleOp` | Drive, odometry, V2 turret, intake / transfer / gate, shooter, flower wedge and optional status LEDs (Prism) wiring. Compiles; logic unit-tested; **not yet tested on the robot.** |
 | **V2 Drive Only** (group `V2`) | `V2DriveOnly` | Drivetrain only, for the first drive test. Compiles; source-text test (`V2DriveOnlySourceTest`); **not run on the robot.** |
 
 ---
@@ -58,8 +58,8 @@ reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 
 > **First tests on blocks: two things move without a button (review R6, R8).**
 > - **The intake will run by itself once the ball sensors are tuned.** As soon
->   as `BallSensors.SENSOR1_THRESHOLD_IN` and the two counter debounces
->   (`PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`) are set, INTAKE mode means
+>   as `entryBeam` is configured and `BallSensors.ENTRY_DEBOUNCE_SEC` and
+>   `ENTRY_MIN_CLEAR_SEC` are set, INTAKE mode means
 >   intake = 1 (`Intake` `POWER_ON` = 1.0, full power) and transfer = +1 **with
 >   no button held, from the first loop after Start**, until 4 balls are counted.
 >   That is the design (`INTAKING`), but it surprises people. Do the first run
@@ -77,7 +77,7 @@ reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 `Utils/Aliance`, `Utils/RobotMode`, `Utils/TurretAiming.HiveTargets`,
 `Utils/TurretAiming.TurretTargetSelector`, `Utils/TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
 `robot/Intake`, `robot/IntakeHardware.TransferMotor`, `robot/IntakeHardware.Gate`, `robot/IntakeHardware.BallSensors`,
-`Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.SensorPairCombiner`,
+`Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.BallCounter`,
 `robot/ShooterHardware.Flywheel` / `Hood`, `Utils/ShooterLogic` (`DistanceTable`,
 `ShotTables`, `FlywheelController`, `HoodSelector`), `Utils/TurretAiming.TurretAim` (distance),
 `robot/Wedge`, `Utils/WedgeLogic` (flower wedge, Stage H).
@@ -87,8 +87,8 @@ their code is from the old robot and doesn't match V2 hardware.
 **Hardware-map names used:** `fl`, `bl`, `fr`, `br` (drive motors), `pinpoint`,
 and the turret's **UNVERIFIED placeholders** `turretServoA`, `turretServoB`,
 `turretServoC`, `turretAbsEncoder`, and the intake path's **UNVERIFIED
-placeholders** `intake`, `transfer`, `gate`, `intakeColorSensor`,
-`intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2`, and the shooter's
+placeholders** `intake`, `transfer`, `gate`, `entryBeam`, `exitSensor1` …
+`exitSensor4` (digital; fit 1 to 4), and the shooter's
 **UNVERIFIED placeholders** `shoot1`, `shoot2`, `hood`, and the wedge's `wedgeLeft`, `wedgeRight` (see `robot/README.md`). If any of these are missing
 from the configuration, that part shows "not configured" and the OpMode still
 runs and drives.
@@ -105,13 +105,13 @@ runs and drives.
 | Running | Right bumper | Toggle mode INTAKE ↔ SHOOT (once per press). SHOOT also spins the flywheel; one rumble when it is READY. |
 | Running | Left bumper | Toggle which HIVE CELL is up for **our** alliance (once per press) |
 | Running | Dpad up | Reset pose to the alliance corner (once per press, see below) |
-| Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake, and (review Run 4) balls passing the entry sensor **are counted** there too (same debounces); it is **not** stopped at 4 in SHOOT. In INTAKE it only matters while sensor 1 is unset (then the intake runs only while held). |
+| Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake, and (review Run 4) balls passing the entry sensor **are counted** there too (same debounces); it is **not** stopped at 4 in SHOOT. In INTAKE it only matters while the count is unavailable (entry beam missing or its times unset) (then the intake runs only while held). |
 | Running | **Left trigger** (hold) | Intake reverse, only while held. **Does not reset the count** (review Run 3, R5): each ball pushed back out past the entry sensor counts down by 1 (floor 0). |
 | Running | **Circle** (hold) | Transfer reverse, only while held. **Never changes the count** (review Run 3, R5). |
-| Running | **Square** (hold) | Feed: runs the transfer in SHOOT when sensor 2 is unset |
+| Running | **Square** (hold) | Feed: runs the transfer in SHOOT when no exit sensor is found or `EMPTY_DEBOUNCE_SEC` is unset |
 | Running | **Triangle** | Reset the ball count to 0 (once per press). Telemetry then shows `count reset: balls may still be held, G407` until the magazine is next confirmed empty (`EMPTIED`). |
 | Running | **Dpad right** | Toggle the flower wedge (once per press, INTAKE and SHOOT). The first press goes to `Wedge.FIRST_PRESS_STATE` (DOWN = deployed). The drivers chose this button: to change it, edit `WEDGE_BUTTON_LABEL` and `wedgeButton()`. |
-| Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer runs regardless of flywheel READY, sensor 2 and the delays. Release = normal rules (the gate stays latched open until INTAKE). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
+| Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer runs regardless of flywheel READY, the exit sensors and the delays. Release = normal rules (the gate stays latched open until INTAKE). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
 
 ### Corner reset (Dpad up)
 Use this to fix drifted odometry during a match or practice:
@@ -193,46 +193,55 @@ friends); NOT verified on the robot.** The rules and every status are in
 [`Utils/README.md`](../Utils/README.md); the hardware in
 [`robot/README.md`](../robot/README.md).
 
-In short: in **INTAKE** the intake and transfer run until sensor 1 has counted
-4 balls (`FULL`), and the gate is closed. Press Right bumper for **SHOOT**: the
-gate opens (after its delay), the transfer runs until sensor 2 reads empty for
-its debounce time (`EMPTIED`), then the mode switches back to INTAKE by itself
+In short: in **INTAKE** the intake and transfer run until the entry beam has
+counted 4 balls (`FULL`, rule G407), and the gate is closed. Press Right bumper
+for **SHOOT**: the gate opens (after its delay), the transfer runs until the exit
+sensors read empty for its debounce time (`EMPTIED`), then the mode switches back to INTAKE by itself
 and the count resets. A manual switch back to INTAKE keeps the count. Since
 review Run 4 the entry sensor also **counts in SHOOT** (not while a reverse is
 held); the count is reset only by `EMPTIED` and Triangle.
-**The empty check only starts once sensor 2 has seen a ball in this SHOOT
+**The empty check only starts once an exit sensor has seen a ball in this SHOOT
 session** (review Run 3, R14), so balls still on their way up aren't cut off.
-Enter SHOOT with no balls (or with sensor 2 misaimed) and it stays in SHOOT
-until you press Right bumper.
+Enter SHOOT with no balls (or with the exit sensors misaimed) and it stays in
+SHOOT until you press Right bumper.
 
-**Ball sensors (Stage E1):** 4 sensors, two per position. Each position's pair
-is combined into one distance (`BallSensors.getEntry()` / `getTop()`,
-`COMBINE_MODE` ANY by default) and fed to the controller as sensor 1 / sensor 2.
-A missing sensor falls back to the other one at its position.
+**Ball sensors (ball-count rework):** the four REV Color Sensor V3 are removed.
+Counting is `Utils/IntakeLogic.BallCounter`, fed every loop from
+`BallSensors.fill()` (digital reads only, no I2C; guarded with try/catch):
+- **Entry beam** `entryBeam` (Pololu 5 cm, **pin low = detected**): +1 per ball;
+  while the intake reverses (Left trigger), a ball out through the beam is −1.
+- **Exit sensors** `exitSensor1..4` (Brushland, Pin 0): −1 per ball that leaves,
+  **only in SHOOT with the gate open** (or the fire override), so a ball leaving
+  backwards through the intake is not a shot; two sensors seeing one ball = one.
+- Clamped 0..4 (G407). Drift fix: count 0 while an exit sensor holds a ball → 1.
+- Entry beam missing or its times NaN: the count is **UNAVAILABLE** (not zero):
+  `SENSOR_UNCONFIGURED`, manual intake only. Entry beam blocked longer than
+  `ENTRY_STUCK_SEC`: `ENTRY BEAM STUCK BLOCKED` line, entry counting stops, and
+  the LEDs show **FAULT**.
+- Gate logic and "transfer stops in INTAKE when full" are unchanged. The LEDs
+  keep using the count (0 while unavailable; a missing ball sensor shows as
+  NOT_CONFIGURED).
 
-Telemetry: `Loop (ms)`, `Intake status`, `Balls n / 4`, the line
-`count reset: balls may still be held, G407` after a Triangle reset (review Run 3, R5), intake power,
-transfer power, gate, all 4 sensor distances (`Entry A`, `Entry B`, `Top A`,
-`Top B`), and per position the combined distance, combiner status and
-present flag. A missing part shows `INTAKE / TRANSFER / GATE / BALL SENSORS:
-not configured (...)`; a missing color sensor shows `missing`. **Check the
-loop time on the robot with all 4 sensors** (each is one I2C read per loop;
-each needs its own I2C bus, see `robot/README.md`).
+Telemetry: `Loop (ms)`, `Intake status`, `Balls n / 4` (or `UNAVAILABLE ...`),
+the line `count reset: balls may still be held, G407` after a Triangle reset
+(review Run 3, R5), intake power, transfer power, gate, `Entry beam` (BLOCKED /
+clear / missing) and `Exit sensors` (`1:BALL 2:no 3:- 4:-`, `-` = not fitted).
+A missing part shows `INTAKE / TRANSFER / GATE / BALL SENSORS: not configured (...)`.
 
 **Placeholders, all UNVERIFIED** (top of `V2TeleOp` unless noted):
 
 | Placeholder | Value | Meaning |
 |---|---|---|
-| `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC` | NaN | Ball counter debounces |
-| `EMPTY_DEBOUNCE_SEC` | NaN | Sensor 2 must read empty this long. **Must cover the last ball's travel from sensor 2 through the gate into the flywheel** (see the note below) |
+| `BallSensors.ENTRY_DEBOUNCE_SEC`, `ENTRY_MIN_CLEAR_SEC`, `ENTRY_STUCK_SEC`, `EXIT_DEBOUNCE_SEC`, `EXIT_MERGE_WINDOW_SEC`, `DRIFT_FIX_SEC` | NaN | Ball-count times (in `robot/IntakeHardware.BallSensors`). Pick with **Tune: V2 Ball Sensors** |
+| `EMPTY_DEBOUNCE_SEC` | NaN | The exit sensors must read empty this long. **Must cover the last ball's travel from the exit sensors through the gate into the flywheel** (see the note below) |
 | `RUN_ON_SEC` | 0.0 | Transfer run-on after the intake auto-stops |
 | `GATE_OPEN_DELAY_SEC` | 0.0 | Gate delay after entering SHOOT |
 | `TRANSFER_START_DELAY_SEC` | 0.0 | Delay from the gate opening to the transfer starting |
 | `REQUIRE_SHOOTER_READY` | **true** | Gate and transfer wait for flywheel READY. See "Shooter" below. |
 | `FEED_WITHOUT_SHOOTER` | **true** | Stage F5. Shooter motors missing from the config: true = SHOOT feeds without waiting (no-shooter behavior); **false = fail-closed** (never feeds; the fire override still works). Flip to false once the robot is wired. |
 | `TRANSFER_WAITS_FOR_GATE` | true | |
-| `BallSensors.SENSOR1/2_THRESHOLD_IN`, `GAIN` | NaN | Pick with **Tune: V2 Ball Sensors** |
-| `BallSensors.COMBINE_MODE`, `IGNORE_INVALID` | ANY, true | How each sensor pair is combined |
+| `BallSensors.EXIT_ACTIVE_LOW`, `EXIT_PIN0_CHANNEL` | false, UNVERIFIED | Brushland Pin 0 polarity and channel. Check with **Tune: V2 Ball Sensors** |
+| Exit sensor Pin 0 distance (mm) | written to each sensor | Set once with **Tune: V2 Exit Sensor Setup** (not a code constant) |
 | `TransferMotor.POWER` | NaN | Transfer always gets 0 until set |
 | `Gate.OPEN_POS`, `CLOSED_POS` | NaN | Gate sends nothing until set |
 
@@ -293,7 +302,7 @@ intake / transfer / gate → flywheel power → hood), the same method the cycle
 
 > **Empty hold time:** on the `EMPTIED` loop the gate closes and the flywheel gets
 > power 0 on the same loop as the switch to INTAKE. So `EMPTY_DEBOUNCE_SEC` must
-> cover the last ball's travel from sensor 2 through the gate into the flywheel,
+> cover the last ball's travel from the exit sensors through the gate into the flywheel,
 > or the last ball meets a closing gate / stopping flywheel.
 
 **Shooter placeholders, all UNVERIFIED** (top of `V2TeleOp` unless noted):
@@ -314,7 +323,7 @@ intake / transfer / gate → flywheel power → hood), the same method the cycle
 - **Init:** gets the drive motors (BRAKE and directions only, no power), resets
   Pinpoint to 0, 0, 0, gets the turret servos and encoder (directions only,
   no power), gets the intake and transfer motors (**power 0** only), the gate
-  servo (**no position command**), the color sensors, the flywheel motors
+  servo (**no position command**), the digital ball sensors (INPUT mode, reads only), the flywheel motors
   (FLOAT, **power 0** only) and the hood servo (**no position command**), and
   loads the shot tables. **Keep the robot
   still while pressing Init.** Nothing moves during init (match rule G403).
@@ -325,7 +334,7 @@ intake / transfer / gate → flywheel power → hood), the same method the cycle
   init. Because tracking runs every init loop, moving the turret by hand after
   homing is still counted, as long as it moves less than about 28.8° of turret
   (180 encoder degrees) between two loops. It also reads the ball sensors
-  (reads only, all 4) and the flywheel speeds (reads only), and shows them.
+  (digital reads only) and the flywheel speeds (reads only), and shows them.
   No intake, transfer, gate, flywheel or hood commands are sent during init.
 - **Running:** updates Pinpoint, drives, handles the mode, CELL and count-reset
   buttons, computes the shot distance and the flywheel decision (READY),
@@ -354,6 +363,25 @@ and the positions sent to the left / right servos (NaN until sent).
 from the last command**. TeleOp starts `UNKNOWN` and sends nothing until the
 first press. An **Autonomous that deploys the wedge** must hand its state to
 TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
+
+### Status LEDs (Prism, optional)
+
+`robot/PrismLeds` + `Utils/LedStatus`. In init, `leds.init(hardwareMap)` in a
+try/catch (it never throws anyway). In **init_loop and loop**, `updateLeds()`
+builds `LedStatus.Inputs` from values **already in the loop** (mode, ball count,
+`flyOut.ready`, `FIRE_OVERRIDE` status, turret guard and flywheel status,
+alliance, the `...Ok` flags and `Flywheel.isConfigured()`): **no new sensor or I2C
+reads**. The Prism gets an I2C write only when the shown state changes. In stop, `off()`
+(black). LEDs may update during init: they are not an actuator.
+
+**Prism missing:** `updateLeds()` only adds the telemetry line and returns, so the
+robot behaves exactly as before. Any LED exception is caught and never stops the loop.
+
+**Telemetry:** `LEDs: <status>`, e.g. `not configured (prism)` or
+`READY, INTAKE 2/4 (INTAKE, 50%, STEADY), device LEDs 24`.
+
+What each colour means: see `Utils/README.md` (LedStatus) and `robot/README.md`
+(PrismLeds).
 
 ### Gotchas / TODO
 - **Start pose is 0, 0, 0.** TODO: set the real V2 start pose.

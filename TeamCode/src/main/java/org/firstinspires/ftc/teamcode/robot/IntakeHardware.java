@@ -1,23 +1,22 @@
 package org.firstinspires.ftc.teamcode.robot;
 
-import android.graphics.Color;
-
-import com.qualcomm.hardware.rev.RevColorSensorV3;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner;
 
 /**
- * V2 intake-path hardware: transfer motor, ball gate servo, four ball sensors.
+ * V2 intake-path hardware: transfer motor, ball gate servo, digital ball sensors (entry beam + exit sensors).
  * Compiles; NOT verified on hardware. (Intake.java is separate: an unchanged copy.)
  *
  * Merged file (no behavior change): TransferMotor, Gate, BallSensors (Stage E Part 2),
- * each a static nested class. BallSensors extended to 4 sensors in Stage E1.
+ * each a static nested class. BallSensors extended to 4 sensors in Stage E1, then reworked to digital
+ * sensors (entry beam + 1-4 exit sensors) in the ball-count rework.
  */
 public final class IntakeHardware {
 
@@ -145,103 +144,177 @@ public final class IntakeHardware {
     }
 
     /**
-     * V2 ball sensors: four REV Color Sensor V3 (Stage E Part 2, 4 sensors in Stage E1).
-     * Compiles; NOT verified on hardware.
+     * V2 ball sensors, DIGITAL only (ball-count rework, Luke's intake). Compiles; NOT verified on hardware.
+     * The four REV Color Sensor V3 are removed.
      *
-     * Two sensors (A, B) at the intake entry (count balls) and two at the top of the magazine
-     * (detect empty). Each sensor is fetched in its own try/catch: a missing sensor just reads NaN
-     * and never disables the others. This class only reads distances; the two readings per position
-     * are combined by Utils/IntakeLogic.SensorPairCombiner, and "ball present" is decided by
-     * Utils/IntakeLogic.IntakeTransferController using the per-position thresholds below.
-     * Each V3 has the same fixed I2C address, so each needs its own I2C bus (see README).
+     * - Entry: one Pololu Digital Distance Sensor v2, 5 cm (item 5460), configured as a Digital
+     *   Device named ENTRY_NAME. ACTIVE-LOW: pin low = object within 5 cm.
+     * - Exit: 1 to 4 Brushland Labs Color Rangefinders at the top of the magazine, each configured as
+     *   a Digital Device (EXIT_NAMES) on the channel wired to the sensor's Pin 0 ("ball present").
+     *   They are set up once over I2C with "Tune: V2 Exit Sensor Setup", then moved to a digital port.
+     *
+     * Runtime reads are DigitalChannel.getState() only (no I2C in the loop): one digital read per
+     * present device, served from the hub's bulk read when bulk caching is on. Each device is fetched
+     * in its own try/catch: a missing one is skipped (reported "missing"), never thrown.
+     * init() sets each channel to INPUT (a pin direction, not an actuator command).
+     * The counting itself is Utils/IntakeLogic.BallCounter.
      */
     public static final class BallSensors {
 
-        /** Sensor indexes. */
-        public static final int ENTRY_A = 0, ENTRY_B = 1, TOP_A = 2, TOP_B = 3;
-        public static final int COUNT = 4;
-
         // ── Config (ALL UNVERIFIED placeholders) ──
-        public static final String SENSOR1_NAME  = "intakeColorSensor";    // entry A (existing name)
-        public static final String SENSOR1B_NAME = "intakeColorSensor2";   // entry B
-        public static final String SENSOR2_NAME  = "magazineColorSensor";  // top A (existing name)
-        public static final String SENSOR2B_NAME = "magazineColorSensor2"; // top B
-        /** Config names by index (ENTRY_A, ENTRY_B, TOP_A, TOP_B). */
-        public static final String[] NAMES = { SENSOR1_NAME, SENSOR1B_NAME, SENSOR2_NAME, SENSOR2B_NAME };
-        /** "Ball present" when combined distance <= threshold, inches. Shared by both sensors of a position. NaN = unset. */
-        public static final double SENSOR1_THRESHOLD_IN = Double.NaN; // intake entry pair
-        public static final double SENSOR2_THRESHOLD_IN = Double.NaN; // magazine top pair
-        /** Sensor gain. NaN = never call setGain (sensor keeps its default). Old robot used 2 (reference only). */
-        public static final float GAIN = Float.NaN;
-        /** How the two readings per position are combined. Team default ANY, UNVERIFIED. */
-        public static final SensorPairCombiner.Mode COMBINE_MODE = SensorPairCombiner.Mode.ANY;
-        /** A missing/dead sensor falls back to the other one at its position. UNVERIFIED. */
-        public static final boolean IGNORE_INVALID = true;
+        public static final String ENTRY_NAME = "entryBeam";
+        /** Exit sensor names, index 0..3. Fit 1 to 4; how many is UNVERIFIED (missing ones are skipped). */
+        public static final String[] EXIT_NAMES = { "exitSensor1", "exitSensor2", "exitSensor3", "exitSensor4" };
+        public static final int EXIT_COUNT = EXIT_NAMES.length;
+        /** Pololu 5460: pin low = object within 5 cm (product description, as given by the team). */
+        public static final boolean ENTRY_ACTIVE_LOW = true;
+        /** Brushland Pin 0 polarity. UNVERIFIED: check with "Tune: V2 Ball Sensors" (ball at the sensor = DETECTED). */
+        public static final boolean EXIT_ACTIVE_LOW = false;
+
+        /** Which channel of a REV digital port is Pin 0 of a Brushland sensor. */
+        public enum Pin0Channel { UNVERIFIED, EVEN, ODD }
+        /**
+         * The ONE place to record which channel of a digital port carries Pin 0 (the SDK binds a name to
+         * a channel in Configure Robot, so code cannot pick the channel). "Tune: V2 Config Check" and
+         * "Tune: V2 Ball Sensors" compare each exitSensorN's channel with this and warn on a mismatch.
+         * UNVERIFIED: find it by waving a ball in front of a configured sensor (see tuning/README).
+         */
+        public static final Pin0Channel EXIT_PIN0_CHANNEL = Pin0Channel.UNVERIFIED;
+
+        // Counting times, seconds (ALL UNVERIFIED; NaN = that rule does nothing, see BallCounter).
+        public static final double ENTRY_DEBOUNCE_SEC     = Double.NaN;
+        public static final double ENTRY_MIN_CLEAR_SEC    = Double.NaN;
+        public static final double ENTRY_STUCK_SEC        = Double.NaN;
+        public static final double EXIT_DEBOUNCE_SEC      = Double.NaN;
+        public static final double EXIT_MERGE_WINDOW_SEC  = Double.NaN;
+        public static final double DRIFT_FIX_SEC          = Double.NaN;
+
+        /** A BallCounter config from the constants above (TeleOp and tuning share it). */
+        public static BallCounter.Config counterConfig() {
+            BallCounter.Config c = new BallCounter.Config();
+            c.entryDebounceSec = ENTRY_DEBOUNCE_SEC;
+            c.entryMinClearSec = ENTRY_MIN_CLEAR_SEC;
+            c.entryStuckSec = ENTRY_STUCK_SEC;
+            c.exitDebounceSec = EXIT_DEBOUNCE_SEC;
+            c.exitMergeWindowSec = EXIT_MERGE_WINDOW_SEC;
+            c.driftFixSec = DRIFT_FIX_SEC;
+            return c;
+        }
 
         public static final BallSensors INSTANCE = new BallSensors();
         private BallSensors() {}
 
-        private final RevColorSensorV3[] sensors = new RevColorSensorV3[COUNT];
-        private final String[] errors = { "", "", "", "" };
-        private final double[] distIn = { Double.NaN, Double.NaN, Double.NaN, Double.NaN };
+        private DigitalChannel entry;
+        private String entryError = "";
+        private boolean entryPinHigh = true;
+        private final DigitalChannel[] exits = new DigitalChannel[EXIT_COUNT];
+        private final String[] exitErrors = { "", "", "", "" };
+        private final boolean[] exitPinHigh = new boolean[EXIT_COUNT];
 
-        /** Gets each sensor separately; never throws for a missing sensor. Sends no actuator command. */
+        /** Gets each device separately; never throws for a missing one. Sends no actuator command. */
         public void init(HardwareMap hardwareMap) {
-            for (int i = 0; i < COUNT; i++) {
-                sensors[i] = null;
-                errors[i] = "";
-                distIn[i] = Double.NaN;
+            entry = null;
+            entryError = "";
+            entryPinHigh = true;
+            try {
+                entry = input(hardwareMap.get(DigitalChannel.class, ENTRY_NAME));
+            } catch (RuntimeException e) {
+                entryError = String.valueOf(e.getMessage());
+            }
+            for (int i = 0; i < EXIT_COUNT; i++) {
+                exits[i] = null;
+                exitErrors[i] = "";
+                exitPinHigh[i] = false;
                 try {
-                    sensors[i] = hardwareMap.get(RevColorSensorV3.class, NAMES[i]);
+                    exits[i] = input(hardwareMap.get(DigitalChannel.class, EXIT_NAMES[i]));
                 } catch (RuntimeException e) {
-                    errors[i] = String.valueOf(e.getMessage());
-                }
-            }
-            if (!Float.isNaN(GAIN)) {
-                for (RevColorSensorV3 s : sensors) {
-                    if (s != null) s.setGain(GAIN);
+                    exitErrors[i] = String.valueOf(e.getMessage());
                 }
             }
         }
 
-        /** Reads distance only, once per loop (one I2C read per present sensor). */
+        private static DigitalChannel input(DigitalChannel c) {
+            c.setMode(DigitalChannel.Mode.INPUT);
+            return c;
+        }
+
+        /** Reads every present channel once (getState only; no I2C). A failed read marks that device missing. */
         public void update() {
-            for (int i = 0; i < COUNT; i++) {
-                distIn[i] = sensors[i] == null ? Double.NaN : sensors[i].getDistance(DistanceUnit.INCH);
+            if (entry != null) {
+                try {
+                    entryPinHigh = entry.getState();
+                } catch (RuntimeException e) {
+                    entry = null;
+                    entryError = "read failed: " + e.getMessage();
+                }
+            }
+            for (int i = 0; i < EXIT_COUNT; i++) {
+                if (exits[i] == null) continue;
+                try {
+                    exitPinHigh[i] = exits[i].getState();
+                } catch (RuntimeException e) {
+                    exits[i] = null;
+                    exitErrors[i] = "read failed: " + e.getMessage();
+                }
             }
         }
 
-        /** Last distance from sensor i in inches, NaN if missing. */
-        public double getDistanceIn(int i) { return distIn[check(i)]; }
-        public boolean isPresent(int i) { return sensors[check(i)] != null; }
-        public String getError(int i) { return errors[check(i)]; }
-
-        /** Intake entry pair combined with COMBINE_MODE / IGNORE_INVALID. */
-        public SensorPairCombiner.Result getEntry() {
-            return SensorPairCombiner.combine(distIn[ENTRY_A], distIn[ENTRY_B], COMBINE_MODE, IGNORE_INVALID);
+        /** Copies the last update() into r as decoded "detected" states; missing devices are unavailable. */
+        public void fill(BallCounter.Readings r) {
+            r.entryAvailable = entry != null;
+            r.entryBlocked = entry != null && BallCounter.detected(entryPinHigh, ENTRY_ACTIVE_LOW);
+            for (int i = 0; i < BallCounter.MAX_EXIT_SENSORS; i++) {
+                boolean ok = i < EXIT_COUNT && exits[i] != null;
+                r.exitAvailable[i] = ok;
+                r.exitSeen[i] = ok && BallCounter.detected(exitPinHigh[i], EXIT_ACTIVE_LOW);
+            }
         }
 
-        /** Magazine top pair combined with COMBINE_MODE / IGNORE_INVALID. */
-        public SensorPairCombiner.Result getTop() {
-            return SensorPairCombiner.combine(distIn[TOP_A], distIn[TOP_B], COMBINE_MODE, IGNORE_INVALID);
+        public boolean isEntryPresent() { return entry != null; }
+        public String getEntryError() { return entryError; }
+        /** Raw pin level of the entry beam (true = high = clear on the active-low Pololu). */
+        public boolean getEntryPinHigh() { return entryPinHigh; }
+        public String getEntryConnectionInfo() { return info(entry); }
+
+        public boolean isExitPresent(int i) { return exits[check(i)] != null; }
+        public String getExitError(int i) { return exitErrors[check(i)]; }
+        public boolean getExitPinHigh(int i) { return exitPinHigh[check(i)]; }
+        public String getExitConnectionInfo(int i) { return info(exits[check(i)]); }
+
+        /** How many exit sensors were found. */
+        public int exitsFound() {
+            int n = 0;
+            for (DigitalChannel c : exits) if (c != null) n++;
+            return n;
+        }
+
+        private static String info(DigitalChannel c) {
+            if (c == null) return "";
+            try {
+                return c.getConnectionInfo();
+            } catch (RuntimeException e) {
+                return "?";
+            }
         }
 
         /**
-         * Reads hue (0-360), saturation and value (0-1) into hsvOut, for tuning.
-         * @return false (hsvOut untouched) if that sensor is missing
-         * @throws IllegalArgumentException if i is not 0-3, or hsvOut is not length 3
+         * Pure: compares the channel in a DigitalChannel's connection info ("...; digital port N", SDK
+         * 12.0 DigitalChannelImpl) with the expected Pin 0 channel parity. For telemetry.
          */
-        public boolean readHsv(int i, float[] hsvOut) {
-            check(i);
-            if (hsvOut == null || hsvOut.length != 3) throw new IllegalArgumentException("hsvOut must be float[3]");
-            RevColorSensorV3 s = sensors[i];
-            if (s == null) return false;
-            Color.colorToHSV(s.getNormalizedColors().toColor(), hsvOut);
-            return true;
+        public static String pin0ChannelCheck(String connectionInfo, Pin0Channel expected) {
+            int ch = BringUpLogic.digitalChannel(connectionInfo);
+            if (ch < 0) return "channel unknown";
+            if (expected == null || expected == Pin0Channel.UNVERIFIED) {
+                return "channel " + ch + " (EXIT_PIN0_CHANNEL UNVERIFIED)";
+            }
+            boolean odd = ch % 2 == 1;
+            return odd == (expected == Pin0Channel.ODD)
+                    ? "channel " + ch + " = Pin 0 (" + expected + ")"
+                    : "channel " + ch + " is NOT Pin 0 (expected " + expected + "): move it to the other channel of this port in Configure Robot";
         }
 
         private static int check(int i) {
-            if (i < 0 || i >= COUNT) throw new IllegalArgumentException("sensor index must be 0-3, got " + i);
+            if (i < 0 || i >= EXIT_COUNT) throw new IllegalArgumentException("exit sensor index must be 0-" + (EXIT_COUNT - 1) + ", got " + i);
             return i;
         }
     }

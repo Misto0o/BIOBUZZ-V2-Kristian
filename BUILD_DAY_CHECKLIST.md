@@ -33,8 +33,10 @@ Rules for using it:
 
 ### 0.1 Configuration names (exactly as in the code)
 
-**Repo fact:** the code looks up **22 configuration names**: 8 motors, 7 servos, 5 I2C
-devices, 1 analog input and 1 Limelight. The last two columns are for build day. They are
+**Repo fact:** the code looks up **25 configuration names** (ball-count rework: the 4 REV
+Color Sensor V3 names are gone; `entryBeam`, `exitSensor1..4`, `prism` and `Webcam 1` are in):
+8 motors, 7 servos, 2 I2C devices, 5 digital devices, 1 analog input, 1 Limelight and
+1 webcam. **Tune: V2 Config Check** lists all 25. The last two columns are for build day. They are
 deliberately empty: **no hub, port or bus is assigned in the code, and nothing has been
 wired or verified.**
 
@@ -56,17 +58,24 @@ wired or verified.**
 | 14 | `wedgeLeft` | Servo | `robot/Wedge.java` `LEFT_NAME` | | [ ] |
 | 15 | `wedgeRight` | Servo | `robot/Wedge.java` `RIGHT_NAME` | | [ ] |
 | 16 | `pinpoint` | GoBildaPinpointDriver (I2C) | `robot/Pinpoint.java` (string in `init`) | | [ ] |
-| 17 | `intakeColorSensor` | RevColorSensorV3 (I2C) | `robot/IntakeHardware.java` `BallSensors.SENSOR1_NAME` (entry A) | | [ ] |
-| 18 | `intakeColorSensor2` | RevColorSensorV3 (I2C) | `BallSensors.SENSOR1B_NAME` (entry B) | | [ ] |
-| 19 | `magazineColorSensor` | RevColorSensorV3 (I2C) | `BallSensors.SENSOR2_NAME` (top A) | | [ ] |
-| 20 | `magazineColorSensor2` | RevColorSensorV3 (I2C) | `BallSensors.SENSOR2B_NAME` (top B) | | [ ] |
-| 21 | `turretAbsEncoder` | AnalogInput | `robot/TurretHardware.java` `TurretServos.ENCODER_NAME` | | [ ] |
-| 22 | `limelight` | Limelight3A | `Vision/Limelight.java` (string in `initialize`) | | [ ] |
+| 17 | `entryBeam` | Digital Device (DigitalChannel) | `robot/IntakeHardware.java` `BallSensors.ENTRY_NAME` (Pololu 5 cm, pin low = detected) | | [ ] |
+| 18 | `exitSensor1` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[0]` (Brushland Pin 0 channel) | | [ ] |
+| 19 | `exitSensor2` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[1]` (only if fitted) | | [ ] |
+| 20 | `exitSensor3` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[2]` (only if fitted) | | [ ] |
+| 21 | `exitSensor4` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[3]` (only if fitted) | | [ ] |
+| 22 | `turretAbsEncoder` | AnalogInput | `robot/TurretHardware.java` `TurretServos.ENCODER_NAME` | | [ ] |
+| 23 | `limelight` | Limelight3A | `Vision/Limelight.java` (string in `initialize`) | | [ ] |
+| 24 | `prism` | goBILDA Prism RGB LED Driver (I2C) | `robot/PrismLeds.java` `NAME` (optional) | | [ ] |
+| 25 | `Webcam 1` | Webcam (USB) | `Vision/ThriftyCam.java` `WEBCAM_NAME` (only if fitted) | | [ ] |
 
 **Counts (repo fact):**
 - Motors **8**: `fl`, `bl`, `fr`, `br`, `intake`, `transfer`, `shoot1`, `shoot2`.
 - Servos **7**: 3 turret CRServos, plus `gate`, `hood`, `wedgeLeft` and `wedgeRight`.
-- I2C devices **5**: `pinpoint` and the 4 color sensors.
+- I2C devices **2**: `pinpoint` and `prism`. (The 4 REV color sensors were removed in the
+  ball-count rework. During the **one-time** Brushland setup each exit sensor is temporarily
+  on an I2C port as "REV Color Sensor V3", address 0x52; see A.2.)
+- Digital devices **5**: `entryBeam` and `exitSensor1..4` (1 to 4 exit sensors fitted; a
+  missing `exitSensorN` is skipped). Each REV digital port has **two channels**.
 - Analog inputs **1**: `turretAbsEncoder`.
 - Limelight **1**: `limelight` (a Limelight3A, so not I2C or analog). The repo does not
   document how it connects.
@@ -78,22 +87,41 @@ be checked here.
 |---|---|---|
 | 8 motors | At the R503 limit (§1.3). | Repo fact: 8 motor names. |
 | 7 servos | **Exceeds the Servo Hub's 6 available ports**, so a second source of servo ports is needed. | Repo fact: 7 servo names. The servo ports on each hub are not in the repo. |
-| 5 I2C devices | **Each requires its own bus.** | **Differs from the repo.** `robot/README.md` ("I2C note (UNVERIFIED until wired)") says each REV Color Sensor V3 has the same fixed I2C address, so the 4 V3s each need their own bus, and that "The Control Hub has 4 I2C buses". It also says Pinpoint "has a different address, so it can share a bus with one color sensor (check this when wiring)". By the team note, 5 buses are needed; by the README, 4 are enough. **Resolve this when wiring** (see Appendix C). |
+| ~~5 I2C devices~~ | (Team note, written for the 4 REV color sensors.) | **Superseded by the ball-count rework:** the color sensors are gone; only `pinpoint` and `prism` stay on I2C at runtime. The ball sensors now use **digital** ports: up to 5 sensors; the entry beam uses one channel, each Brushland uses one port (its 2 channels = Pin 0 / Pin 1). Count the free digital ports when wiring. |
 | 1 analog input | 1 analog port. | Repo fact: 1 analog name. |
 
-**Also needed for the ThriftyCam (not in the 22 above):** `Webcam 1` (Webcam, USB),
-`Vision/ThriftyCam.java` `WEBCAM_NAME`, **UNVERIFIED**. **Tune: V2 Config Check does not
-check it** (its list was not changed). Check it with **Tune: V2 Camera** instead (A.6):
+**Status LEDs (#24 above):** `prism`, device type
+**goBILDA® Prism RGB LED Driver** (I2C, address 0x38), `robot/PrismLeds.java` `NAME`,
+**UNVERIFIED**. **Tune: V2 Config Check** lists it (lookup only, nothing sent);
+**Tune: V2 LEDs** shows `not configured (prism)` if it is missing. Optional: V2 TeleOp runs
+exactly as before without it.
+
+**Wiring (Prism), team instructions + goBILDA product page; not verified:**
+- Power: **XT30** from the power distribution board (the driver takes 6-30 V and powers the LEDs itself).
+- Control: **I2C only** (4-pin JST PH, I2C cable to a hub I2C port). **Never PWM.** goBILDA
+  warns: if PWM is ever used, never connect the driver's power lead to a hub servo port (hub damage).
+- **Avoid Control Hub I2C port 0 if the docs confirm it.** Not confirmed: goBILDA's product page,
+  the vendor repo and our search didn't say. Check the user guide (goBILDA SKU 3118-2855-0001,
+  `https://www.gobilda.com/content/user_manuals/3118-2855-0001_user-guide.pdf`). The vendor
+  driver sets **its bus to 400 kHz**, which applies to every device on that bus.
+- Strips: 4 × 6 LEDs = 24 (UNVERIFIED), chained.
+- **Test on blocks first**, with **Tune: V2 LEDs**.
+
+**ThriftyCam (#25 above):** `Webcam 1` (Webcam, USB),
+`Vision/ThriftyCam.java` `WEBCAM_NAME`, **UNVERIFIED**. **Tune: V2 Config Check** lists it
+(lookup only, no camera stream). Check the picture with **Tune: V2 Camera** (A.6):
 `NOT_CONFIGURED` = missing or misspelled. Only needed if the ThriftyCam is on the robot.
 
 **Do NOT create these names.** They belong to the legacy `robot/Turret.java`, which no
 OpMode initializes: `turret` (DcMotor) and `turretEncoder` (AnalogInput). It also uses
 `shoot1`, `shoot2` and `hood`, the same names as the V2 shooter (see Appendix C).
 
-- [ ] All 22 names created on the Control Hub with the device types above.
+- [ ] All 25 names created on the Control Hub with the device types above (only the fitted
+      `exitSensorN`; `prism` / `Webcam 1` only if fitted).
 - [ ] **Tune: V2 Config Check** shows every name FOUND (no MISSING / WRONG TYPE), with no actuator commands.
 - [ ] Hub/port column filled in from the real wiring.
 - [ ] If the ThriftyCam is fitted: `Webcam 1` created and **Tune: V2 Camera** shows `STREAMING` (A.6).
+- [ ] If the Prism is fitted: `prism` (goBILDA Prism RGB LED Driver) created on an I2C port; Tune: V2 LEDs shows `READY` (A.7).
 - [ ] Robot Controller named `6183-RC` and Driver Station `6183-DS` (rule text, R705, TU08 p. 141).
 
 ---
@@ -208,10 +236,12 @@ searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCam
 ### 1.4 G407: at most 4 scoring elements controlled
 Source: CLAUDE.md ("A robot may control at most 4 scoring elements (G407)"). The G407 text
 itself was not quoted here.
-- Repo fact: `Utils/IntakeLogic.BallPassCounter.MAX_BALLS = 4`. At count 4, the controller
-  status is `FULL` and manual intake is ignored (in INTAKE only: in SHOOT the entry sensor
-  counts since review Run 4, but manual intake is not stopped at 4). The count depends on the entry sensor
-  thresholds (Phase C), so **it is unverified until the sensors are tuned**. See Appendix B
+- Repo fact: `Utils/IntakeLogic.BallCounter.MAX_BALLS = 4` (ball-count rework; the count is
+  clamped to 0..4). At count 4, the controller
+  status is `FULL` and manual intake is ignored (in INTAKE only: in SHOOT the entry beam
+  counts too, but manual intake is not stopped at 4). The count depends on the entry beam
+  and exit sensor times (A.2), so **it is unverified until the sensors are tuned**. While the
+  entry beam is missing or its times are NaN the count is **unavailable** (intake manual only). See Appendix B
   for the AUTO → TeleOp count.
 - [ ] Checked on the robot: the intake stops at 4 balls.
 
@@ -225,6 +255,16 @@ code uses `Limelight3A`.
 webcams may only use the UVC stream. `Vision/ThriftyCam` uses only the SDK's UVC
 webcam path (`WebcamName` + `VisionPortal`).
 - [ ] R707 / R708 wording checked in the manual, and the ThriftyCam is allowed.
+
+### 1.5b Status LEDs (Prism): R202.J and R402.E (rule text NOT quoted here; from the team's notes)
+- **R202.J:** LEDs must never flash faster than 5 Hz. Repo fact: the only blink is
+  `LedStatus.SLOW_BLINK_HZ` = 1 Hz, run on the Prism itself, and the rate limit
+  (`MIN_UPDATE_SEC` = 0.25 s) keeps any change pattern at or below 2 Hz (unit-tested).
+- No tag-like patterns: only solid fills and a slow blink.
+- **R402.E:** the LEDs are **never the alliance sign**. Idle shows the alliance colour as a
+  hint only; the robot still needs its real alliance marker.
+- [ ] Prism **boot artboard** checked (it plays at power-up, before any OpMode): no fast flashing.
+- [ ] Rule wording checked in the manual.
 
 ### 1.6 Pre-match checklist (every match)
 - [ ] **Laptop and Dashboard disconnected before every match.**
@@ -269,7 +309,7 @@ twitch or move** (G403).
 
 - [ ] Robot on blocks. INIT **V2 TeleOp**: no motor or servo moves or twitches. Wait 10 s in init_loop.
 - [ ] Same for **Tune: V2 Shooter Data**, **Tune: V2 Turret**, **Tune: V2 Wedge**, **Tune: V2 Ball Sensors**,
-      **Tune: V2 Config Check**, **Tune: V2 Pinpoint Check**, **Tune: V2 Drive Test**, **Tune: V2 Drift Logger**, **Tune: V2 Mechanism Test**
+      **Tune: V2 Exit Sensor Setup** (writes to a sensor only on Cross), **Tune: V2 Config Check**, **Tune: V2 Pinpoint Check**, **Tune: V2 Drive Test**, **Tune: V2 Drift Logger**, **Tune: V2 Mechanism Test**
       (the last one's init sends only `Flywheel.init()`'s power 0, as every OpMode).
 - [ ] Pressing Start in V2 TeleOp with no buttons held: nothing moves except as the controls say.
       **Two exceptions by design (review R6, R8):** (1) once the entry-sensor threshold and the
@@ -295,17 +335,42 @@ Config names: `pinpoint`.
 
 - [ ] Offsets, pod type and directions confirmed. `robot/README.md` updated.
 
-### A.2 Ball sensors (`robot/IntakeHardware.java`, `BallSensors`)
-Config names: `intakeColorSensor`, `intakeColorSensor2`, `magazineColorSensor`, `magazineColorSensor2`.
+### A.2 Ball sensors (`robot/IntakeHardware.java`, `BallSensors`) — digital, ball-count rework
+The four REV Color Sensor V3 are **removed**. Config names: `entryBeam`, `exitSensor1` …
+`exitSensor4` (all **Digital Device**; fit 1 to 4 exit sensors).
+
+**Wiring (UNVERIFIED until wired):**
+- [ ] **Entry beam**: Pololu Digital Distance Sensor v2, **5 cm** (item 5460) at the intake
+      entry. Fixed range: an object within **5 cm** is detected. Output **ACTIVE-LOW: pin
+      low = detected**. Configure as a Digital Device named `entryBeam`.
+- [ ] **Cable mismatch:** the Pololu sensor has a **JST SH** connector (as given by the team;
+      check the part), the REV hub digital port is **JST PH**: make or buy an **adapter cable**.
+      Check the sensor's supply voltage against the hub's digital port before powering it.
+- [ ] **Exit sensors**: Brushland Labs Color Rangefinder(s) at the top of the magazine.
+      **I2C-then-digital, once per sensor:** plug into an **I2C** port, configure there as
+      **"REV Color Sensor V3"** named `exitSensorN` (default address **0x52**, one per bus),
+      run **Tune: V2 Exit Sensor Setup**, set `PIN0_MAX_DISTANCE_MM` from its live mm
+      reading, press **Cross** once (it writes nothing otherwise and prints what it wrote).
+      Then **move the cable to a digital port** and configure that port's **Pin 0 channel**
+      as a Digital Device named `exitSensorN`. **Holding the sensor's reset button returns
+      it to I2C mode.** Docs: https://docs.brushlandlabs.com
+- [ ] Pin 0 = ball present (distance below the written threshold). Pin 1 is unused for now.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| Names / buses | 4 × RevColorSensorV3 | Each V3 on its own I2C bus (same fixed address, per `robot/README.md`). Check the loop time. | **Tune: V2 Ball Sensors** (shows each sensor and the loop time) | Phase 0 |
-| `GAIN` | `Float.NaN` (never sets gain; old robot used 2, reference only) | Gain that separates empty from ball | **Tune: V2 Ball Sensors** | names |
-| `SENSOR1_THRESHOLD_IN` | NaN | Entry-pair "ball present" distance | **Tune: V2 Ball Sensors** (suggested threshold) | `GAIN` |
-| `SENSOR2_THRESHOLD_IN` | NaN | Top-pair "ball present" distance | **Tune: V2 Ball Sensors** | `GAIN` |
-| `COMBINE_MODE` | `ANY` (team default) | ANY or ALL for each pair | **Tune: V2 Ball Sensors** (shows both) | thresholds |
-| `IGNORE_INVALID` | `true` | A dead sensor falls back to its partner | No tool yet | names |
+| Names / ports | `entryBeam`, `exitSensor1..4` (Digital Device) | All fitted sensors FOUND; entry pin LOW with a hand within 5 cm | **Tune: V2 Config Check**, **Tune: V2 Ball Sensors** | Phase 0 |
+| Exit Pin 0 distance (mm) | not set (written to each sensor, not a code constant; `PIN0_MAX_DISTANCE_MM` = NaN) | Ball at the sensor vs empty, mm | **Tune: V2 Exit Sensor Setup** | I2C wiring |
+| `EXIT_PIN0_CHANNEL` | `UNVERIFIED` | Which channel (EVEN / ODD) of a digital port carries Pin 0: the configured name must toggle with a ball | **Tune: V2 Ball Sensors** (channel shown per sensor) | exit setup |
+| `EXIT_ACTIVE_LOW` | `false` (UNVERIFIED) | Ball at the sensor reads BALL | **Tune: V2 Ball Sensors** | channel |
+| `ENTRY_ACTIVE_LOW` | `true` (Pololu: pin low = detected) | Hand in front = BLOCKED | **Tune: V2 Ball Sensors** | names |
+| `ENTRY_DEBOUNCE_SEC`, `ENTRY_MIN_CLEAR_SEC` | NaN (count **unavailable**, intake manual only) | One +1 per ball, none for flicker or touching balls | **Tune: V2 Ball Sensors** (Dashboard fields, events) | names |
+| `ENTRY_STUCK_SEC` | NaN (no stuck check) | Longer than any normal ball pass | **Tune: V2 Ball Sensors** | entry times |
+| `EXIT_DEBOUNCE_SEC`, `EXIT_MERGE_WINDOW_SEC` | NaN (no exit counting) | One −1 per ball leaving; "merged" when two sensors see one ball | **Tune: V2 Ball Sensors** (RB = exit counting on) | exit setup |
+| `DRIFT_FIX_SEC` | NaN (off) | Longer than a ball normally sits under an exit sensor while shooting | **Tune: V2 Ball Sensors** | exit times |
+| Bulk caching | not enabled in V2 TeleOp | Loop time with all sensors; enabling hub bulk caching (AUTO) would serve the digital reads from one bulk read. A code change outside this rework: decide first | `Loop (ms)` in V2 TeleOp | all above |
+
+- [ ] The intake count goes +1 per ball, −1 per ball reversed out, −1 per ball shot (SHOOT,
+      gate open), never above 4 (**G407**).
 
 ### A.3 Turret encoder, no power (`robot/TurretHardware.java`, `Utils/TurretControl.java`)
 Config names: `turretAbsEncoder` (and the servos in B.6).
@@ -378,6 +443,27 @@ size-by-row) → roundness → ROI → persistence last, only if needed.
 
 ---
 
+### A.7 Status LEDs (`robot/PrismLeds.java`, `Utils/LedStatus.java`) — optional, in V2 TeleOp
+**Repo fact:** goBILDA Prism over I2C; vendor driver in `Prism/` (unchanged, MIT). V2 TeleOp
+updates it in init and loop from signals it already has; **missing = no change in behavior**.
+Tool: **Tune: V2 LEDs** (LEDs only, no Dashboard).
+
+| Value | Current | Status |
+|---|---|---|
+| Config name `NAME` | `prism` | UNVERIFIED |
+| `LED_COUNT` | 24 (4 × 6) | UNVERIFIED: compare with `getNumberOfLEDs()` in Tune: V2 LEDs |
+| `BRIGHTNESS` (cap) | 50 / 100 | UI choice |
+| `LedStatus.SLOW_BLINK_HZ`, `MIN_UPDATE_SEC`, `STABLE_SEC` | 1 Hz, 0.25 s, 0.15 s | UI choices |
+
+- [ ] Robot **on blocks**; XT30 power and I2C cable as in Phase 0; port noted: ______.
+- [ ] Tune: V2 LEDs: status `READY`, device LEDs ______ (= 24?).
+- [ ] Every state checked (Dpad right): colour and fill as in `Utils/README.md` (LedStatus).
+- [ ] Brightness chosen: ______ (no glare for drivers).
+- [ ] One-minute loop test: mean loop ______ ms, max ______ ms; sends ______, mean ______ ms, max ______ ms.
+- [ ] V2 TeleOp with the Prism unplugged: drives as before, telemetry `LEDs: not configured (prism)`.
+
+---
+
 ## Phase B: low-power motion (robot on blocks, hand on STOP)
 
 ### B.1 Drivetrain (`robot/Drivetrain.java`, protected)
@@ -385,7 +471,7 @@ Config names: `fl`, `bl`, `fr`, `br`.
 
 | Constant / setting | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| Directions fl / bl / fr / br | FORWARD / REVERSE / FORWARD / FORWARD (old robot) | Stick forward turns every wheel forward; strafe and turn are correct | **Tune: V2 Drive Test**: SINGLE (each motor alone, verdict by name, prints the `setDirection` line), then COMPOSITE (real `drive()`: forward, strafe right, turn CW) | A.0 |
+| Directions fl / bl / fr / br | FORWARD / REVERSE / FORWARD / FORWARD (old robot) | Stick forward turns every wheel forward; strafe and turn are correct | **Tune: V2 Drive Test**: SINGLE (each motor alone, verdict by name, prints the direction constant line to set, e.g. `FL_DIR = DcMotor.Direction.REVERSE`), then COMPOSITE (real `drive()`: forward, strafe right, turn CW) | A.0 |
 | Zero-power behavior | BRAKE (all 4) | Wanted on V2 | — | — |
 | `turnSpeed` | 1 (private; `setTurnSpeed` is not called by any OpMode) | — | — | — |
 
@@ -402,6 +488,25 @@ sticks scaled by `FIRST_TEST_SCALE = 0.3`). Do this after the Tune: V2 Drive Tes
 - [ ] On the floor, open space, same checks at 0.3: drives forward, strafes right, turns CW.
 - [ ] Only after all of these pass, raise `FIRST_TEST_SCALE` in `V2DriveOnly.java` (and its README).
 
+### B.1b Field-centric comparison (TUNING ONLY, optional; the match drive stays robot-centric)
+Tool: **Tune: V2 Field Centric** (`tuning/V2FieldCentricTest`; drivetrain only, scale 0.3, no Dashboard,
+not in V2TeleOp). Do it after B.1 and A.1 (Pinpoint) pass.
+
+| Constant | Current value | Measure / confirm |
+|---|---|---|
+| Heading source | Pinpoint if present, else Control Hub IMU | Telemetry `Heading source` is not `NONE` |
+| `IMU_NAME` | `"imu"` (UNVERIFIED; not in Config Check's 25 names) | Only needed without the Pinpoint |
+| `IMU_LOGO`, `IMU_USB` | null (unset: IMU not used) | Control Hub mounting on V2 |
+| `POWER_SCALE` | 0.3 (UI choice) | — |
+
+- [ ] Keep the robot still during INIT (`Pinpoint.init()` resets its IMU). No wheel moves in INIT (G403).
+- [ ] Point the robot at "forward", press **Triangle** (zero heading, an offset only): heading ~0.
+- [ ] FIELD mode (the start mode), left stick forward: the robot drives forward.
+- [ ] Turn the robot ~90°: heading ~±90 (turning left / CCW should read positive). Push forward:
+      the robot must still move toward the **original** forward.
+- [ ] **Cross** toggles to ROBOT mode: forward is the robot's own front again.
+- [ ] With no heading source, FIELD mode shows `FIELD-CENTRIC REFUSED` and nothing moves.
+
 ### B.2 Intake (`robot/Intake.java`, protected, copied from the old robot)
 Config names: `intake`.
 
@@ -409,6 +514,14 @@ Config names: `intake`.
 |---|---|---|---|---|
 | `POWER_ON` / `POWER_OFF` / `POWER_REVERSE` | 1.0 / 0.0 / −1.0 (private, old robot) | Full power is safe and the direction pulls balls in | **Tune: V2 Mechanism Test**, INTAKE (capped, held; observation only, the constants are in protected `Intake.java`) | A.0 |
 | Motor direction | not set in code (SDK default) | + power pulls balls in | **Tune: V2 Mechanism Test**, INTAKE (right / wrong way verdict) | — |
+
+Quick hand test for B.2, B.3 and B.5 together: **Tune: V2 Lower Mechanisms** (`tuning/V2LowerMechTest`,
+DELETABLE, no Dashboard). Hold RB / LB = intake fwd / rev, RT / LT = transfer fwd / rev, at
+`POWER_CAP = 0.3` (UNVERIFIED); Dpad up / down steps both wedge servos 0.01 from
+`LEFT_START_POS` / `RIGHT_START_POS` (NaN = locked: type the physical position first); Dpad left / right
+goes to the saved `robot/Wedge` UP / DOWN only if they are saved (NaN today = nothing sent).
+- [ ] Nothing moves in INIT. Each motor runs only while held and stops on release.
+- [ ] A missing device shows `not configured, skipped`; the others still work.
 
 ### B.3 Transfer (`robot/IntakeHardware.java`, `TransferMotor`)
 Config names: `transfer`.
@@ -560,7 +673,7 @@ ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.
 | `ShooterTables`, `Interpolator` | `Utils/` | Used only by the legacy `Turret`. |
 | `Drivetrain.setTurnSpeed` / `getTurnSpeed` | `robot/Drivetrain.java` | Not called by any OpMode. |
 | Turret `snapshot()` / `restore()` | `TurretServos`, `TurretLoop`, `TurretEncoderTracker` | Not called anywhere (no Autonomous). See Appendix B. |
-| `BallPassCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exists, but `IntakeTransferController` exposes only `resetCount()`. Not used by any OpMode. |
+| `BallPassCounter.setCount(n)`, `BallCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exist, but `IntakeTransferController` exposes only `resetCount()` (`BallCounter` via `getBallCounter()`). Not used by any OpMode. |
 | Pedro | `pedro/Constants.java` (`create()` returns `null`), `pedro/Tuning.java` (empty), `pedro/procedures/*` | Pedro is not configured, so its tuners can't run. |
 | `MovingShot` | `Utils/MovingShot.java` | Shoot-on-the-move logic. Default off, all settings NaN. No OpMode calls it (C.5). |
 | `ThriftyCam` | `Vision/ThriftyCam.java` | POLLEN by brightness. Thresholds NaN, live view off. Used only by **Tune: V2 Camera** (A.6). |
@@ -580,7 +693,7 @@ verified.
 |---|---|---|
 | **Turret** homed angle | `TurretServos.snapshot()` / `restore(snap, toleranceDeg)` (logic in `TurretEncoderTracker`, unit-tested on a PC). `restore` refuses if the encoder moved more than `toleranceDeg`. A move of a whole encoder turn (57.6° of turret) can't be detected (documented in code). | Nothing calls them. There is no storage between OpModes. **The tolerance is unset: no constant exists.** Until wired, TeleOp starts unhomed and must be homed in init. |
 | **Wedge** up/down | `WedgeToggle` starts `UNKNOWN` in TeleOp; nothing is sent until the first press. | **No feedback:** the state is assumed from the last command. An Autonomous that deploys the wedge must hand its state to TeleOp. Until then, the first TeleOp press always goes to `FIRST_PRESS_STATE`. |
-| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallPassCounter.setCount(n)` exists but is not reachable through the controller. Since review Run 3 (R5): reverse no longer resets the count (intake reverse counts passes at the entry sensor **down**, transfer reverse never changes it), and after a Triangle reset telemetry shows `count reset: balls may still be held, G407` until the next `EMPTIED`. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. Since review Run 4 the entry sensor counts in SHOOT too (manual intake there is counted, but not stopped at 4), the count is kept across manual mode switches and only `EMPTIED` / Triangle reset it. In SHOOT the count only goes up until `EMPTIED`, so it can be high there (intake stops early), not low. |
+| **Ball count** | `V2TeleOp` builds a new `IntakeTransferController` in init, so the count is **0** at TeleOp start. `BallCounter.setCount(n)` (the counter V2 TeleOp uses since the ball-count rework) is reachable only through `getBallCounter()` and no OpMode calls it. The drift fix only restores a count of 1 when a ball sits at an exit sensor; it is not a preload handoff. Since review Run 3 (R5): reverse no longer resets the count (intake reverse counts passes at the entry sensor **down**, transfer reverse never changes it), and after a Triangle reset telemetry shows `count reset: balls may still be held, G407` until the next `EMPTIED`. | Balls held from AUTO aren't counted, so the robot could take more than 4 (**G407**, at most 4 scoring elements). A handoff, or a driver procedure, is needed. Triangle can only **reset to 0**. Since review Run 4 the entry sensor counts in SHOOT too (manual intake there is counted, but not stopped at 4), the count is kept across manual mode switches and only `EMPTIED` / Triangle reset it. In SHOOT the count only goes up until `EMPTIED`, so it can be high there (intake stops early), not low. |
 
 ---
 
@@ -594,11 +707,15 @@ verified.
    `turretEncoder`, which V2 replaces with `turretServoA-C` and `turretAbsEncoder`. No
    conflict while the legacy `Turret` stays uninitialized.
 3. **Duplicated turret wiring:** `tuning/V2TurretTuning.init()` copies `TurretServos.init()`.
-4. **The READMEs and the code agree on every device name** (all 22 checked).
+4. **The READMEs and the code agree on every device name** (all 25 checked after the
+   ball-count rework).
 5. **Motors are at the limit:** 8 of 8 (R503).
-6. **I2C bus count:** the team's note (5 I2C devices, each on its own bus) disagrees with
-   `robot/README.md`, which says Pinpoint can share a bus with one color sensor, so 4 buses
-   would do. Neither has been checked on hardware.
+6. **I2C bus count:** resolved by the ball-count rework: the 4 REV color sensors are gone, so
+   only `pinpoint` and `prism` (0x38, sets its bus to 400 kHz) are on I2C at runtime. The
+   Brushland exit sensors use I2C only for the one-time setup (address 0x52).
+7. **Hub bulk caching is off in V2 TeleOp:** each digital ball-sensor read is its own hub
+   command. Measure `Loop (ms)` with every sensor fitted; enabling bulk caching is a separate
+   decision (it changes how every hub read behaves).
 
 ---
 
