@@ -18,7 +18,7 @@
 | **Tune: V2 Drift Logger** (group `Tuning`) | `V2DriftLogger` | Review run, Stream 2. Read-only (no actuator). Compiles; statistics unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 LEDs** (group `Tuning`) | `V2LedTuning` | Prism status LEDs: every state, brightness, send results, 1-minute loop-time test. LEDs only, no Dashboard. Compiles; source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Camera** (group `Tuning`) | `V2CameraTuning` | ThriftyCam POLLEN-by-brightness tuning. Camera only, no actuator. Compiles; source-text tested; **NOT verified on hardware.** |
-| **Tune: V2 Field Centric** (group `Tuning`) | `V2FieldCentricTest` | Field-centric vs robot-centric drive comparison. Drivetrain only (+ Pinpoint or IMU heading), no Dashboard, NOT wired into V2TeleOp. Compiles; rotation math unit-tested (`Utils/FieldCentricMath`), source-text tested; **NOT verified on hardware.** |
+| **Tune: V2 Field Centric** (group `Tuning`) | `V2FieldCentricTest` | Field-centric vs robot-centric drive comparison. Drivetrain only (+ Pinpoint or IMU heading), no Dashboard, NOT wired into V2TeleOp. Compiles; rotation math unit-tested (`Utils/DriveLogic.FieldCentricMath`), source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Lower Mechanisms** (group `Tuning`) | `V2LowerMechTest` | **DELETABLE.** Intake, transfer and the two wedge servos only: hold-to-run motors at a low cap, wedge stepped. No Dashboard. Compiles; source-text tested; **NOT verified on hardware.** |
 
 ---
@@ -195,8 +195,8 @@ feed parts; distance and Pinpoint pose; loop time; and the logged points as
 
 **Distance (Stage F5): same as V2TeleOp.** The odometry distance uses the same
 helper, pivot offset and target as V2TeleOp: `TurretAim.distanceToUpCellIn`
-(`Utils/TurretAiming`) with `TurretServos.PIVOT_FORWARD_IN` / `PIVOT_LEFT_IN`
-(`robot/TurretHardware`) and `HiveTargets.createV2()` (`Utils/TurretAiming`), for the
+(`Utils/TurretLogic.TurretAiming`) with `TurretServos.PIVOT_FORWARD_IN` / `PIVOT_LEFT_IN`
+(`robot/TurretHardware`) and `HiveTargets.createV2()` (`Utils/TurretLogic.TurretAiming`), for the
 chosen alliance and up CELL. It is NaN today (CELL points and pivot unset).
 Telemetry shows the tape distance, the odometry distance and their difference.
 **Logged distance = tape if `distanceIn` is set, otherwise odometry**; the source,
@@ -213,7 +213,7 @@ telemetry; it never stops the OpMode.
 distance again **replaces** the earlier point (telemetry says so), so the
 printed lines never contain a duplicate distance (which `DistanceTable.addPoint`
 would reject). Undo after a replace removes the new point; the replaced one is
-not restored. The logging logic is `Utils/ShotLog` (unit-tested).
+not restored. The logging logic is `Utils/ShooterLogic.ShotLog` (unit-tested).
 
 ### How to collect a point
 1. Measure and set `Hood.MIN_POS` / `MAX_POS` in `robot/ShooterHardware.java`
@@ -240,7 +240,7 @@ Stage G. Use it to measure and tune the V2 turret: the limit angles, the
 encoder ratio, `ENCODER_SIGN`, the three `SERVO_DIRECTIONS`, and the PD gains.
 It prints lines to paste into `robot/TurretHardware.TurretServos` (`MIN_DEG`,
 `MAX_DEG`, `ENCODER_SIGN`, `SERVO_DIRECTIONS`, `KP`, `KD`, `MAX_POWER`) and
-`Utils/TurretControl.TurretEncoderTracker` (`HOME_ANGLE_DEG`). The old robot's
+`Utils/TurretLogic.TurretControl.TurretEncoderTracker` (`HOME_ANGLE_DEG`). The old robot's
 `tuning/TestTurret` gave the idea of recording limits with the dpad and a
 power-off mode for pushing by hand. No code was copied.
 
@@ -258,8 +258,8 @@ sign itself, **copying `TurretServos.init()`** (`SERVO_NAMES`,
 missing servo or encoder shows `TURRET: not configured (...)`, and nothing runs.
 
 **Logic used:** `TurretEncoderTracker` (angle, homing) and `TurretController`
-(the real PD controller, GAINS mode) from `Utils/TurretControl`. All new logic
-is in `Utils/TurretTuning` (unit-tested): `LimitGuard`, `JogRamp`,
+(the real PD controller, GAINS mode) from `Utils/TurretLogic.TurretControl`. All new logic
+is in `Utils/TurretLogic.TurretTuning` (unit-tested): `LimitGuard`, `JogRamp`,
 `RunawayDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`,
 `HoldButton`, `measuredRatio`, `adjust` and `pasteLines`.
 
@@ -426,7 +426,7 @@ throw); unset limits and home still print `Double.NaN`.
 
 Stage H. Use it to find the four flower-wedge positions. It prints them as
 lines to paste into `robot/Wedge` (`LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`,
-`RIGHT_DOWN`). It uses `robot/Wedge` (`setPositions`) and `Utils/WedgeLogic`
+`RIGHT_DOWN`). It uses `robot/Wedge` (`setPositions`) and `Utils/IntakeLogic.WedgeLogic`
 (step, trim, paste lines).
 
 **Linked servos.** The two servos are treated as **LINKED** (they move one
@@ -484,7 +484,7 @@ recorded). A missing servo shows `WEDGE: not configured (...)`.
 
 ## Bring-up tools (Stage J)
 
-> **TUNING ONLY.** Compiles; logic unit-tested (`Utils/BringUpLogic`,
+> **TUNING ONLY.** Compiles; logic unit-tested (`Utils/RobotLogic.BringUpLogic`,
 > `HardwareNamesSyncTest`); **NOT verified on hardware.** Use them in the order
 > of [`BUILD_DAY_CHECKLIST.md`](../../../../../../../../../BUILD_DAY_CHECKLIST.md):
 > Config Check → Pinpoint Check → Mechanism Test (flywheel step 1) → Drive Test →
@@ -498,7 +498,7 @@ recorded). A missing servo shows `WEDGE: not configured (...)`.
 > first.
 
 **Names kept in sync.** Names that exist only as strings inside protected files
-are in `Utils/BringUpLogic.ProtectedNames`. `HardwareNamesSyncTest` reads the
+are in `Utils/RobotLogic.BringUpLogic.ProtectedNames`. `HardwareNamesSyncTest` reads the
 source text of `Drivetrain.java`, `Pinpoint.java`, `Intake.java` and
 `Limelight.java` and fails (naming the file and line) if a name drifts, if a
 drive motor's `setDirection` stops using its own constant (`FL_DIR`, `BL_DIR`,
@@ -573,9 +573,10 @@ encoder count, power, and its result **by name**.
 direction constant in `robot/Drivetrain.java` (protected: ask first): the test
 prints the line to set, e.g. `FL_DIR = DcMotor.Direction.REVERSE` (the opposite of
 the direction the motor reports; `V2DriveTest.flipConstantLine`), then **re-run the
-composite test**. `BringUpLogic.DriveCheck.flipLine` / `Results.motorAdvice` still
-build the old `setDirection(DcMotor.Direction.X)` form but V2DriveTest no longer
-prints it for a BACKWARD wheel. If every wheel passes alone but a
+composite test**. That constant line is built only by `V2DriveTest`
+(`BringUpLogic.DriveCheck.Results.motorAdvice` returns just "BACKWARD" for that
+case; the old `flipLine` / `setDirection(DcMotor.Direction.X)` advice was removed
+in the Utils merge). If every wheel passes alone but a
 composite test fails → the cause is the **signs inside `Drivetrain.drive()`**
 (protected: ask first). The stick-forward signs (fl +, bl −, fr −, br +) are
 copied from `drive()` in `BringUpLogic.DriveCheck.FORWARD_SIGNS`.
@@ -613,7 +614,7 @@ every OpMode).
 > verified on hardware.** Uses FTC Dashboard telemetry. **Sends NO actuator
 > commands**: no motor or servo is even looked up.
 
-Measures the two numbers the Pinpoint drift filter (`Utils/DriftFilter`) needs.
+Measures the two numbers the Pinpoint drift filter (`Utils/DriveLogic.DriftFilter`) needs.
 
 **How to use it:** put the robot where the camera sees a tag, leave it
 **completely still**, press Init (still: `Pinpoint.init()` resets the pose and
@@ -785,7 +786,7 @@ Don't press the Dpad fast: manual presses aren't rate-limited (R202.J, 5 Hz).
 
 **TUNING ONLY, drivetrain only.** The match drivetrain stays **robot-centric**; this test only
 lets you compare. It is NOT wired into V2TeleOp. No FTC Dashboard. Compiles; the rotation math
-is unit-tested (`Utils/FieldCentricMath`, `FieldCentricMathTest`); source-text tested
+is unit-tested (`Utils/DriveLogic.FieldCentricMath`, `FieldCentricMathTest`); source-text tested
 (`FieldCentricAndLowerMechSourceTest`); **NOT verified on hardware.**
 
 How it works: the stick vector is rotated by the **negative** of the heading (gm0 formula,

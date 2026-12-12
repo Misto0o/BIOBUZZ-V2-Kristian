@@ -4,9 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.fail;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
 import org.junit.Test;
 
 import java.io.File;

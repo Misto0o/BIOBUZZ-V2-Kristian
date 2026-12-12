@@ -1,6 +1,11 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * V2 intake / transfer / gate logic. Pure logic, no hardware, unit-tested on a PC.
@@ -13,9 +18,13 @@ import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
  * Color Sensor V3 are removed from the robot, and V2TeleOp counts with BallCounter only.
  * BallPassCounter / SensorPairCombiner and the controller's distance inputs are kept because the
  * gate / transfer / shooter unit tests still drive the controller through them.
+ *
+ * WedgeLogic (Stage H flower wedge) is nested at the end of this file (search "WEDGE LOGIC");
+ * it was its own file, Utils/WedgeLogic.java, before the Utils merge.
  */
 public final class IntakeLogic {
 
+    /** Not instantiable: static members only. */
     private IntakeLogic() {}
 
     /**
@@ -77,6 +86,7 @@ public final class IntakeLogic {
             return step(present, nowSec, -1);
         }
 
+        /** One counting step: applies the debounce and adds delta (capped) when a pass is confirmed. */
         private int step(boolean present, double nowSec, int delta) {
             checkTime(nowSec);
             if (!isConfigured()) return count;
@@ -99,8 +109,10 @@ public final class IntakeLogic {
             return count;
         }
 
+        /** Current ball count. */
         public int getCount() { return count; }
 
+        /** True when the count is at MAX_BALLS. */
         public boolean isFull() { return count >= MAX_BALLS; }
 
         /** Count back to 0 and ready to count the next ball. */
@@ -130,9 +142,12 @@ public final class IntakeLogic {
             count = n;
         }
 
+        /** Debounce time for "present", seconds. */
         public double getPresentDebounceSec() { return presentDebounceSec; }
+        /** Debounce time for "absent", seconds. */
         public double getAbsentDebounceSec() { return absentDebounceSec; }
 
+        /** Checks a debounce time: NaN (unset) or finite >= 0. */
         static double checkDebounce(double v, String name) {
             if (!Double.isNaN(v) && (v < 0 || Double.isInfinite(v))) {
                 throw new IllegalArgumentException(name + " must be NaN (unset) or finite >= 0, got " + v);
@@ -140,6 +155,7 @@ public final class IntakeLogic {
             return v;
         }
 
+        /** Checks that a timestamp is finite. */
         static void checkTime(double nowSec) {
             if (Double.isNaN(nowSec) || Double.isInfinite(nowSec)) {
                 throw new IllegalArgumentException("nowSec must be finite, got " + nowSec);
@@ -221,6 +237,7 @@ public final class IntakeLogic {
             return activeLow ? !pinHigh : pinHigh;
         }
 
+        /** Debounced state of the entry beam. */
         private enum Beam { UNKNOWN, CLEAR, BLOCKED }
 
         private final double entryDebounceSec, entryMinClearSec, entryStuckSec;
@@ -310,6 +327,7 @@ public final class IntakeLogic {
             return count;
         }
 
+        /** Entry beam step: debounces the beam and counts a ball in (or out while reversing). */
         private void updateEntry(double now, boolean available, boolean blocked, boolean reversing, boolean hold) {
             entryAvailable = available;
             if (!available || !isEntryConfigured()) {
@@ -348,6 +366,7 @@ public final class IntakeLogic {
             }
         }
 
+        /** Exit sensor step for sensor i: debounces it and counts a ball out. */
         private void updateExit(int i, double now, boolean available, boolean seen, boolean enabled) {
             exitAvailable[i] = available;
             if (!available) {
@@ -384,8 +403,10 @@ public final class IntakeLogic {
             exitClaimed = bit;
         }
 
+        /** Current ball count. */
         public int getCount() { return count; }
 
+        /** True when the count is at MAX_BALLS. */
         public boolean isFull() { return count >= MAX_BALLS; }
 
         /** Driver reset: count 0. Sensor states are kept, so a blocked beam does not count again. */
@@ -401,14 +422,22 @@ public final class IntakeLogic {
             count = n;
         }
 
+        /** Telemetry: entry passes counted in. */
         public int getEntryEvents() { return entryEvents; }
+        /** Telemetry: entry passes counted out while reversing. */
         public int getEntryReverseEvents() { return entryReverseEvents; }
+        /** Telemetry: entry passes ignored because the count was full. */
         public int getEntryIgnoredFull() { return entryIgnoredFull; }
+        /** Telemetry: exit passes counted out. */
         public int getExitEvents() { return exitEvents; }
+        /** Telemetry: exit hits merged into one ball. */
         public int getExitMerged() { return exitMerged; }
+        /** Telemetry: exit hits ignored while the gate was closed. */
         public int getExitIgnoredClosed() { return exitIgnoredClosed; }
+        /** Telemetry: times an exit sensor held with the count at 0 set it to 1 (drift fix). */
         public int getDriftFixes() { return driftFixes; }
 
+        /** Clears the event counters shown in telemetry (the ball count is kept). */
         public void resetEvents() {
             entryEvents = entryReverseEvents = entryIgnoredFull = exitEvents = exitMerged = exitIgnoredClosed = driftFixes = 0;
         }
@@ -425,6 +454,7 @@ public final class IntakeLogic {
      */
     public static final class GateLogic {
 
+        /** Gate command: open or closed. */
         public enum GateCommand { OPEN, CLOSED }
 
         private final double openDelaySec;
@@ -481,8 +511,11 @@ public final class IntakeLogic {
             return open;
         }
 
+        /** True if the gate is commanded open. */
         public boolean isOpen() { return open; }
+        /** Delay before the gate opens, seconds. */
         public double getOpenDelaySec() { return openDelaySec; }
+        /** True if the gate waits for the shooter to be ready. */
         public boolean isShooterReadyRequired() { return requireShooterReady; }
     }
 
@@ -505,6 +538,7 @@ public final class IntakeLogic {
      */
     public static final class IntakeTransferController {
 
+        /** Controller status: why the outputs are what they are this loop. */
         public enum Status {
             /**
              * A reverse button is held (review R5: the count is NOT reset). Intake reverse counts
@@ -589,6 +623,7 @@ public final class IntakeLogic {
             public final BallCounter.Readings digital = new BallCounter.Readings();
         }
 
+        /** Controller output for one loop: intake power, transfer direction, gate, mode, status, count. */
         public static final class Output {
             /** -1, 0 or +1 (Intake.reverse / idle / on). */
             public final double intakePower;
@@ -601,6 +636,7 @@ public final class IntakeLogic {
             /** False = the count is "unavailable" (sensor missing / unset / stuck), not zero. */
             public final boolean countAvailable;
 
+            /** Builds one loop's output. */
             Output(double intakePower, int transferDir, GateCommand gate,
                    RobotMode requestedMode, Status status, int count, boolean countAvailable) {
                 this.intakePower = intakePower;
@@ -612,6 +648,7 @@ public final class IntakeLogic {
                 this.countAvailable = countAvailable;
             }
 
+            /** Short text for telemetry and test messages. */
             @Override
             public String toString() {
                 return "Output{" + status + ", intake=" + intakePower + ", transfer=" + transferDir
@@ -673,6 +710,7 @@ public final class IntakeLogic {
             countResetWarning = true;
         }
 
+        /** Current ball count from whichever counter is in use. */
         public int getCount() { return ballCounter != null ? ballCounter.getCount() : counter.getCount(); }
 
         /**
@@ -688,11 +726,13 @@ public final class IntakeLogic {
         /** The digital counter (events, sensor states for telemetry), or null on the distance path. */
         public BallCounter getBallCounter() { return ballCounter; }
 
+        /** Resets whichever ball counter is in use. */
         private void resetCounter() {
             if (ballCounter != null) ballCounter.resetCount();
             else counter.reset();
         }
 
+        /** True if the ball counter in use reports full. */
         private boolean isFull() {
             return ballCounter != null ? ballCounter.isFull() : counter.isFull();
         }
@@ -846,15 +886,18 @@ public final class IntakeLogic {
                     in.gateConfigured ? Status.WAITING_FOR_EMPTY : Status.GATE_UNCONFIGURED);
         }
 
+        /** Clears the transfer start delay (gate open time and done flag). */
         private void resetStartDelay() {
             gateOpenSince = Double.NaN;
             startDelayDone = false;
         }
 
+        /** Builds an output with the current count and count availability. */
         private Output out(double intake, int transfer, GateCommand gate, RobotMode mode, Status s) {
             return new Output(intake, transfer, gate, mode, s, getCount(), isCountAvailable());
         }
 
+        /** Checks a threshold: NaN (unset) or finite > 0. */
         private static double checkThreshold(double v, String name) {
             if (!Double.isNaN(v) && (v <= 0 || Double.isInfinite(v))) {
                 throw new IllegalArgumentException(name + " must be NaN (unset) or finite > 0, got " + v);
@@ -862,6 +905,7 @@ public final class IntakeLogic {
             return v;
         }
 
+        /** True if v is neither NaN nor infinite. */
         private static boolean isFinite(double v) {
             return !Double.isNaN(v) && !Double.isInfinite(v);
         }
@@ -882,8 +926,10 @@ public final class IntakeLogic {
      */
     public static final class SensorPairCombiner {
 
+        /** How two "ball present" results combine: ANY sensor or ALL sensors. */
         public enum Mode { ANY, ALL }
 
+        /** Which of the two distance readings were valid. */
         public enum Status {
             /** Both readings valid. */
             BOTH_OK,
@@ -895,11 +941,13 @@ public final class IntakeLogic {
             BOTH_INVALID
         }
 
+        /** Combined result: distance in inches (or NaN) and a status. */
         public static final class Result {
             /** Combined distance in inches, or NaN. */
             public final double distIn;
             public final Status status;
 
+            /** Builds a combined result. */
             private Result(double distIn, Status status) {
                 this.distIn = distIn;
                 this.status = status;
@@ -910,12 +958,14 @@ public final class IntakeLogic {
                 return !Double.isNaN(distIn) && !Double.isNaN(thresholdIn) && distIn <= thresholdIn;
             }
 
+            /** Short text for telemetry and test messages. */
             @Override
             public String toString() {
                 return "Result{" + status + ", distIn=" + distIn + "}";
             }
         }
 
+        /** Not instantiable: static members only. */
         private SensorPairCombiner() {}
 
         /** @throws IllegalArgumentException if mode is null */
@@ -935,6 +985,167 @@ public final class IntakeLogic {
         /** Valid = finite and >= 0. */
         public static boolean isValid(double v) {
             return !Double.isNaN(v) && !Double.isInfinite(v) && v >= 0;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // WEDGE LOGIC   (was Utils/WedgeLogic.java)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * V2 flower wedge logic (Stage H): a toggled 2-position mechanism driven by 2 servos facing
+     * each other. Pure logic, no hardware, unit-tested on a PC. NOT verified on the robot.
+     *
+     * No feedback: the wedge state is ASSUMED from the last command. It is UNKNOWN at the start of
+     * TeleOp, and nothing is sent until the first toggle after Start.
+     *
+     * Positions are LOGICAL servo positions (0-1) after each servo's direction is applied (the
+     * hardware wrapper mirrors one servo with REVERSE), so LEFT_x and RIGHT_x should be close.
+     */
+    public static final class WedgeLogic {
+
+        /** Not instantiable: static members only. */
+        private WedgeLogic() {}
+
+        /** Wedge state, assumed from the last command (UNKNOWN until the first toggle). */
+        public enum WedgeState { UP, DOWN, UNKNOWN }
+
+        /**
+         * Toggle with edge detection. UNKNOWN until the first press after Start; that press goes
+         * to firstPressState, later presses flip UP <-> DOWN.
+         */
+        public static final class WedgeToggle {
+
+            private final WedgeState firstPressState;
+            private WedgeState state = WedgeState.UNKNOWN;
+            private boolean last = false;
+
+            /** @param firstPressState UP or DOWN (not UNKNOWN, not null) */
+            public WedgeToggle(WedgeState firstPressState) {
+                if (firstPressState == null || firstPressState == WedgeState.UNKNOWN) {
+                    throw new IllegalArgumentException("firstPressState must be UP or DOWN");
+                }
+                this.firstPressState = firstPressState;
+            }
+
+            /**
+             * Call every loop, also in init_loop with started = false: the button is tracked there,
+             * so a press held through Start does not count.
+             * @return the state after this call
+             */
+            public WedgeState update(boolean pressed, boolean started) {
+                boolean edge = pressed && !last;
+                last = pressed;
+                if (started && edge) {
+                    if (state == WedgeState.UNKNOWN) state = firstPressState;
+                    else state = (state == WedgeState.UP) ? WedgeState.DOWN : WedgeState.UP;
+                }
+                return state;
+            }
+
+            /** Current (assumed) wedge state. */
+            public WedgeState getState() { return state; }
+        }
+
+        /** Wedge status: whether positions are sent this loop, and why not. */
+        public enum Status {
+            /** State UNKNOWN: nothing is sent. */
+            NO_COMMAND_YET,
+            /** A position for this state is NaN: nothing is sent. */
+            POSITIONS_UNSET,
+            /** A position for this state is outside 0-1 or infinite: nothing is sent. */
+            POSITIONS_INVALID,
+            OK
+        }
+
+        /** Positions for both servos, or NaN for both (never just one side). */
+        public static final class Output {
+            public final WedgeState state;
+            public final Status status;
+            public final double leftPos;
+            public final double rightPos;
+
+            /** Builds one loop's wedge output. */
+            Output(WedgeState state, Status status, double leftPos, double rightPos) {
+                this.state = state;
+                this.status = status;
+                this.leftPos = leftPos;
+                this.rightPos = rightPos;
+            }
+
+            /** True if the positions should be sent this loop. */
+            public boolean shouldSend() { return status == Status.OK; }
+        }
+
+        /** @throws IllegalArgumentException if state is null */
+        public static Output outputFor(WedgeState state, double leftUp, double leftDown,
+                                       double rightUp, double rightDown) {
+            if (state == null) throw new IllegalArgumentException("state must not be null");
+            if (state == WedgeState.UNKNOWN) {
+                return new Output(state, Status.NO_COMMAND_YET, Double.NaN, Double.NaN);
+            }
+            double l = (state == WedgeState.UP) ? leftUp : leftDown;
+            double r = (state == WedgeState.UP) ? rightUp : rightDown;
+            if (Double.isNaN(l) || Double.isNaN(r)) {
+                return new Output(state, Status.POSITIONS_UNSET, Double.NaN, Double.NaN);
+            }
+            if (!validPosition(l) || !validPosition(r)) {
+                return new Output(state, Status.POSITIONS_INVALID, Double.NaN, Double.NaN);
+            }
+            return new Output(state, Status.OK, l, r);
+        }
+
+        /** Finite and within 0-1. */
+        public static boolean validPosition(double p) {
+            return !Double.isNaN(p) && !Double.isInfinite(p) && p >= 0.0 && p <= 1.0;
+        }
+
+        // ── Tuning helpers (tuning/V2WedgeTuning) ────────────────────────────────
+
+        /**
+         * pos + dir * step, clamped to 0-1. NaN pos stays NaN; a step that is not finite and > 0
+         * leaves pos unchanged.
+         */
+        public static double step(double pos, double step, int dir) {
+            if (Double.isNaN(pos) || Double.isInfinite(pos)) return Double.NaN;
+            if (Double.isNaN(step) || Double.isInfinite(step) || step <= 0 || dir == 0) return pos;
+            double v = pos + Math.signum(dir) * step;
+            v = Math.round(v * 1e9) / 1e9; // drop floating-point noise from repeated steps
+            return Math.max(0.0, Math.min(1.0, v));
+        }
+
+        /** Trim + dir * step, clamped to +/- maxTrim (maxTrim must be finite and >= 0, else trim unchanged). */
+        public static double stepTrim(double trim, double step, int dir, double maxTrim) {
+            if (Double.isNaN(maxTrim) || Double.isInfinite(maxTrim) || maxTrim < 0) return trim;
+            if (Double.isNaN(step) || Double.isInfinite(step) || step <= 0 || dir == 0) return trim;
+            double v = trim + Math.signum(dir) * step;
+            v = Math.round(v * 1e9) / 1e9;
+            return Math.max(-maxTrim, Math.min(maxTrim, v));
+        }
+
+        /** base + trim, clamped to 0-1, or NaN if base or trim is NaN/infinite. */
+        public static double trimmed(double base, double trim) {
+            if (Double.isNaN(base) || Double.isInfinite(base) || Double.isNaN(trim) || Double.isInfinite(trim)) {
+                return Double.NaN;
+            }
+            return Math.max(0.0, Math.min(1.0, base + trim));
+        }
+
+        /** Lines to paste into robot/Wedge. NaN prints as Double.NaN. */
+        public static List<String> pasteLines(double leftUp, double leftDown, double rightUp, double rightDown) {
+            List<String> out = new ArrayList<>();
+            out.add("// robot/Wedge.java:");
+            out.add("public static final double LEFT_UP = " + num(leftUp) + ";");
+            out.add("public static final double LEFT_DOWN = " + num(leftDown) + ";");
+            out.add("public static final double RIGHT_UP = " + num(rightUp) + ";");
+            out.add("public static final double RIGHT_DOWN = " + num(rightDown) + ";");
+            return out;
+        }
+
+        /** Java constant text for a paste line: "Double.NaN" for NaN/infinite, else 3 decimals. */
+        static String num(double v) {
+            if (Double.isNaN(v) || Double.isInfinite(v)) return "Double.NaN";
+            return String.format(Locale.US, "%.3f", v);
         }
     }
 }

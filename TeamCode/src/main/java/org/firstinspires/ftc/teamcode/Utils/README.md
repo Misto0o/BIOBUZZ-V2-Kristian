@@ -1,21 +1,44 @@
 # Utils/
 
-Small helper classes with no hardware of their own.
+Small helper classes with no hardware of their own (pure logic: no `com.qualcomm` or
+`android` imports; `MatchRuleSourceTest` checks this).
+
+## File layout (Utils merge)
+
+Utils is consolidated into **7 files**. Each former file's class is kept, with the **same
+name and unchanged code**, as a `public static` nested class of its group file, so a search
+for a class name still finds it. Inside each group file a banner comment with a TITLE (e.g.
+`TURRET AIMING   (was Utils/TurretAiming.java)`) starts each former file.
+
+| File | Nested classes (former file in brackets where it moved) |
+|---|---|
+| `TurretLogic.java` | `TurretAiming` (`TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (`RawAngleSource`, `PowerOutput`, `TurretEncoderTracker`, `TurretController`, `GuardConfig`, `GuardStatus`, `TurretLoop`), `TurretTuning` (`LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, helpers). [were `TurretAiming.java`, `TurretControl.java`, `TurretTuning.java`] |
+| `IntakeLogic.java` | `BallPassCounter`, `BallCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`, `WedgeLogic` [was `WedgeLogic.java`]. |
+| `ShooterLogic.java` | `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `CycleResult` / `cycleStep`, `ShotLog` [was `ShotLog.java`], `ThresholdCapture` [was `ThresholdCapture.java`], legacy DECODE `Interpolator` and `ShooterTables` [were `Interpolator.java`, `ShooterTables.java`; used only by the legacy `robot/Turret.java`]. |
+| `DriveLogic.java` | `DriftFilter`, `MovingShot`, `FieldCentricMath` [were `DriftFilter.java`, `MovingShot.java`, `FieldCentricMath.java`]. |
+| `RobotLogic.java` | `RobotMode`, `LedStatus`, `BringUpLogic` [were `RobotMode.java`, `LedStatus.java`, `BringUpLogic.java`]. |
+| `FloorVision.java` | Unchanged (floor camera logic). |
+| `Aliance.java` | Unchanged. Kept as its own file because `Vision/Limelight.java` (not edited in the merge) imports `Utils.Aliance`. |
+
+Code imports the nested class and then uses the short name as before, e.g.
+`import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretLoop;` or
+`import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;` then
+`BringUpLogic.flipDirection(...)`. The class table and sections below use the short names.
 
 | Class | What it is | Status |
 |---|---|---|
 | `Aliance` | Which alliance we're on: `BLUE` or `RED`. | Ready to use. |
-| `Interpolator` | A lookup table that estimates a value at any (x, y) field position. | Ready to use. |
-| `ShooterTables` | Fills Turret's lookup tables. | **Empty old-robot scaffolding.** |
-| `TurretAiming.TurretAim` | V2 turret aiming math (angle, distance, reachable angle). | Math only, unit-tested. **NOT verified on the robot.** |
-| `TurretAiming.HiveTargets` | V2 target selector: which HIVE CELL is up, and its target point. | Logic only, unit-tested. **NOT verified on the robot.** |
-| `TurretControl.RawAngleSource` | Interface: "give me the raw encoder angle (0–360)", any sensor. | Interface only. Implemented by `robot/TurretHardware.AnalogTurretEncoder`. |
-| `TurretControl.TurretEncoderTracker` | V2 turret angle from a geared absolute encoder (turn counting + homing). | Logic only, unit-tested. **NOT verified on the robot.** |
-| `TurretControl.TurretController` | V2 turret PD controller with software limits. | Logic only, unit-tested. Gains **UNTUNED**. **NOT verified on the robot.** |
-| `TurretControl.PowerOutput` | Interface: "send this power" (implemented by hardware). | Interface only. |
-| `TurretControl.TurretLoop` | One V2 turret control loop: read → track → guard → control → output. Review Fix 3 added the runaway / stale guard (`GuardConfig`, `GuardStatus`). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretHardware.TurretServos`. |
-| `RobotMode` | `INTAKE` or `SHOOT`. Shared by `teleop/V2TeleOp` and `TurretTargetSelector`. | Ready to use. |
-| `TurretAiming.TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `ShooterLogic.Interpolator` | A lookup table that estimates a value at any (x, y) field position. | Ready to use. |
+| `ShooterLogic.ShooterTables` | Fills Turret's lookup tables. | **Empty old-robot scaffolding.** |
+| `TurretLogic.TurretAiming.TurretAim` | V2 turret aiming math (angle, distance, reachable angle). | Math only, unit-tested. **NOT verified on the robot.** |
+| `TurretLogic.TurretAiming.HiveTargets` | V2 target selector: which HIVE CELL is up, and its target point. | Logic only, unit-tested. **NOT verified on the robot.** |
+| `TurretLogic.TurretControl.RawAngleSource` | Interface: "give me the raw encoder angle (0–360)", any sensor. | Interface only. Implemented by `robot/TurretHardware.AnalogTurretEncoder`. |
+| `TurretLogic.TurretControl.TurretEncoderTracker` | V2 turret angle from a geared absolute encoder (turn counting + homing). | Logic only, unit-tested. **NOT verified on the robot.** |
+| `TurretLogic.TurretControl.TurretController` | V2 turret PD controller with software limits. | Logic only, unit-tested. Gains **UNTUNED**. **NOT verified on the robot.** |
+| `TurretLogic.TurretControl.PowerOutput` | Interface: "send this power" (implemented by hardware). | Interface only. |
+| `TurretLogic.TurretControl.TurretLoop` | One V2 turret control loop: read → track → guard → control → output. Review Fix 3 added the runaway / stale guard (`GuardConfig`, `GuardStatus`). | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/TurretHardware.TurretServos`. |
+| `RobotLogic.RobotMode` | `INTAKE` or `SHOOT`. Shared by `teleop/V2TeleOp` and `TurretTargetSelector`. | Ready to use. |
+| `TurretLogic.TurretAiming.TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `IntakeLogic.BallCounter` | V2 (ball-count rework): ball count from the digital entry beam (+1, reverse −1, stuck fault) and 1–4 exit sensors (−1 only with the gate open / SHOOT, double-sensor merge, drift fix), clamped 0..4 (G407). | Logic only, unit-tested (`BallCounterTest`). **NOT verified on the robot.** Used by `teleop/V2TeleOp` (through `IntakeTransferController`) and `tuning/V2BallSensorTuning`. |
 | `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the old distance entry sensor (max 4). | Logic only, unit-tested. **No longer used by the robot** (REV sensors removed); kept for the controller's distance path, which the gate / transfer / shooter tests still use. |
 | `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
@@ -25,31 +48,26 @@ Small helper classes with no hardware of their own.
 | `ShooterLogic.ShotTables` | V2: flywheel speed and hood tables by distance. | **Empty until collected on V2.** |
 | `ShooterLogic.FlywheelController` | V2: bang-bang flywheel control + ready detector with status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `ShooterLogic.HoodSelector` | V2: hood position from the table, clamped; NaN = send nothing. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
-| `ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file since Stage F5 (moved out of `ShooterLogic`, no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
-| `ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. **No longer used by any OpMode** (it served the REV color sensors, removed in the ball-count rework). Kept with its tests. |
-| `WedgeLogic` | V2 flower wedge (Stage H): `WedgeToggle` (edge-detected toggle, UNKNOWN until the first press after Start), `WedgeState`, `outputFor` (a position per servo or nothing), tuning helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/Wedge`, `teleop/V2TeleOp`, `tuning/V2WedgeTuning`. |
-| `BringUpLogic` | Bring-up tool logic (Stage J): `ProtectedNames`, `DriveCheck`, `PushTest`, `encoderPair`, `speedAllowed`, `CoastTimer`, `Tally`, helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by the 4 bring-up OpModes in `tuning/`. |
-| `MovingShot` | V2 shoot-on-the-move aiming (review run, Stream 1): `compute` (virtual aim point, effective distance, status), `Config` / `V2Config` (all NaN / off), `VelocityEstimator`, turret-rate feasibility. | Logic only, unit-tested. **NOT verified on the robot. Not wired into any OpMode.** |
-| `DriftFilter` | Pinpoint drift filter (review run, Stream 2): `AxisFilter`, `PoseFilter`, `Config` / `V2Config` (all NaN), and the drift-logger statistics (`WindowAverager`, `randomWalkSigma` (corrected for window averaging, Fix 1), `randomWalkSigmaRaw`, `lagSigma`, `lagSigmaCorrected`, `windowAverageBias`, `RunningStats`). | Logic only, unit-tested. **NOT verified on the robot. Not wired into anything.** Statistics used by `tuning/V2DriftLogger`. |
-| `TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector` (review Fix 3), `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning`; `RunawayDetector` and `StallDetector` also by `TurretLoop` (review Fix 3). |
-| `LedStatus` | Status-LED logic: `desired(Inputs)` by priority (fault > override > ready > SHOOT > FULL > INTAKE fill count/4 > not-configured > idle in alliance colour), `isFault`, `Selector` (anti-flicker + rate limit, same object when unchanged), `State` / `Look` / `Pattern`, `examples()`. | Logic only, unit-tested (`LedStatusTest`). **NOT verified on the robot.** Used by `robot/PrismLeds`, `teleop/V2TeleOp`, `tuning/V2LedTuning`. |
+| `ShooterLogic.ShotLog` | V2: logged shot points, printed as lines to paste into `ShotTables`. Own file from Stage F5 until the Utils merge, which nested it back in `ShooterLogic` (no behavior change). | Logic only, unit-tested. Used by `tuning/V2ShooterDataCollection`. |
+| `ShooterLogic.ThresholdCapture` | V2: collects empty/ball distance samples and suggests a "ball present" threshold. | Logic only, unit-tested. **No longer used by any OpMode** (it served the REV color sensors, removed in the ball-count rework). Kept with its tests. |
+| `IntakeLogic.WedgeLogic` | V2 flower wedge (Stage H): `WedgeToggle` (edge-detected toggle, UNKNOWN until the first press after Start), `WedgeState`, `outputFor` (a position per servo or nothing), tuning helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by `robot/Wedge`, `teleop/V2TeleOp`, `tuning/V2WedgeTuning`. |
+| `RobotLogic.BringUpLogic` | Bring-up tool logic (Stage J): `ProtectedNames`, `DriveCheck`, `PushTest`, `encoderPair`, `speedAllowed`, `CoastTimer`, `Tally`, helpers. | Logic only, unit-tested. **NOT verified on the robot.** Used by the 4 bring-up OpModes in `tuning/`. |
+| `DriveLogic.MovingShot` | V2 shoot-on-the-move aiming (review run, Stream 1): `compute` (virtual aim point, effective distance, status), `Config` / `V2Config` (all NaN / off), `VelocityEstimator`, turret-rate feasibility. | Logic only, unit-tested. **NOT verified on the robot. Not wired into any OpMode.** |
+| `DriveLogic.DriftFilter` | Pinpoint drift filter (review run, Stream 2): `AxisFilter`, `PoseFilter`, `Config` / `V2Config` (all NaN), and the drift-logger statistics (`WindowAverager`, `randomWalkSigma` (corrected for window averaging, Fix 1), `randomWalkSigmaRaw`, `lagSigma`, `lagSigmaCorrected`, `windowAverageBias`, `RunningStats`). | Logic only, unit-tested. **NOT verified on the robot. Not wired into anything.** Statistics used by `tuning/V2DriftLogger`. |
+| `TurretLogic.TurretTuning` | V2 turret tuning logic (Stage G): `LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector` (review Fix 3), `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, `measuredRatio`, `adjust`, `pasteLines`. | Logic only, unit-tested. **NOT verified on the robot.** Used by `tuning/V2TurretTuning`; `RunawayDetector` and `StallDetector` also by `TurretLoop` (review Fix 3). |
+| `RobotLogic.LedStatus` | Status-LED logic: `desired(Inputs)` by priority (fault > override > ready > SHOOT > FULL > INTAKE fill count/4 > not-configured > idle in alliance colour), `isFault`, `Selector` (anti-flicker + rate limit, same object when unchanged), `State` / `Look` / `Pattern`, `examples()`. | Logic only, unit-tested (`LedStatusTest`). **NOT verified on the robot.** Used by `robot/PrismLeds`, `teleop/V2TeleOp`, `tuning/V2LedTuning`. |
 | `FloorVision` | Floor camera logic (ThriftyCam, POLLEN by brightness): `Target` (x, y, radius, area, circularity, xError), brightness / area / circularity filters, `select` and `nearest` (largest radius), `xError`, `distanceFromRadius` / `radiusCalibration`, `pixelToFloor` (`FloorPoint`), `sameSetting`; noise filters `SizeByRow` (radius = a + b·y fit), `Persistence` (N of M frames), and `filter` (`Selection` with per-filter reject counts). | Logic only, unit-tested (`FloorVisionTest`). **NOT verified on the robot.** Used by `Vision/ThriftyCam` and `tuning/V2CameraTuning`. Not wired into any match OpMode. |
-| `FieldCentricMath` | Field-centric stick math for the **tuning** test only: `rotate` (by −heading, gm0 formula), `fieldCentricCommand` / `robotCentricCommand` (scaled `{y, x, rx}` for `Drivetrain.drive`), `zeroedHeadingRad` (offset zero, wrapped), `wrapRad`, `validScale`. NaN heading / stick / invalid scale = zero motion. | Logic only, unit-tested (`FieldCentricMathTest`: 0, 90, 180, −90 degrees, NaN). **NOT verified on the robot.** Used only by `tuning/V2FieldCentricTest`; the match drivetrain stays robot-centric. |
+| `DriveLogic.FieldCentricMath` | Field-centric stick math for the **tuning** test only: `rotate` (by −heading, gm0 formula), `fieldCentricCommand` / `robotCentricCommand` (scaled `{y, x, rx}` for `Drivetrain.drive`), `zeroedHeadingRad` (offset zero, wrapped), `wrapRad`, `validScale`. NaN heading / stick / invalid scale = zero motion. | Logic only, unit-tested (`FieldCentricMathTest`: 0, 90, 180, −90 degrees, NaN). **NOT verified on the robot.** Used only by `tuning/V2FieldCentricTest`; the match drivetrain stays robot-centric. |
 
 
-**V2 turret file layout.** The V2 turret logic lives in two files, each holding
-its classes as static nested classes (merged with no behavior change):
-- `TurretAiming.java`: `TurretAim`, `HiveTargets`, `TurretTargetSelector`.
-- `TurretControl.java`: `RawAngleSource`, `PowerOutput`, `TurretEncoderTracker`,
-  `TurretController`, `TurretLoop`.
-
-Code uses them by importing the nested class, e.g.
-`import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretLoop;`, and
-then writes `TurretLoop` as before. The sections below use the short names.
+**V2 turret file layout.** All V2 turret logic is in `TurretLogic.java`:
+`TurretAiming` (`TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl`
+(`RawAngleSource`, `PowerOutput`, `TurretEncoderTracker`, `TurretController`, `TurretLoop`)
+and `TurretTuning`, each a static nested class (merged with no behavior change).
 
 ---
 
-## Aliance
+## Aliance (own file `Aliance.java`)
 
 An enum with two values, `Aliance.BLUE` and `Aliance.RED`. Code that behaves
 differently per alliance (aiming targets, AprilTag IDs) takes one of these.
@@ -59,7 +77,7 @@ exactly as spelled.
 
 ---
 
-## Interpolator
+## Interpolator (legacy; in `ShooterLogic.java`)
 
 A 2D lookup table. You add measured points (x, y → value), then ask for the value
 at any (x, y). It's used for things like "at this spot on the field, what
@@ -79,7 +97,7 @@ shooter speed works?"
 
 ---
 
-## ShooterTables
+## ShooterTables (legacy; in `ShooterLogic.java`)
 
 > **Status: old-robot scaffolding, currently empty.** The old robot's data points
 > were removed. Points are to be re-collected for V2.
@@ -94,7 +112,7 @@ exception until points are added.
 
 ---
 
-## TurretAim (in `TurretAiming.java`)
+## TurretAim (in `TurretLogic.java` (`TurretAiming`))
 
 > **Status: Stage A, math only.** Unit-tested on a PC
 > (`TeamCode/src/test/.../Utils/TurretAimTest.java`). **NOT verified on the
@@ -156,7 +174,7 @@ plain JUnit tests. All methods are static.
 
 ---
 
-## HiveTargets (in `TurretAiming.java`)
+## HiveTargets (in `TurretLogic.java` (`TurretAiming`))
 
 > **Status: Stage B, logic only.** Unit-tested on a PC
 > (`TeamCode/src/test/.../Utils/HiveTargetsTest.java`). **NOT verified on the
@@ -212,7 +230,7 @@ owns it.
 
 ---
 
-## V2 turret angle and control (Stage C, Part 1; all in `TurretControl.java`)
+## V2 turret angle and control (Stage C, Part 1; all in `TurretLogic.java` (`TurretControl`))
 
 > **Status: logic only.** `TurretEncoderTracker` and `TurretController` are
 > unit-tested on a PC (`TurretEncoderTrackerTest`, `TurretControllerTest`).
@@ -383,7 +401,7 @@ state can be handed over.
     hands over to `update()` without a jump.
   - Target selection is done outside, by `TurretTargetSelector` (Stage D).
 
-### TurretTargetSelector (in `TurretAiming.java`) and RobotMode (Stage D)
+### TurretTargetSelector (in `TurretLogic.java` (`TurretAiming`)) and RobotMode (Stage D)
 
 > **Status: logic only, unit-tested (`TurretTargetSelectorTest`, every
 > status). NOT verified on the robot.** Used by `teleop/V2TeleOp`.
@@ -665,7 +683,7 @@ exactly `a`, so with only one sensor per position the behavior is the same as
 before; `SensorPairCombinerTest.singleSensorBehavesExactlyAsBefore` runs two
 controllers side by side to check it.
 
-## ThresholdCapture (Stage E Part 3)
+## ThresholdCapture (Stage E Part 3; in `ShooterLogic.java`)
 
 > **Status: logic only, unit-tested (`ThresholdCaptureTest`).** Was used by
 > `tuning/V2BallSensorTuning` for the REV color sensors; **no OpMode uses it since
@@ -690,8 +708,8 @@ Helps pick a "ball present" distance threshold for a ball sensor.
 > **Status: logic only, unit-tested (`DistanceTableTest`, `FlywheelControllerTest`,
 > `HoodSelectorTest`). NOT verified on the robot.** Used by `teleop/V2TeleOp` (`DistanceTable`,
 > `ShotTables`, `FlywheelController`, `HoodSelector`; Stage F Part 4) and
-> `tuning/V2ShooterDataCollection` (`FlywheelController`). `ShotLog` is now its own
-> file (`Utils/ShotLog.java`, Stage F5).
+> `tuning/V2ShooterDataCollection` (`FlywheelController`). `ShotLog` was its own
+> file from Stage F5 and is nested in `ShooterLogic.java` again since the Utils merge.
 
 Static nested classes, imported as e.g.
 `org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController`.
@@ -840,7 +858,7 @@ in INTAKE, SHOOT, fake speed ramp, READY after the hold time, gate open,
 transfer start delay, balls leave, empty hold, back to INTAKE with flywheel power
 0 on the same loop, gate closed, count 0.
 
-### ShotLog (Stage F Part 3; own file `Utils/ShotLog.java` since Stage F5)
+### ShotLog (Stage F Part 3; nested in `ShooterLogic.java`, own file from Stage F5 until the Utils merge)
 The logged points of the data-collection tuning OpMode (`tuning/V2ShooterDataCollection`).
 - `add(distIn, tps, hoodPos)`: distance finite ≥ 0, speed finite > 0, hood within
   0–1, else throws. The distance is **rounded to 0.1 in**; logging the same
@@ -861,7 +879,7 @@ The logged points of the data-collection tuning OpMode (`tuning/V2ShooterDataCol
 
 ---
 
-## V2 turret tuning logic (Stage G; all in `TurretTuning.java`)
+## V2 turret tuning logic (Stage G; all in `TurretLogic.java` (`TurretTuning`))
 
 > **Logic only, unit-tested. NOT verified on the robot.** Used only by
 > `tuning/V2TurretTuning` (TUNING ONLY). See [`tuning/README.md`](../tuning/README.md)
@@ -890,7 +908,7 @@ Tests: `TurretLimitGuardTest`, `TurretJogRampTest`, `TurretRunawayDetectorTest`,
 
 ---
 
-## V2 flower wedge logic (Stage H; `WedgeLogic.java`)
+## V2 flower wedge logic (Stage H; `IntakeLogic.java` (`WedgeLogic`))
 
 > **Logic only, unit-tested. NOT verified on the robot.**
 
@@ -922,7 +940,7 @@ Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the placeholders.
 
 ---
 
-## Bring-up tool logic (Stage J; `BringUpLogic.java`)
+## Bring-up tool logic (Stage J; `RobotLogic.java` (`BringUpLogic`))
 
 > **Logic only, unit-tested (`BringUpLogicTest`). NOT verified on the robot.**
 > Used by `tuning/V2ConfigCheck`, `V2PinpointCheck`, `V2DriveTest`, `V2MechanismTest`.
@@ -933,10 +951,14 @@ Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the placeholders.
 - `singlePressed(...)` (index of the only held button, −1 for none or several),
   `anyPressed(...)`.
 - `DriveCheck`: `FIELD_NAMES` and `FORWARD_SIGNS` (+1, −1, −1, +1, copied from
-  `Drivetrain.drive()` for stick forward), `flipLine(name, dir)` (the exact
-  `setDirection` line to change), `Results` (per motor **by name** and per
-  composite test, with advice: flip that motor first, then re-run the composite;
-  all wheels OK alone but composite fails → the signs in `drive()`).
+  `Drivetrain.drive()` for stick forward), `indexOf(name)`, `Results` (per motor
+  **by name** and per composite test; `motorAdvice` gives "OK (rolls the robot
+  forward)", "not run" or just "BACKWARD", and `compositeAdvice`: all wheels OK
+  alone but composite fails → the signs in `drive()`). The flip advice for a
+  BACKWARD wheel (the `FL_DIR = DcMotor.Direction.X` constant line to set) is built
+  **only** by `tuning/V2DriveTest.motorAdvice`. The old `flipLine` (the
+  `setDirection(DcMotor.Direction.X)` form, which nothing printed any more) was
+  removed in the Utils merge.
 - `trend(delta, min)` (RISING / FALLING / TOO_SMALL / UNSET), `angleDiffDeg`,
   `PushTest` (forward → x, left → y, CCW → heading summed loop to loop so it is
   wrap-safe; swapped-axis check; advice).
@@ -957,7 +979,7 @@ reuses `WedgeLogic.step` / `validPosition`.
 
 ---
 
-## V2 shoot on the move (`MovingShot.java`)
+## V2 shoot on the move (`DriveLogic.java` (`MovingShot`))
 
 > **Logic only, unit-tested (`MovingShotTest`). NOT verified on the robot. NOT
 > wired into `V2TeleOp` or anything else.** Every setting is a NaN placeholder and
@@ -1066,7 +1088,7 @@ the ball leaves (the gate does not wait for the turret today).
 
 ---
 
-## Pinpoint drift filter (`DriftFilter.java`)
+## Pinpoint drift filter (`DriveLogic.java` (`DriftFilter`))
 
 > **Logic only, unit-tested (`DriftFilterTest`). NOT verified on the robot. NOT
 > wired into `Limelight.java`, `V2TeleOp` or anything else.** Every production
@@ -1225,7 +1247,7 @@ setting never lets anything through. Filters return false, math returns NaN.
 No camera height, tilt, intrinsics or `k` exist anywhere in the repo yet: they
 must be measured on the V2 camera mount.
 
-## Status LED logic (`LedStatus.java`)
+## Status LED logic (`RobotLogic.java` (`LedStatus`))
 
 Pure logic (no hardware or vendor imports). Unit-tested (`LedStatusTest`);
 **NOT verified on the robot.** The hardware layer is `robot/PrismLeds`.

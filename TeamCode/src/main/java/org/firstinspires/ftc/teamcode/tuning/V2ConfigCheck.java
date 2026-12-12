@@ -14,10 +14,10 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.Prism.GoBildaPrismDriver;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Kind;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Presence;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Kind;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Presence;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;

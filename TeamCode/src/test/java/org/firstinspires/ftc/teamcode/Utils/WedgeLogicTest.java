@@ -1,13 +1,15 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.Output;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.Status;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeState;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeToggle;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.Output;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.Status;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeToggle;
 import org.junit.Test;
 
 import java.util.List;

@@ -7,9 +7,9 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.PushTest;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.PushTest;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
 
 import java.util.Locale;

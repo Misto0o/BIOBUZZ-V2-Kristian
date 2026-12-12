@@ -8,12 +8,12 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShotLog;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotLog;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 import org.firstinspires.ftc.teamcode.robot.Intake;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;

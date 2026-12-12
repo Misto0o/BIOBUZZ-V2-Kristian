@@ -7,8 +7,8 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.Interpolator;
-import org.firstinspires.ftc.teamcode.Utils.ShooterTables;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.Interpolator;
+import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShooterTables;
 
 /**
  * Turret Subsystem - SIMPLIFIED

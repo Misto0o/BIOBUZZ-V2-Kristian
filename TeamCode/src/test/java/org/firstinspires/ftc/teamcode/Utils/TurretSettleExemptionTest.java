@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -7,12 +9,12 @@ import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.GuardConfig;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.GuardStatus;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.RawAngleSource;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretController;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretLoop;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.GuardConfig;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.GuardStatus;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.RawAngleSource;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretController;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretLoop;
 import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
 import org.junit.Test;
 

@@ -1,9 +1,11 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.WindowAverager;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.WindowAverager;
 import org.junit.Test;
 
 import java.util.Locale;

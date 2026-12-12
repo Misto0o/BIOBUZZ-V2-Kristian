@@ -15,6 +15,7 @@ import java.util.Map;
  */
 public final class FloorVision {
 
+    /** Not instantiable: static members only. */
     private FloorVision() {}
 
     /** Brightness is the Y channel of YCrCb, 0..255 (8-bit). */
@@ -28,6 +29,7 @@ public final class FloorVision {
         /** Horizontal offset from the image centre: -1 = left edge, 0 = centre, +1 = right edge. NaN if unknown. */
         public final double xError;
 
+        /** Builds a target from the blob measurements in pixels. */
         public Target(double x, double y, double radiusPx, double areaPx, double circularity, double frameWidthPx) {
             this.x = x;
             this.y = y;
@@ -118,11 +120,13 @@ public final class FloorVision {
     public static final class FloorPoint {
         public final double forwardIn, rightIn;
 
+        /** Builds a floor point (inches forward, inches right). */
         FloorPoint(double forwardIn, double rightIn) {
             this.forwardIn = forwardIn;
             this.rightIn = rightIn;
         }
 
+        /** True if both coordinates are finite. */
         public boolean isValid() {
             return isFinite(forwardIn) && isFinite(rightIn);
         }
@@ -179,11 +183,13 @@ public final class FloorVision {
 
         public final double a, b;
 
+        /** Builds the size model radius = a + b * y. */
         public SizeByRow(double a, double b) {
             this.a = a;
             this.b = b;
         }
 
+        /** True if both model coefficients are finite. */
         public boolean isCalibrated() {
             return isFinite(a) && isFinite(b);
         }
@@ -258,6 +264,7 @@ public final class FloorVision {
             return worst;
         }
 
+        /** True for a usable calibration sample (finite row, finite radius > 0). */
         private static boolean validSample(double y, double r) {
             return isFinite(y) && isFinite(r) && r > 0;
         }
@@ -276,22 +283,26 @@ public final class FloorVision {
      * = DISABLED, everything passes. Changing a setting clears the history.
      */
     public static final class Persistence {
+        /** One tracked target and its hit history over the last M frames. */
         private static final class Track {
             double x, y;
             final boolean[] hits;
             int head = 0;  // index of the newest frame
 
+            /** Starts a track at (x, y) with an M-frame history. */
             Track(double x, double y, int m) {
                 this.x = x;
                 this.y = y;
                 hits = new boolean[m];
             }
 
+            /** Records whether this frame matched the track. */
             void push(boolean hit) {
                 head = (head + 1) % hits.length;
                 hits[head] = hit;
             }
 
+            /** Number of frames in the history that matched. */
             int count() {
                 int c = 0;
                 for (boolean h : hits) if (h) c++;
@@ -321,6 +332,7 @@ public final class FloorVision {
             }
         }
 
+        /** True if the persistence filter is on. */
         public boolean isEnabled() {
             return enabled;
         }
@@ -381,6 +393,7 @@ public final class FloorVision {
         public final Target bestShape;
         public final int rawCount, badRadius, areaRejects, circularityRejects, sizeRejects, persistenceRejects;
 
+        /** Builds a selection result with the kept targets and reject counts. */
         Selection(List<Target> kept, Target bestShape, int rawCount, int badRadius, int areaRejects,
                   int circularityRejects, int sizeRejects, int persistenceRejects) {
             this.kept = kept;
@@ -393,6 +406,7 @@ public final class FloorVision {
             this.persistenceRejects = persistenceRejects;
         }
 
+        /** Number of targets that passed every filter. */
         public int filteredCount() {
             return kept.size();
         }
@@ -433,6 +447,7 @@ public final class FloorVision {
         return (Double.isNaN(a) && Double.isNaN(b)) || a == b;
     }
 
+    /** True if v is neither NaN nor infinite. */
     private static boolean isFinite(double d) {
         return !Double.isNaN(d) && !Double.isInfinite(d);
     }

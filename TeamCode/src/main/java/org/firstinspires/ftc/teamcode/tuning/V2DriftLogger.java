@@ -6,9 +6,9 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.RunningStats;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.WindowAverager;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.RunningStats;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.WindowAverager;
 import org.firstinspires.ftc.teamcode.Vision.Limelight;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
 
@@ -19,7 +19,7 @@ import java.util.Locale;
  * Uses FTC Dashboard telemetry.
  *
  * Leave the robot COMPLETELY STILL and let it run. It measures the numbers the drift filter
- * (Utils/DriftFilter) needs:
+ * (Utils/DriveLogic.DriftFilter) needs:
  *  - Q: the Pinpoint x / y are averaged over 1 s windows, and the random-walk size (inches per
  *    sqrt(second)) is estimated from the differences between windows at several lags
  *    (DriftFilter.randomWalkSigma).

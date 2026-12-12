@@ -5,9 +5,9 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeState;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
 import org.firstinspires.ftc.teamcode.robot.Wedge;
 

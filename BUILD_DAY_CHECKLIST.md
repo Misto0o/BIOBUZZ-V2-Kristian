@@ -372,7 +372,7 @@ The four REV Color Sensor V3 are **removed**. Config names: `entryBeam`, `exitSe
 - [ ] The intake count goes +1 per ball, −1 per ball reversed out, −1 per ball shot (SHOOT,
       gate open), never above 4 (**G407**).
 
-### A.3 Turret encoder, no power (`robot/TurretHardware.java`, `Utils/TurretControl.java`)
+### A.3 Turret encoder, no power (`robot/TurretHardware.java`, `Utils/TurretLogic.java` (`TurretControl`))
 Config names: `turretAbsEncoder` (and the servos in B.6).
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
@@ -443,7 +443,7 @@ size-by-row) → roundness → ROI → persistence last, only if needed.
 
 ---
 
-### A.7 Status LEDs (`robot/PrismLeds.java`, `Utils/LedStatus.java`) — optional, in V2 TeleOp
+### A.7 Status LEDs (`robot/PrismLeds.java`, `Utils/RobotLogic.java` (`LedStatus`)) — optional, in V2 TeleOp
 **Repo fact:** goBILDA Prism over I2C; vendor driver in `Prism/` (unchanged, MIT). V2 TeleOp
 updates it in init and loop from signals it already has; **missing = no change in behavior**.
 Tool: **Tune: V2 LEDs** (LEDs only, no Dashboard).
@@ -627,7 +627,7 @@ ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.
 - [ ] Healthy full-power spin-up from rest (low battery too) never shows `ENCODER_DEAD`, and never cuts
       on `ENCODER_MISMATCH` (if `MISMATCH_HOLD_SEC` is set).
 
-### C.4 Field and match setup (`teleop/V2TeleOp.java`, `Utils/TurretAiming.java`)
+### C.4 Field and match setup (`teleop/V2TeleOp.java`, `Utils/TurretLogic.java` (`TurretAiming`))
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
@@ -638,7 +638,7 @@ ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.
 | Intake timing: `PRESENT_DEBOUNCE_SEC`, `ABSENT_DEBOUNCE_SEC`, `EMPTY_DEBOUNCE_SEC` | NaN | Debounces for counting and the empty check. Since review Run 3 (R14) the empty timer only starts after the top pair has seen a ball in that SHOOT session; `EMPTY_DEBOUNCE_SEC` must still cover the last ball's travel from the top sensor into the flywheel | No tool yet (V2 TeleOp telemetry shows status and count) | A.2 |
 | `RUN_ON_SEC` | 0.0 (team default) | Transfer run-on after the intake stops | No tool yet | B.3 |
 
-### C.5 Shoot on the move (`Utils/MovingShot.java`, `V2Config`) — NOT wired into any OpMode
+### C.5 Shoot on the move (`Utils/DriveLogic.java` (`MovingShot`), `V2Config`) — NOT wired into any OpMode
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
@@ -649,7 +649,7 @@ ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.
 | `MAX_TURRET_RATE_DPS` | NaN (not checked) | Fastest the turret can turn | No tool yet (**Tune: V2 Turret** GAINS step response is the closest) | C.1 |
 | `VELOCITY_FILTER_TAU_SEC` | NaN (no velocity) | Low-pass for the velocity estimate | No tool yet | A.1 |
 
-### C.6 Pinpoint drift filter (`Utils/DriftFilter.java`, `V2Config`) — NOT wired into any OpMode
+### C.6 Pinpoint drift filter (`Utils/DriveLogic.java` (`DriftFilter`), `V2Config`) — NOT wired into any OpMode
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
@@ -675,10 +675,10 @@ ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.
 | Turret `snapshot()` / `restore()` | `TurretServos`, `TurretLoop`, `TurretEncoderTracker` | Not called anywhere (no Autonomous). See Appendix B. |
 | `BallPassCounter.setCount(n)`, `BallCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exist, but `IntakeTransferController` exposes only `resetCount()` (`BallCounter` via `getBallCounter()`). Not used by any OpMode. |
 | Pedro | `pedro/Constants.java` (`create()` returns `null`), `pedro/Tuning.java` (empty), `pedro/procedures/*` | Pedro is not configured, so its tuners can't run. |
-| `MovingShot` | `Utils/MovingShot.java` | Shoot-on-the-move logic. Default off, all settings NaN. No OpMode calls it (C.5). |
+| `MovingShot` | `Utils/DriveLogic.java` (`MovingShot`) | Shoot-on-the-move logic. Default off, all settings NaN. No OpMode calls it (C.5). |
 | `ThriftyCam` | `Vision/ThriftyCam.java` | POLLEN by brightness. Thresholds NaN, live view off. Used only by **Tune: V2 Camera** (A.6). |
 | `FloorVision` distance / `pixelToFloor` | `Utils/FloorVision.java` | Calibration NaN; nothing calls them yet. |
-| `DriftFilter.AxisFilter` / `PoseFilter` | `Utils/DriftFilter.java` | Pinpoint drift filter. All settings NaN. No OpMode calls it (C.6); only its statistics are used, by `V2DriftLogger`. |
+| `DriftFilter.AxisFilter` / `PoseFilter` | `Utils/DriveLogic.java` (`DriftFilter`) | Pinpoint drift filter. All settings NaN. No OpMode calls it (C.6); only its statistics are used, by `V2DriftLogger`. |
 | Autonomous | — | **No `@Autonomous` OpMode exists.** |
 
 ---

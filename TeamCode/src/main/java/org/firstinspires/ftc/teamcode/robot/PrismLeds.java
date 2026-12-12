@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import org.firstinspires.ftc.teamcode.Prism.Color;
 import org.firstinspires.ftc.teamcode.Prism.GoBildaPrismDriver;
 import org.firstinspires.ftc.teamcode.Prism.PrismAnimations;
-import org.firstinspires.ftc.teamcode.Utils.LedStatus;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.LedStatus;
 
 /**
  * goBILDA Prism RGB LED Driver over I2C (vendor driver in teamcode/Prism, copied unchanged).

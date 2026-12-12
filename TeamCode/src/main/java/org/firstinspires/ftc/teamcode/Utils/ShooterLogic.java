@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -8,13 +10,16 @@ import java.util.List;
  * from distance tables. Pure logic, no hardware, unit-tested on a PC. NOT verified on the robot.
  *
  * Static nested classes: DistanceTable, ShotTables, FlywheelController, HoodSelector.
- * (ShotLog, for the data-collection tuning OpMode, is in its own file Utils/ShotLog.java.)
+ * ShotLog (data-collection tuning OpMode) and ThresholdCapture (ball sensor tuning) are nested
+ * at the end of this file, followed by the legacy DECODE Interpolator and ShooterTables (used only
+ * by the legacy robot/Turret.java); each was its own file in Utils/ before the Utils merge.
  * Speeds are encoder ticks per second (as the old robot's Turret used). Distances are inches
- * from the turret pivot to the target (Utils/TurretAiming.TurretAim.distanceToTargetIn).
- * The old Utils/ShooterTables, Utils/Interpolator and robot/Turret are NOT used.
+ * from the turret pivot to the target (Utils/TurretLogic.TurretAiming.TurretAim.distanceToTargetIn).
+ * The legacy Interpolator / ShooterTables (below) and robot/Turret are NOT used by the V2 classes.
  */
 public final class ShooterLogic {
 
+    /** Not instantiable: static members only. */
     private ShooterLogic() {}
 
     /**
@@ -41,7 +46,9 @@ public final class ShooterLogic {
             points.add(i, new double[] { distIn, value });
         }
 
+        /** True if the table has no points. */
         public boolean isEmpty() { return points.isEmpty(); }
+        /** Number of points in the table. */
         public int size() { return points.size(); }
         /** NaN if empty. */
         public double minDistIn() { return isEmpty() ? Double.NaN : points.get(0)[0]; }
@@ -73,6 +80,7 @@ public final class ShooterLogic {
      */
     public static final class ShotTables {
 
+        /** Not instantiable: static members only. */
         private ShotTables() {}
 
         /** Flywheel speed (ticks/s) by distance (in). Paste lines like: t.addPoint(distIn, tps); */
@@ -116,6 +124,7 @@ public final class ShooterLogic {
      */
     public static final class FlywheelController {
 
+        /** Flywheel status: why the flywheel is off, spinning up or ready. */
         public enum Status {
             /** Mode is not SHOOT: flywheel off. */
             NOT_SHOOT_MODE,
@@ -189,6 +198,7 @@ public final class ShooterLogic {
             public double mismatchHoldSec = Double.NaN;
         }
 
+        /** Flywheel output for one loop: status, target speed, power, ready and fallback flags. */
         public static final class Output {
             public final Status status;
             /** Target speed, ticks/s, or NaN when there is none. */
@@ -199,6 +209,7 @@ public final class ShooterLogic {
             /** True when the target is fallbackTps because the distance is unknown. */
             public final boolean usingFallback;
 
+            /** Builds one loop's flywheel output. */
             Output(Status status, double targetTps, double power, boolean ready, boolean usingFallback) {
                 this.status = status;
                 this.targetTps = targetTps;
@@ -207,6 +218,7 @@ public final class ShooterLogic {
                 this.usingFallback = usingFallback;
             }
 
+            /** Short text for telemetry and test messages. */
             @Override
             public String toString() {
                 return "Output{" + status + ", target=" + targetTps + ", power=" + power + ", ready=" + ready
@@ -355,6 +367,7 @@ public final class ShooterLogic {
             return new Output(ready ? Status.READY : Status.SPINNING_UP, target, lastPower, ready, fb);
         }
 
+        /** True when the flywheel is at speed. */
         public boolean isReady() { return ready; }
 
         /** True while ENCODER_DEAD is latched (review Run 4); cleared when the mode leaves SHOOT. */
@@ -375,6 +388,7 @@ public final class ShooterLogic {
             return new Output(s, target, 0, false, fb);
         }
 
+        /** Checks a value: NaN (unset) or finite > 0. */
         private static double checkPositive(double v, String name) {
             if (!Double.isNaN(v) && (Double.isInfinite(v) || v <= 0)) {
                 throw new IllegalArgumentException(name + " must be NaN (unset) or finite > 0, got " + v);
@@ -389,6 +403,7 @@ public final class ShooterLogic {
      */
     public static final class HoodSelector {
 
+        /** Hood status: why a hood position is (or is not) sent. */
         public enum Status {
             /** Mode is not SHOOT: send nothing. */
             NOT_SHOOT_MODE,
@@ -404,16 +419,19 @@ public final class ShooterLogic {
             CLAMPED
         }
 
+        /** Hood result: a status and the servo position (NaN = send nothing). */
         public static final class Result {
             public final Status status;
             /** Servo position 0-1, or NaN = send nothing. */
             public final double position;
 
+            /** Builds a hood result. */
             private Result(Status status, double position) {
                 this.status = status;
                 this.position = position;
             }
 
+            /** Short text for telemetry and test messages. */
             @Override
             public String toString() {
                 return "Result{" + status + ", position=" + position + "}";
@@ -445,6 +463,7 @@ public final class ShooterLogic {
             return new Result(Status.OK, v);
         }
 
+        /** Checks a servo position: NaN (unset) or within 0-1. */
         private static double checkPos(double v, String name) {
             if (!Double.isNaN(v) && (Double.isInfinite(v) || v < 0 || v > 1)) {
                 throw new IllegalArgumentException(name + " must be NaN (unset) or within 0-1, got " + v);
@@ -467,6 +486,7 @@ public final class ShooterLogic {
         /** The value fed to the gate / transfer this loop. */
         public final boolean shooterReady;
 
+        /** Builds one shooter cycle's combined result. */
         CycleResult(RobotMode mode, IntakeLogic.IntakeTransferController.Output intake,
                     FlywheelController.Output flywheel, double flywheelPower,
                     HoodSelector.Result hood, boolean shooterReady) {
@@ -539,7 +559,287 @@ public final class ShooterLogic {
         return require && (flywheelConfigured || !feedWithoutShooter);
     }
 
+    /** True if v is neither NaN nor infinite. */
     private static boolean isFinite(double v) {
         return !Double.isNaN(v) && !Double.isInfinite(v);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // SHOT LOG   (was Utils/ShotLog.java)
+    // ════════════════════════════════════════════════════════════════════════
+
+    // Moved out of ShooterLogic.java in Stage F5 (no behavior change).
+    /**
+     * Logged shot points for the data-collection tuning OpMode (Stage F Part 3).
+     * Each point is distance (in), flywheel speed (ticks/s) and hood position (0-1). Distances are
+     * rounded to 0.1 in; logging the same rounded distance again REPLACES the old point, so the
+     * printed lines never hold a duplicate distance (DistanceTable.addPoint would throw on one).
+     * Lines are sorted by distance and formatted with Locale.US, ready to paste into ShotTables.
+     */
+    public static final class ShotLog {
+
+        /** One logged shot point: distance, flywheel speed, hood position. */
+        private static final class Point {
+            final double distIn, tps, hoodPos;
+
+            /** Builds a logged shot point. */
+            Point(double distIn, double tps, double hoodPos) {
+                this.distIn = distIn;
+                this.tps = tps;
+                this.hoodPos = hoodPos;
+            }
+        }
+
+        private final List<Point> points = new ArrayList<>();   // sorted by distIn
+        private final List<Double> order = new ArrayList<>();   // rounded distances, in logging order
+
+        /**
+         * Adds a point (distance rounded to 0.1 in).
+         * @return true if it replaced a point at the same rounded distance
+         * @throws IllegalArgumentException if distIn is not finite or < 0, tps is not finite or <= 0,
+         *         or hoodPos is not finite or outside 0-1
+         */
+        public boolean add(double distIn, double tps, double hoodPos) {
+            if (!isFinite(distIn) || distIn < 0) {
+                throw new IllegalArgumentException("distIn must be finite >= 0, got " + distIn);
+            }
+            if (!isFinite(tps) || tps <= 0) throw new IllegalArgumentException("tps must be finite > 0, got " + tps);
+            if (!isFinite(hoodPos) || hoodPos < 0 || hoodPos > 1) {
+                throw new IllegalArgumentException("hoodPos must be within 0-1, got " + hoodPos);
+            }
+            double d = roundDist(distIn);
+            boolean replaced = removeAt(d);
+            int i = 0;
+            while (i < points.size() && points.get(i).distIn < d) i++;
+            points.add(i, new Point(d, tps, hoodPos));
+            order.add(d);
+            return replaced;
+        }
+
+        /** Removes the most recently logged point. @return false if the log is empty */
+        public boolean undo() {
+            if (order.isEmpty()) return false;
+            removeAt(order.get(order.size() - 1));
+            return true;
+        }
+
+        /** Number of logged points. */
+        public int size() { return points.size(); }
+
+        /** "t.addPoint(dist, tps);" lines for ShotTables.loadSpeed, sorted by distance. */
+        public List<String> speedLines() {
+            List<String> out = new ArrayList<>();
+            for (Point p : points) out.add(String.format(java.util.Locale.US, "t.addPoint(%.1f, %.0f);", p.distIn, p.tps));
+            return out;
+        }
+
+        /** "t.addPoint(dist, hood);" lines for ShotTables.loadHood, sorted by distance. */
+        public List<String> hoodLines() {
+            List<String> out = new ArrayList<>();
+            for (Point p : points) out.add(String.format(java.util.Locale.US, "t.addPoint(%.1f, %.3f);", p.distIn, p.hoodPos));
+            return out;
+        }
+
+        /** Distance rounded to 0.1 in, as used in the lines. */
+        public static double roundDist(double distIn) {
+            return Math.round(distIn * 10.0) / 10.0;
+        }
+
+        /** Removes the point at exactly distance d; true if one was removed. */
+        private boolean removeAt(double d) {
+            boolean found = false;
+            for (int i = 0; i < points.size(); i++) {
+                if (points.get(i).distIn == d) {
+                    points.remove(i);
+                    found = true;
+                    break;
+                }
+            }
+            order.remove(Double.valueOf(d));
+            return found;
+        }
+
+        /** True if v is neither NaN nor infinite. */
+        private static boolean isFinite(double v) {
+            return !Double.isNaN(v) && !Double.isInfinite(v);
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // THRESHOLD CAPTURE   (was Utils/ThresholdCapture.java)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Helps pick a "ball present" distance threshold (Stage E Part 3): pure logic, no hardware,
+     * unit-tested on a PC. Used by tuning/V2BallSensorTuning.
+     *
+     * Collect distance samples with the sensor empty and with a ball present. If every ball
+     * reading is below every empty reading, the suggested threshold is the midpoint of the gap.
+     * The suggestion is only a starting point (UNVERIFIED); a person decides the real value.
+     */
+    public static final class ThresholdCapture {
+
+        private double emptyMin = Double.NaN, emptyMax = Double.NaN;
+        private double ballMin = Double.NaN, ballMax = Double.NaN;
+        private int emptyCount = 0, ballCount = 0;
+
+        /** Adds a sample taken with no ball. NaN/infinite samples are ignored. */
+        public void addEmpty(double distIn) {
+            if (!isFinite(distIn)) return;
+            emptyMin = emptyCount == 0 ? distIn : Math.min(emptyMin, distIn);
+            emptyMax = emptyCount == 0 ? distIn : Math.max(emptyMax, distIn);
+            emptyCount++;
+        }
+
+        /** Adds a sample taken with a ball present. NaN/infinite samples are ignored. */
+        public void addBall(double distIn) {
+            if (!isFinite(distIn)) return;
+            ballMin = ballCount == 0 ? distIn : Math.min(ballMin, distIn);
+            ballMax = ballCount == 0 ? distIn : Math.max(ballMax, distIn);
+            ballCount++;
+        }
+
+        /** Forgets every sample. */
+        public void reset() {
+            emptyMin = emptyMax = ballMin = ballMax = Double.NaN;
+            emptyCount = ballCount = 0;
+        }
+
+        /** Smallest empty sample, or NaN. */
+        public double getEmptyMin() { return emptyMin; }
+        /** Largest empty sample, or NaN. */
+        public double getEmptyMax() { return emptyMax; }
+        /** Smallest ball sample, or NaN. */
+        public double getBallMin() { return ballMin; }
+        /** Largest ball sample, or NaN. */
+        public double getBallMax() { return ballMax; }
+        /** Number of empty samples. */
+        public int getEmptyCount() { return emptyCount; }
+        /** Number of ball samples. */
+        public int getBallCount() { return ballCount; }
+
+        /** True if both sets have samples and the largest ball reading is not below the smallest empty one. */
+        public boolean hasOverlap() {
+            return emptyCount > 0 && ballCount > 0 && ballMax >= emptyMin;
+        }
+
+        /** Midpoint of the gap between ball and empty readings, or NaN (no samples, or overlap). */
+        public double suggestThresholdIn() {
+            if (emptyCount == 0 || ballCount == 0 || ballMax >= emptyMin) return Double.NaN;
+            return (ballMax + emptyMin) / 2.0;
+        }
+
+        /** Half the gap (distance from the suggested threshold to either side), or NaN. */
+        public double marginIn() {
+            if (Double.isNaN(suggestThresholdIn())) return Double.NaN;
+            return (emptyMin - ballMax) / 2.0;
+        }
+
+        /** True if v is neither NaN nor infinite. */
+        private static boolean isFinite(double v) {
+            return !Double.isNaN(v) && !Double.isInfinite(v);
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // INTERPOLATOR (legacy, DECODE)   (was Utils/Interpolator.java)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * 2D Interpolator
+     * IMPORTANT: This class provides a 2D lookup table using Nearest Neighbor logic.
+     * It is the core of the robot's "Auto-Aim" system, allowing it to determine
+     * shooter settings based on any (X, Y) coordinate on the field.
+     */
+    public static class Interpolator {
+
+        private final List<DataPoint> dataPoints = new ArrayList<>();
+
+        /** One table point: field x, y and the value there. */
+        private static class DataPoint {
+            final double x, y, value;
+
+            /** Builds a table point. */
+            DataPoint(double x, double y, double value) {
+                this.x     = x;
+                this.y     = y;
+                this.value = value;
+            }
+
+            /**
+             * IMPORTANT: Standard Pythagorean distance formula for 2D space.
+             */
+            double distanceTo(double tx, double ty) {
+                return Math.hypot(x - tx, y - ty);
+            }
+        }
+
+        /**
+         * IMPORTANT: Used to populate the table with calibrated field data.
+         */
+        public void addPoint(double x, double y, double value) {
+            dataPoints.add(new DataPoint(x, y, value));
+        }
+
+        /** Inverse-distance-squared weighted value from the 4 nearest points; throws if the table is empty. */
+        public double get(double x, double y) {
+            if (dataPoints.isEmpty()) {
+                throw new IllegalStateException("Interpolator has no data points");
+            }
+
+            // Sort by distance, take closest 4 points
+            double totalWeight = 0;
+            double weightedSum = 0;
+            int k = Math.min(4, dataPoints.size());
+
+            List<DataPoint> sorted = new ArrayList<>(dataPoints);
+            sorted.sort((a, b) -> Double.compare(a.distanceTo(x, y), b.distanceTo(x, y)));
+
+            for (int i = 0; i < k; i++) {
+                DataPoint p = sorted.get(i);
+                double dist = p.distanceTo(x, y);
+
+                // If we're exactly on a point, return it immediately
+                if (dist < 0.001) return p.value;
+
+                double weight = 1.0 / (dist * dist); // inverse distance squared
+                weightedSum += weight * p.value;
+                totalWeight += weight;
+            }
+
+            return weightedSum / totalWeight;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // SHOOTER TABLES (legacy, DECODE)   (was Utils/ShooterTables.java)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * ShooterTables V2 — High Hood Experiment
+     * Hood pushed toward 1.0 based on field-testing showing better accuracy at higher hood positions.
+     * RPM kept the same as V1 — adjust only if shots fall short.
+     */
+    public static class ShooterTables {
+
+        /** Loads the blue alliance flywheel points (empty: to be re-collected for V2). */
+        public static void loadBlueShooter(Interpolator i) {
+            // Points to be re-collected for V2.
+        }
+
+        /** Loads the blue alliance hood points (empty: to be re-collected for V2). */
+        public static void loadBlueHood(Interpolator i) {
+            // Points to be re-collected for V2.
+        }
+
+        /** Loads the red alliance flywheel points (empty: to be re-collected for V2). */
+        public static void loadRedShooter(Interpolator i) {
+            // Points to be re-collected for V2.
+        }
+
+        /** Loads the red alliance hood points (empty: to be re-collected for V2). */
+        public static void loadRedHood(Interpolator i) {
+            // Points to be re-collected for V2.
+        }
     }
 }

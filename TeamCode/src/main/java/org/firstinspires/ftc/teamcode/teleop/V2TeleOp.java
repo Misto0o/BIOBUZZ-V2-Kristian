@@ -7,22 +7,22 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.Utils.LedStatus;
-import org.firstinspires.ftc.teamcode.Utils.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.LedStatus;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotTables;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretTargetSelector;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeToggle;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretTargetSelector;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeToggle;
 import org.firstinspires.ftc.teamcode.robot.Wedge;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
@@ -56,7 +56,7 @@ public class V2TeleOp extends OpMode {
 
     // ── Turret / target placeholders (ALL UNVERIFIED) ──
     // Pivot offset: TurretServos.PIVOT_FORWARD_IN / PIVOT_LEFT_IN. Turret limits: TurretServos.MIN_DEG /
-    // MAX_DEG. HIVE CELL points and initial up CELLs: HiveTargets.createV2() in Utils/TurretAiming.
+    // MAX_DEG. HIVE CELL points and initial up CELLs: HiveTargets.createV2() in Utils/TurretLogic.TurretAiming.
     // Shared there with the shooter tuning OpMode (Stage F5), not duplicated here.
 
     // ── Intake / transfer / gate placeholders (ALL UNVERIFIED) ──

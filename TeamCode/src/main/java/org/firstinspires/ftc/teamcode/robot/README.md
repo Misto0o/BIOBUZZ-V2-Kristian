@@ -103,7 +103,7 @@ at the alliance goal using Pinpoint, and a hood servo.
 
 **Key methods**
 - `initialize(HardwareMap)`: gets hardware, sets flywheel power to 0, and loads
-  the lookup tables from `Utils/ShooterTables`.
+  the lookup tables from `Utils/ShooterLogic.ShooterTables`.
 - `periodic()`: runs the flywheel, turret, and hood control every loop.
   **This moves hardware**: it sets the hood servo (default target 1.0) and
   powers the turret motor.
@@ -132,12 +132,12 @@ nested classes (merged with no behavior change). Import them as
 
 > **Status: compiles; the logic behind it is unit-tested; NOT verified on
 > hardware.** Used by `teleop/V2TeleOp` (Stage D), which homes it, feeds it
-> targets from `Utils/TurretAiming.TurretTargetSelector`, and keeps driving if its hardware
+> targets from `Utils/TurretLogic.TurretAiming.TurretTargetSelector`, and keeps driving if its hardware
 > is missing. Nothing here has run on the robot.
 
 The V2 turret: **3 continuous-rotation servos (CRServos) that all get the same
 power**, and an absolute encoder on a 100T : 16T pulley (6.25 encoder turns per
-turret turn). The math lives in `Utils/TurretControl.java` (`TurretLoop`,
+turret turn). The math lives in `Utils/TurretLogic.java` (`TurretControl`) (`TurretLoop`,
 `TurretEncoderTracker`, `TurretController`). This class only connects it to
 the hardware. See the "V2 turret" sections in
 [`Utils/README.md`](../Utils/README.md) for how the angle, homing, limits and
@@ -215,7 +215,7 @@ Fix 3). Today the limits and thresholds are NaN and the gains are 0.
 
 > **ASSUMES ANALOG, UNVERIFIED.** The V2 encoder's sensor type isn't confirmed.
 
-Implements `Utils/TurretControl.RawAngleSource`. It reads `voltage / getMaxVoltage() × 360`
+Implements `Utils/TurretLogic.TurretControl.RawAngleSource`. It reads `voltage / getMaxVoltage() × 360`
 as the raw encoder angle (0–360). It returns NaN if the max voltage is 0 or
 invalid. The conversion is the static `voltsToDegrees(volts, maxVolts)`, which
 is unit-tested.
@@ -487,7 +487,7 @@ If the hood gear slips or the physical zero shifts:
 
 ## Wedge (V2 flower wedge, Stage H; `Wedge.java`)
 
-> **Compiles; NOT verified on hardware.** Logic in `Utils/WedgeLogic` (unit-tested).
+> **Compiles; NOT verified on hardware.** Logic in `Utils/IntakeLogic.WedgeLogic` (unit-tested).
 
 Two servos facing each other, driven in opposite directions, with two positions
 (UP and DOWN). Toggled by a driver button in both INTAKE and SHOOT

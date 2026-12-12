@@ -74,13 +74,13 @@ reasons as statuses (see "Turret" and "Intake, transfer and gate" below).
 >   stall check needs at least `STALL_MIN_POWER`.
 
 **Uses:** `robot/Drivetrain`, `robot/Pinpoint`, `robot/TurretHardware.TurretServos`,
-`Utils/Aliance`, `Utils/RobotMode`, `Utils/TurretAiming.HiveTargets`,
-`Utils/TurretAiming.TurretTargetSelector`, `Utils/TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
+`Utils/Aliance`, `Utils/RobotLogic.RobotMode`, `Utils/TurretLogic.TurretAiming.HiveTargets`,
+`Utils/TurretLogic.TurretAiming.TurretTargetSelector`, `Utils/TurretLogic.TurretControl.TurretEncoderTracker` (for `HOME_ANGLE_DEG`),
 `robot/Intake`, `robot/IntakeHardware.TransferMotor`, `robot/IntakeHardware.Gate`, `robot/IntakeHardware.BallSensors`,
 `Utils/IntakeLogic.IntakeTransferController`, `Utils/IntakeLogic.BallCounter`,
 `robot/ShooterHardware.Flywheel` / `Hood`, `Utils/ShooterLogic` (`DistanceTable`,
-`ShotTables`, `FlywheelController`, `HoodSelector`), `Utils/TurretAiming.TurretAim` (distance),
-`robot/Wedge`, `Utils/WedgeLogic` (flower wedge, Stage H).
+`ShotTables`, `FlywheelController`, `HoodSelector`), `Utils/TurretLogic.TurretAiming.TurretAim` (distance),
+`robot/Wedge`, `Utils/IntakeLogic.WedgeLogic` (flower wedge, Stage H).
 It does **not** start the old `robot/Turret` or `Vision/Limelight`, because
 their code is from the old robot and doesn't match V2 hardware.
 
@@ -140,7 +140,7 @@ To home: before pressing Init, turn the turret by hand to face robot-forward
 (the intake side, `HOME_ANGLE_DEG = 0`, UNVERIFIED). After Init, **hold Cross**
 until telemetry shows `Turret homed: true`. Every Init starts unhomed.
 
-Each running loop, `Utils/TurretAiming.TurretTargetSelector` picks the target from the mode,
+Each running loop, `Utils/TurretLogic.TurretAiming.TurretTargetSelector` picks the target from the mode,
 the pose, the alliance, the up CELL and the placeholders below. That target goes
 to `TurretServos.setTargetDeg`, then `TurretServos.periodic()` runs. The target
 is fed in **both** modes: INTAKE parks the turret at the home angle.
@@ -181,7 +181,7 @@ otherwise `Turret guard OK`. Thresholds: `robot/README.md`, how to find them:
 | `TurretServos.PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN` | NaN | Turret pivot offset from the Pinpoint point, inches. In `TurretServos` since Stage F5 (shared with the tuning OpMode). |
 | `TurretServos.MIN_DEG` / `MAX_DEG` | NaN | Turret limits. Kept in `TurretServos` only (one source). |
 | `HiveTargets.V2_INITIAL_UP_CELL_BLUE` / `_RED` | 0, 0 | Which CELL is up at the start. |
-| HIVE CELL coordinates (4) | unset | No `setTarget` calls; they go in `HiveTargets.createV2()` (`Utils/TurretAiming`), shared with the tuning OpMode (Stage F5). |
+| HIVE CELL coordinates (4) | unset | No `setTarget` calls; they go in `HiveTargets.createV2()` (`Utils/TurretLogic.TurretAiming`), shared with the tuning OpMode (Stage F5). |
 
 **Turret not configured:** if `TurretServos.init()` throws (e.g. a name is
 missing from the configuration), telemetry shows `TURRET: not configured (...)`
@@ -366,7 +366,7 @@ TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
 
 ### Status LEDs (Prism, optional)
 
-`robot/PrismLeds` + `Utils/LedStatus`. In init, `leds.init(hardwareMap)` in a
+`robot/PrismLeds` + `Utils/RobotLogic.LedStatus`. In init, `leds.init(hardwareMap)` in a
 try/catch (it never throws anyway). In **init_loop and loop**, `updateLeds()`
 builds `LedStatus.Inputs` from values **already in the loop** (mode, ball count,
 `flyOut.ready`, `FIRE_OVERRIDE` status, turret guard and flywheel status,
@@ -401,6 +401,6 @@ What each colour means: see `Utils/README.md` (LedStatus) and `robot/README.md`
   unverified on V2. Check them first if driving or pose looks wrong.
 - Heading is shown as **-180° to 180°**.
 - Telemetry is the plain Driver Station kind. This OpMode doesn't use FTC Dashboard.
-- **Shoot on the move is NOT wired in.** The logic exists (`Utils/MovingShot`,
+- **Shoot on the move is NOT wired in.** The logic exists (`Utils/DriveLogic.MovingShot`,
   default off, all settings NaN). Where it would be called is described in
   `Utils/README.md` ("V2 shoot on the move"); wiring it needs its own stage.

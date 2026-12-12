@@ -6,7 +6,7 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
 import org.firstinspires.ftc.teamcode.robot.Wedge;
 
 import java.util.Locale;

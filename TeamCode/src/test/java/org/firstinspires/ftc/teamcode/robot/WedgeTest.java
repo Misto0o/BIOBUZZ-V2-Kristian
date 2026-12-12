@@ -6,8 +6,8 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.Status;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.Status;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeState;
 import org.junit.Test;
 
 // Tests only the pure helpers and the placeholder constants (no hardware).

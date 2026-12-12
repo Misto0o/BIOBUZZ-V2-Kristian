@@ -1,11 +1,13 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.HoldButton;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.StepResponse;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.HoldButton;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.StepResponse;
 import org.junit.Test;
 
 import java.util.List;

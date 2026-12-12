@@ -1,16 +1,18 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.AxisFilter;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.Config;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.PoseFilter;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.RunningStats;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.UpdateResult;
-import org.firstinspires.ftc.teamcode.Utils.DriftFilter.WindowAverager;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.AxisFilter;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.Config;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.PoseFilter;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.RunningStats;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.UpdateResult;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.DriftFilter.WindowAverager;
 import org.junit.Test;
 
 import java.util.List;

@@ -1,18 +1,20 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.MovingShot.Config;
-import org.firstinspires.ftc.teamcode.Utils.MovingShot.Inputs;
-import org.firstinspires.ftc.teamcode.Utils.MovingShot.Result;
-import org.firstinspires.ftc.teamcode.Utils.MovingShot.Status;
-import org.firstinspires.ftc.teamcode.Utils.MovingShot.TurretFeasibility;
-import org.firstinspires.ftc.teamcode.Utils.MovingShot.VelocityEstimator;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.Config;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.Inputs;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.Result;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.Status;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.TurretFeasibility;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.VelocityEstimator;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
 import org.junit.Test;
 
 // All numbers (poses, speeds, travel times, latency, limits) are arbitrary TEST values, not robot values.

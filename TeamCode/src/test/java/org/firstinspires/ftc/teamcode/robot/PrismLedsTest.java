@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.I2cDeviceSynchSimple;
 
 import org.firstinspires.ftc.teamcode.Prism.GoBildaPrismDriver;
-import org.firstinspires.ftc.teamcode.Utils.LedStatus;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.LedStatus;
 import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;

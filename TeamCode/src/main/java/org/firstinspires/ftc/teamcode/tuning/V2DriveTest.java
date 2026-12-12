@@ -7,13 +7,13 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck.Composite;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck.CompositeResult;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck.Verdict;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.Composite;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.CompositeResult;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.Verdict;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 
 import java.util.Locale;

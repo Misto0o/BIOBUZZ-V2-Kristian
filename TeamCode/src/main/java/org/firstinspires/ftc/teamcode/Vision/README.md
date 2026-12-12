@@ -10,7 +10,7 @@ Ask before editing `Limelight.java` (see `CLAUDE.md`).
 **Who uses it:** no match OpMode. The tuning OpMode **Tune: V2 Drift Logger**
 (`tuning/V2DriftLogger`) calls it read-only (`initialize`, `setRobotOrientation`,
 `getRawResult`, `getMegaTagPose`, `getMT1Pose`) to measure vision noise; the file
-itself was not edited. The planned Pinpoint drift filter (`Utils/DriftFilter`,
+itself was not edited. The planned Pinpoint drift filter (`Utils/DriveLogic.DriftFilter`,
 not wired in) would take its updates from MegaTag 2; see `Utils/README.md`.
 
 ---

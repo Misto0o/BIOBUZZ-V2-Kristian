@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.teamcode.Utils.FieldCentricMath;
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.FieldCentricMath;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
 
@@ -15,10 +15,10 @@ import java.util.Locale;
 /**
  * TUNING ONLY. "Tune: V2 Field Centric": compares robot-centric and field-centric driving.
  * DRIVETRAIN ONLY (plus a heading source). The match drivetrain stays robot-centric; this is NOT
- * wired into V2TeleOp. Compiles; rotation math unit-tested (Utils/FieldCentricMath); NOT verified
+ * wired into V2TeleOp. Compiles; rotation math unit-tested (Utils/DriveLogic.FieldCentricMath); NOT verified
  * on the robot. Plain Driver Station telemetry, no FTC Dashboard.
  *
- * How: the stick vector is rotated by -heading (Utils/FieldCentricMath), then the EXISTING
+ * How: the stick vector is rotated by -heading (Utils/DriveLogic.FieldCentricMath), then the EXISTING
  * robot-centric Drivetrain.drive(y, x, rx) is called. Drivetrain is not changed.
  *
  * Heading source: the Pinpoint (robot/Pinpoint, protected, public API only) if it is present;

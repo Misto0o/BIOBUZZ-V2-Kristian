@@ -8,7 +8,7 @@ import static org.junit.Assert.fail;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors.Pin0Channel;

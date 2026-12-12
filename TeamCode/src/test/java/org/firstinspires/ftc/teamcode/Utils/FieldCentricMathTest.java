@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.DriveLogic.FieldCentricMath;
+
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -8,7 +10,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * Utils/FieldCentricMath: rotation by -heading (gm0), heading zero offset, NaN = zero motion.
+ * Utils/DriveLogic.FieldCentricMath: rotation by -heading (gm0), heading zero offset, NaN = zero motion.
  * Convention: y = forward, x = strafe right, heading CCW positive.
  */
 public class FieldCentricMathTest {

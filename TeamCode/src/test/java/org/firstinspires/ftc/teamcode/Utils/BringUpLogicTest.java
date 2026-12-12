@@ -1,20 +1,22 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.CoastTimer;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck.Composite;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck.CompositeResult;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.DriveCheck.Verdict;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Kind;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.PairResult;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.PushTest;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Tally;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.Trend;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.CoastTimer;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.Composite;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.CompositeResult;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.Verdict;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Kind;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.PairResult;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.PushTest;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Tally;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Trend;
 import org.junit.Test;
 
 // Thresholds and readings below are arbitrary TEST values, not measured robot values.
@@ -45,17 +47,14 @@ public class BringUpLogicTest {
         assertEquals(1, DriveCheck.FORWARD_SIGNS[3]);
     }
 
+    // BringUpLogic cleanup: DriveCheck.flipLine (old "setDirection(DcMotor.Direction.X)" advice) was
+    // removed; nothing printed it. The flip advice is built only by tuning/V2DriveTest and is checked by
+    // HardwareNamesSyncTest.driveTestAdvicePrintsConstantLine. indexOf is still used by V2DriveTest.
     @Test
-    public void flipLine() {
-        assertEquals("frontLeftMotor.setDirection(DcMotor.Direction.REVERSE);", DriveCheck.flipLine("fl", "FORWARD"));
-        assertEquals("backLeftMotor.setDirection(DcMotor.Direction.FORWARD);", DriveCheck.flipLine("bl", "REVERSE"));
+    public void indexOfDriveMotor() {
+        assertEquals(0, DriveCheck.indexOf("fl"));
         assertEquals(3, DriveCheck.indexOf("br"));
         assertEquals(-1, DriveCheck.indexOf("xx"));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void flipLineUnknownMotor() {
-        DriveCheck.flipLine("xx", "FORWARD");
     }
 
     @Test
@@ -64,9 +63,10 @@ public class BringUpLogicTest {
         assertEquals(Verdict.NOT_RUN, r.getMotor("fl"));
         r.recordMotor("fr", Verdict.BACKWARD);
         assertEquals(Verdict.BACKWARD, r.getMotor("fr"));
-        assertTrue(r.motorAdvice("fr", "FORWARD").contains("frontRightMotor.setDirection(DcMotor.Direction.REVERSE);"));
-        assertTrue(r.motorAdvice("fr", "FORWARD").contains("re-run the COMPOSITE"));
+        assertEquals("BACKWARD", r.motorAdvice("fr", "FORWARD"));  // flip text lives in V2DriveTest only
         assertEquals("not run", r.motorAdvice("fl", "FORWARD"));
+        r.recordMotor("fl", Verdict.FORWARD);
+        assertEquals("OK (rolls the robot forward)", r.motorAdvice("fl", "FORWARD"));
     }
 
     @Test(expected = IllegalArgumentException.class)

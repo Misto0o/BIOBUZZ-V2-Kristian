@@ -9,17 +9,17 @@ import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretController;
-import org.firstinspires.ftc.teamcode.Utils.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.DirectionStatus;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.DirectionTest;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.HoldButton;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.JogRamp;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.LimitGuard;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.Result;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.RunawayDetector;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.StepResponse;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretController;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.DirectionStatus;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.DirectionTest;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.HoldButton;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.LimitGuard;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.Result;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.RunawayDetector;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.StepResponse;
 import org.firstinspires.ftc.teamcode.robot.TurretHardware.AnalogTurretEncoder;
 import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
 

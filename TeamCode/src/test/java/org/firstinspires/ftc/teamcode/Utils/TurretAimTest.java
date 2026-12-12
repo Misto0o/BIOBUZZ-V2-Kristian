@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.Utils.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
 
 public class TurretAimTest {
 

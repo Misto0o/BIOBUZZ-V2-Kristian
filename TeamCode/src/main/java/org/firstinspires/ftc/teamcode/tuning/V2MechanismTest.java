@@ -8,12 +8,12 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.CoastTimer;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.PairResult;
-import org.firstinspires.ftc.teamcode.Utils.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.TurretTuning.JogRamp;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.CoastTimer;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.PairResult;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
+import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
 import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;

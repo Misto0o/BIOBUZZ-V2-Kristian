@@ -3,8 +3,8 @@ package org.firstinspires.ftc.teamcode.robot;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic;
-import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeState;
 
 /**
  * V2 flower wedge (Stage H): 2 servos facing each other, driven in opposite directions
@@ -13,7 +13,7 @@ import org.firstinspires.ftc.teamcode.Utils.WedgeLogic.WedgeState;
  * - init() sends NO position (G403). It throws if either servo is missing; callers wrap it in
  *   try/catch. Both servos or neither: one side alone could twist or stall the mechanism.
  * - All positions are NaN until tuned ("Tune: V2 Wedge"), so nothing is ever sent yet.
- * - No feedback: the state is assumed from the last command (see Utils/WedgeLogic).
+ * - No feedback: the state is assumed from the last command (see Utils/IntakeLogic.WedgeLogic).
  * - TREATED AS LINKED (both servos move one part) until the mech team says otherwise.
  */
 public final class Wedge {
