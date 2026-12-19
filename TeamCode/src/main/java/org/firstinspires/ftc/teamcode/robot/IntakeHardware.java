@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
 
 /**
  * V2 intake-path hardware: transfer motor, ball gate servo, digital ball sensors (entry beam + exit sensors).
@@ -29,14 +30,25 @@ public final class IntakeHardware {
      * Safety:
      * - init() sends power 0 only (no motion, G403).
      * - POWER is NaN until chosen, and NaN means every command sends 0: the transfer cannot run yet.
+     * - Gate interlock (mechanical team 12/2026: the gate cannot hold 4 balls against two motors):
+     *   robot code commands the transfer ONLY through {@link #apply}, which sends the power that
+     *   IntakeTransferController already limited (above INTAKE_TRANSFER_POWER only with the gate
+     *   commanded open in the same loop). setDir is package-private, kept for the R12 test only.
      */
     public static final class TransferMotor {
 
         // ── Config (ALL UNVERIFIED placeholders) ──
         public static final String NAME = "transfer";
         public static final DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD;
-        /** Power magnitude for dir = +/-1, 0..1. NaN = unset = transfer sends 0. */
+        /** FULL power magnitude (firing, and reverse), 0..1. NaN = unset = transfer sends 0. */
         public static final double POWER = Double.NaN;
+        /**
+         * LOW transfer power while the gate is closed (INTAKE, and SHOOT after a shot), 0..1, UNVERIFIED.
+         * Low enough that the closed gate holds 4 balls against intake + transfer pushing.
+         * NaN = unset = the transfer stays stopped while the gate is closed (the old behavior).
+         * Tune AFTER the gate open position, with "Tune: V2 Mechanism Test" (SEQUENCE).
+         */
+        public static final double INTAKE_TRANSFER_POWER = Double.NaN;
 
         public static final TransferMotor INSTANCE = new TransferMotor();
         private TransferMotor() {}
@@ -59,8 +71,21 @@ public final class IntakeHardware {
             lastPower = 0.0;
         }
 
-        /** @param dir -1 (reverse), 0 (stop) or +1 (forward). Does nothing before init(). */
-        public void setDir(int dir) {
+        /**
+         * Sends the transfer power the controller decided this loop (already interlocked with the gate,
+         * see IntakeTransferController). NaN = 0; clamped to -1..1. Does nothing before init().
+         * @throws IllegalArgumentException if o is null
+         */
+        public void apply(IntakeTransferController.Output o) {
+            if (o == null) throw new IllegalArgumentException("output must not be null");
+            send(o.transferPower);
+        }
+
+        /**
+         * Package-private (gate interlock): NOT for robot code, which must use {@link #apply}. Kept for
+         * the R12 singleton test. @param dir -1 (reverse), 0 (stop) or +1 (forward). Does nothing before init().
+         */
+        void setDir(int dir) {
             double p = powerFor(dir, POWER);
             if (motor == null) return;
             motor.setPower(p);
@@ -69,6 +94,14 @@ public final class IntakeHardware {
 
         public void stop() {
             setDir(0);
+        }
+
+        /** Sends p (NaN = 0, clamped to -1..1). Does nothing before init(). */
+        private void send(double p) {
+            double v = Double.isNaN(p) ? 0.0 : Math.max(-1.0, Math.min(1.0, p));
+            if (motor == null) return;
+            motor.setPower(v);
+            lastPower = v;
         }
 
         public double getLastPower() { return lastPower; }
@@ -88,20 +121,26 @@ public final class IntakeHardware {
     }
 
     /**
-     * V2 ball gate: one servo that blocks balls (Stage E Part 2). Compiles; NOT verified on hardware.
-     * Used by teleop/V2TeleOp.
+     * V2 ball gate: one Axon servo in POSITIONAL mode that blocks balls (Stage E Part 2). Compiles;
+     * NOT verified on hardware. Used by teleop/V2TeleOp.
      *
      * Safety:
      * - init() sends NO position command (G403). The first command is sent by the OpMode after Start.
-     * - OPEN_POS / CLOSED_POS are NaN until measured; if either is NaN, command() sends nothing.
+     * - CLOSED_POS is 0.0 (team, servos zeroed 12/16). OPEN_POS is NaN until measured: while it is
+     *   NaN the gate can only be commanded CLOSED, so the controller never opens it and never runs
+     *   the transfer at full power (firing blocked until the open position is set).
+     * - Robot code commands the gate ONLY through {@link #apply} (the controller's interlocked output).
+     * - PWM range is NOT set in code (SDK default for a Servo). See robot/README.md.
      * (AUTO init may pre-position the gate under R103.B; that is a later Autonomous stage.)
      */
     public static final class Gate {
 
         // ── Config (ALL UNVERIFIED placeholders) ──
         public static final String NAME = "gate";
+        /** UNVERIFIED; NaN = unset = the gate never opens (firing blocked). Find with "Tune: V2 Mechanism Test". */
         public static final double OPEN_POS = Double.NaN;
-        public static final double CLOSED_POS = Double.NaN;
+        /** closed = 0 per team, servos zeroed 12/16. */
+        public static final double CLOSED_POS = 0.0;
 
         public static final Gate INSTANCE = new Gate();
         private Gate() {}
@@ -116,16 +155,33 @@ public final class IntakeHardware {
             servo = hardwareMap.get(Servo.class, NAME);
         }
 
-        /** True if the servo was found and both positions are set (not NaN). */
+        /** True if the servo was found and both positions are set (not NaN): the gate can OPEN. */
         public boolean isConfigured() {
             return servo != null && !Double.isNaN(OPEN_POS) && !Double.isNaN(CLOSED_POS);
         }
 
-        /** Sends the position only when the command changes. Sends nothing if not configured. */
-        public void command(GateCommand cmd) {
+        /** True if the servo was found and CLOSED_POS is set: the gate can be held closed. */
+        public boolean canClose() {
+            return servo != null && !Double.isNaN(CLOSED_POS);
+        }
+
+        /**
+         * Sends the gate command the controller decided this loop (already interlocked with the
+         * transfer, see IntakeTransferController). Does nothing before init().
+         * @throws IllegalArgumentException if o is null
+         */
+        public void apply(IntakeTransferController.Output o) {
+            if (o == null) throw new IllegalArgumentException("output must not be null");
+            command(o.gate);
+        }
+
+        /** Sends the position only when the command changes. Sends nothing if that position is unset. */
+        private void command(GateCommand cmd) {
             if (cmd == null) throw new IllegalArgumentException("cmd must not be null");
-            if (!isConfigured() || cmd == lastSent) return;
-            servo.setPosition(positionFor(cmd, OPEN_POS, CLOSED_POS));
+            if (servo == null || cmd == lastSent) return;
+            double p = positionFor(cmd, OPEN_POS, CLOSED_POS);
+            if (Double.isNaN(p)) return;
+            servo.setPosition(p);
             lastSent = cmd;
         }
 
@@ -133,13 +189,16 @@ public final class IntakeHardware {
         public GateCommand getLastCommand() { return lastSent; }
 
         /**
-         * Pure: the servo position for cmd, or NaN if either position is NaN.
+         * Pure: the servo position for cmd. CLOSED needs only closedPos (NaN if it is NaN), so the gate
+         * can be held closed before the open position is measured. OPEN needs BOTH positions (NaN if
+         * either is NaN): never open a gate that could not then be closed again.
          * @throws IllegalArgumentException if cmd is null
          */
         public static double positionFor(GateCommand cmd, double openPos, double closedPos) {
             if (cmd == null) throw new IllegalArgumentException("cmd must not be null");
+            if (cmd == GateCommand.CLOSED) return closedPos;
             if (Double.isNaN(openPos) || Double.isNaN(closedPos)) return Double.NaN;
-            return cmd == GateCommand.OPEN ? openPos : closedPos;
+            return openPos;
         }
     }
 

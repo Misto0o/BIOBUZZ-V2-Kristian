@@ -14,7 +14,7 @@
 | **Tune: V2 Config Check** (group `Tuning`) | `V2ConfigCheck` | Bring-up (Stage J). Compiles; **NOT verified on hardware.** No Dashboard. |
 | **Tune: V2 Pinpoint Check** (group `Tuning`) | `V2PinpointCheck` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Drive Test** (group `Tuning`) | `V2DriveTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
-| **Tune: V2 Mechanism Test** (group `Tuning`) | `V2MechanismTest` | Bring-up (Stage J). Compiles; logic unit-tested; **NOT verified on hardware.** |
+| **Tune: V2 Mechanism Test** (group `Tuning`) | `V2MechanismTest` | Bring-up (Stage J), plus the **SEQUENCE** mode (12/2026) for the gate open position and `INTAKE_TRANSFER_POWER`. Compiles; logic unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 Drift Logger** (group `Tuning`) | `V2DriftLogger` | Review run, Stream 2. Read-only (no actuator). Compiles; statistics unit-tested; **NOT verified on hardware.** |
 | **Tune: V2 LEDs** (group `Tuning`) | `V2LedTuning` | Prism status LEDs: every state, brightness, send results, 1-minute loop-time test. LEDs only, no Dashboard. Compiles; source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Camera** (group `Tuning`) | `V2CameraTuning` | ThriftyCam POLLEN-by-brightness tuning. Camera only, no actuator. Compiles; source-text tested; **NOT verified on hardware.** |
@@ -170,7 +170,8 @@ heading. Each part is optional: a missing one shows `not configured (...)`.
 moves after Start and only once `Hood.MIN_POS` / `MAX_POS` are set (**measure
 those first**, inside the gear-contact range, never into the hard stop). Feeding
 is only allowed while the flywheel is READY. With today's placeholders the
-transfer (`POWER` NaN) and gate (positions NaN) send nothing.
+transfer gets 0 (`POWER` and `INTAKE_TRANSFER_POWER` NaN) and the gate is sent
+closed (`CLOSED_POS` 0.0) on the first loop after Start and never opens (`OPEN_POS` NaN).
 
 ### Controls (gamepad 1)
 
@@ -180,7 +181,7 @@ transfer (`POWER` NaN) and gate (positions NaN) send nothing.
 | Sticks | Drive (robot-centric) |
 | Left bumper | Toggle our up CELL (same as V2TeleOp) |
 | Right bumper | Flywheel on / off |
-| Square (hold) | Feed: gate open + transfer forward, **only while READY** |
+| Square (hold) | Feed: gate open + transfer FULL in the same loop, **only while READY**. Goes through the same `IntakeTransferController` interlock as V2TeleOp (as its fire override): with `Gate.OPEN_POS` NaN the gate stays closed and the transfer only gets `INTAKE_TRANSFER_POWER` (feed blocked). |
 | Right trigger (hold) | Intake on |
 | Cross | Log a point (only when READY, `distanceIn` set and a hood position actually sent). Rumbles twice. |
 | Triangle | Undo the last logged point |
@@ -237,7 +238,7 @@ not restored. The logging logic is `Utils/ShooterLogic.ShotLog` (unit-tested).
 > Uses FTC Dashboard.
 
 Stage G. Use it to measure and tune the V2 turret: the limit angles, the
-encoder ratio, `ENCODER_SIGN`, the three `SERVO_DIRECTIONS`, and the PD gains.
+encoder ratio, `ENCODER_SIGN`, the `SERVO_DIRECTIONS` (one per servo; V2 has 2 Axon servos in CR mode since 12/2026), and the PD gains.
 It prints lines to paste into `robot/TurretHardware.TurretServos` (`MIN_DEG`,
 `MAX_DEG`, `ENCODER_SIGN`, `SERVO_DIRECTIONS`, `KP`, `KD`, `MAX_POWER`) and
 `Utils/TurretLogic.TurretControl.TurretEncoderTracker` (`HOME_ANGLE_DEG`). The old robot's
@@ -273,10 +274,10 @@ hard stop.**
 2. **Every Dashboard setting starts at NaN** (except `HOME_HOLD_SEC`, below).
    Anything whose settings are NaN outputs 0.
 3. **JOG and GAINS output 0 unless all of these are true:** started; homed;
-   both limits recorded and `LIMIT_MARGIN_DEG` set; **the all-three direction
+   both limits recorded and `LIMIT_MARGIN_DEG` set; **the all-servo direction
    test passed this session** (otherwise `DIRECTION NOT VERIFIED`); both runaway
    thresholds set; and no RUNAWAY trip. A per-servo result of DECREASED also
-   cancels the pass until the all-three test is run again.
+   cancels the pass until the all-servo test is run again.
 4. **Software limits** are the recorded limits moved inward by
    `LIMIT_MARGIN_DEG`, which must be > 0. Jog and the controller never push
    past them. A warning shows within `WARN_MARGIN_DEG` of a limit.
@@ -335,8 +336,8 @@ and aborts a running test.
 | Init / HAND | Share | Clear both limits. |
 | HAND | — | Power 0 always: push the turret by hand and read the angle. |
 | JOG | Left stick X | Jog. Stick right = turret CW from above (angle decreasing). Never past a limit. |
-| DIR TEST | Triangle | All-three test: `DIR_TEST_POWER` to all servos, then report INCREASED / DECREASED / NO_MOVEMENT. |
-| DIR TEST | Square | Per-servo test of the selected servo, the others at 0. **Only after the all-three test passed.** Same limits and aborts. |
+| DIR TEST | Triangle | All-servo test: `DIR_TEST_POWER` to every servo (2 on V2), then report INCREASED / DECREASED / NO_MOVEMENT. |
+| DIR TEST | Square | Per-servo test of the selected servo, the others at 0. **Only after the all-servo test passed.** Same limits and aborts. Two servos on one gear may need opposite directions: this finds out. |
 | DIR TEST | Dpad ← / → | Select the servo for the per-servo test. |
 | DIR TEST | Circle | Abort the running test (nothing recorded). |
 | GAINS | Dpad ↑ / ↓ | Target ± `TARGET_STEP_DEG` (clamped to the safe limits). Entering GAINS sets the target to the current angle. |
@@ -372,7 +373,7 @@ throw); unset limits and home still print `Double.NaN`.
 6. Set `LIMIT_MARGIN_DEG`, `WARN_MARGIN_DEG`, the four `DIR_TEST_*` values
    (start with a small power) and the two runaway thresholds on Dashboard.
 7. Press Start. Push the turret near the middle. Go to DIR TEST (Options) and
-   press **Triangle**. On DECREASED, flip all three `SERVO_DIRECTIONS` (if step
+   press **Triangle**. On DECREASED, flip every entry of `SERVO_DIRECTIONS` (if step
    3 passed). On NO_MOVEMENT, raise `DIR_TEST_POWER` a little, or check the
    wiring.
 8. After it passes, run **Square** for each servo (Dpad ←/→ to select). A
@@ -514,7 +515,7 @@ Servos send nothing until a start position is typed, then one step per press
 
 ### V2ConfigCheck ("Tune: V2 Config Check")
 
-For each of the **25 names** (checklist §0.1), in its own try/catch, it shows
+For each of the **24 names** (checklist §0.1; `turretServoC` removed 12/2026), in its own try/catch, it shows
 **FOUND / MISSING / WRONG TYPE** (with the actual type) and the expected type.
 **No actuator commands at all** (no `setPower`, `setPosition`, `setDirection`,
 `setMode`). Live readings: motor encoder counts, the digital pin level of
@@ -590,8 +591,9 @@ control button is held**, and switching sends 0 first.
 |---|---|---|
 | INTAKE (`intake`, by name) | Hold RB forward / LB reverse (≤ `MOTOR_POWER_CAP`, ramp `MOTOR_RAMP_PER_SEC`); after a forward run, Triangle = right way, Cross = wrong way | Observation only: `robot/Intake.java` is protected (powers 1.0 / −1.0, no direction set) |
 | TRANSFER (`TransferMotor.NAME`, `DIRECTION` applied) | Same | `TransferMotor.DIRECTION` (flipped if wrong) and `POWER` = the cap you tested |
-| GATE (`Gate.NAME`) | Type `GATE_START_POS` = physical position; Dpad ↑/↓ ± `SERVO_STEP`; Triangle = OPEN, Cross = CLOSED | `OPEN_POS`, `CLOSED_POS` |
+| GATE (`Gate.NAME`) | Type `GATE_START_POS` = physical position; Dpad ↑/↓ ± `SERVO_STEP`; Triangle = OPEN, Cross = CLOSED | `OPEN_POS`, `CLOSED_POS` (`CLOSED_POS` is already 0.0, team value: confirm it, don't overwrite it without reason) |
 | HOOD (`Hood.NAME`) | Type `HOOD_START_POS`; Dpad ↑/↓; Triangle = MAX, Cross = MIN (inside the gear-contact range) | `MIN_POS`, `MAX_POS` |
+| SEQUENCE (12/2026; intake + transfer + gate through the **real** `IntakeTransferController`, the same interlock as V2TeleOp) | Hold **RB** = INTAKE (intake + transfer LOW, gate closed); hold **LB** = SHOOT (gate closed); hold **LB + Cross** = FIRE (fire override: gate open + transfer FULL in the same loop, intake full). Release = motors 0, gate back to closed. **Dpad ↑/↓** = LOW trial ± `SEQ_POWER_STEP` (0.02, UI choice); **Dpad →/←** = gate open trial ± `SERVO_STEP` (starts from `Gate.OPEN_POS`, else the GATE mode's recorded OPEN, else `CLOSED_POS`). FULL here = `MOTOR_POWER_CAP` (NaN = disabled); LOW is capped to it. Telemetry: mode, fire condition, status, gate command + position, transfer power + level, intake power. Gate open trial unset = firing blocked (shown) | `Gate.OPEN_POS` and `TransferMotor.INTAKE_TRANSFER_POWER` = the trial values. **Tune the gate open position first, then `INTAKE_TRANSFER_POWER`** (lowest that keeps balls moving up, with 4 balls the closed gate must still hold) |
 | FLYWHEEL (`Flywheel` wrapper) | **Step 1, no power** (works in init too): spin by hand the shooting way; both encoders ≥ `MIN_CHECK_TPS`, both positive = PASS. **Step 2, only after step 1 passed this session:** hold RB (≤ `FLYWHEEL_POWER_CAP`, ramp `FLYWHEEL_RAMP_PER_SEC`); power 0 above `FLYWHEEL_SPEED_CAP_TPS` (checked on the **faster** encoder since review Fix 2, so a dead encoder can't hide the speed) or with no reading | `MOTOR1_DIRECTION` / `MOTOR2_DIRECTION` from the last hand-spin result; the largest motor 1 − motor 2 difference seen (data for `MISMATCH_TPS`, **not** a recommendation) |
 
 The step-1 check reads the **signed** speeds (`Flywheel.getSignedVelocity1Tps()` /
@@ -604,7 +606,9 @@ the time since power-off while the speed (faster encoder, review Fix 2) is above
 from the wrappers: intake `RUN_WITHOUT_ENCODER` with no direction (as
 `Intake.init`); transfer `TransferMotor.DIRECTION` + `RUN_WITHOUT_ENCODER` (as
 `TransferMotor.init`). Init sends no power except `Flywheel.init()`'s power 0 (as
-every OpMode).
+every OpMode). SEQUENCE runs only in `loop()` (G403; source-tested in
+`GateInterlockSourceTest`). The other modes still bypass the wrappers on purpose
+(bring-up: e.g. GATE must open the gate with no transfer to find `OPEN_POS`).
 
 ---
 

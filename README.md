@@ -14,7 +14,8 @@ Robot code for FTC Team 6183's **V2 robot** in the **BIOBUZZ (2026–2027)** sea
 New to the code? Read this page, then the README in each folder below.
 
 **Build day:** [`BUILD_DAY_CHECKLIST.md`](BUILD_DAY_CHECKLIST.md) lists every
-UNVERIFIED value, placeholder and hardware-config name in the code (25 names,
+UNVERIFIED value, placeholder and hardware-config name in the code (24 names since
+the turret went from 3 to 2 servos,
 including the digital ball sensors `entryBeam` / `exitSensor1..4`, `prism` for
 the status LEDs and `Webcam 1` for the ThriftyCam),
 in a safe bring-up order (config → no-movement checks → low-power motion →
@@ -134,7 +135,8 @@ Nothing in this repo has been tested on the V2 robot yet.
     `TurretLoop` (one control loop, Stage C Part 2), and `TurretTargetSelector`
     (target + status, Stage D).
   - Hardware (`robot/TurretHardware.java`, as nested classes): `TurretServos`
-    (3 CRServos + encoder) and
+    (2 Axon servos in continuous-rotation mode + encoder; was 3, the super servos
+    did not arrive, 12/2026; `turretServoC` removed) and
     `AnalogTurretEncoder` (**assumes** an analog encoder). Used by `V2TeleOp`.
     It can't move the turret yet on purpose: the limits are NaN and the
     gains are 0.
@@ -148,7 +150,7 @@ Nothing in this repo has been tested on the V2 robot yet.
     `TurretTuning.StallDetector` ("power but no motion").
   - Tuning (Stage G): **Tune: V2 Turret** (`tuning/V2TurretTuning`, logic in
     `Utils/TurretLogic.TurretTuning`) homes by holding Cross, records the limits by hand,
-    checks the ratio, encoder sign and servo directions (all-three and
+    checks the ratio, encoder sign and servo directions (all-servo and
     per-servo tests), jogs, and tunes the PD gains with the real
     `TurretController`, then prints lines to paste into `TurretServos`. JOG and
     GAINS output 0 until the direction test passes, and have a runaway cutoff.
@@ -231,8 +233,19 @@ Nothing in this repo has been tested on the V2 robot yet.
     unchanged) and `robot/IntakeHardware.java` (nested classes): `TransferMotor`
     (`POWER` NaN, so it can't run), `BallSensors`
     (since the ball-count rework: digital entry beam + 1 to 4 exit sensors, each
-    optional, see above), `Gate` (positions NaN, so it sends
-    nothing). Used by `V2TeleOp`, each part optional.
+    optional, see above), `Gate` (Axon positional servo; `CLOSED_POS` = 0.0 per the
+    team, servos zeroed 12/16; `OPEN_POS` NaN, so it never opens). Used by `V2TeleOp`, each part optional.
+  - **Gate / transfer sequence + interlock (12/2026, mechanical team: the gate can't
+    hold 4 balls against two motors), logic unit-tested, NOT verified on the robot.**
+    INTAKE: intake full, transfer at the LOW `TransferMotor.INTAKE_TRANSFER_POWER`
+    (NaN = stopped, the old behavior), gate closed. SHOOT: when the fire condition is
+    true (fire button + flywheel READY, or the fire override) the gate opens and the
+    transfer goes FULL in the same loop, intake full; when it ends, gate closed and
+    transfer LOW in the same loop. One interlock in `IntakeTransferController`: the
+    transfer is never above LOW unless the gate is commanded open in that loop;
+    `TransferMotor` / `Gate` accept only the controller's output. **With `OPEN_POS`
+    NaN firing is blocked.** Tune with **Tune: V2 Mechanism Test**, SEQUENCE: first
+    the gate open position, then `INTAKE_TRANSFER_POWER`.
   - Tuning (Stage E Part 3, reworked for the digital sensors): **Tune: V2 Ball
     Sensors** (`tuning/`) shows the pin states, the count and its events.
     Compiles; NOT verified on hardware.
@@ -245,7 +258,7 @@ Nothing in this repo has been tested on the V2 robot yet.
   positions are NaN, so telemetry shows `WEDGE POSITIONS UNSET`. Tuning: **Tune:
   V2 Wedge** (`tuning/`), with the servos treated as linked. There is no feedback:
   the state is assumed from the last command, and an Autonomous that deploys the
-  wedge must hand its state to TeleOp (Autonomous stage). Servo count: **7 of 8** (R503).
+  wedge must hand its state to TeleOp (Autonomous stage). Servo count: **6 of 8** (R503: turret 2, gate, hood, wedge 2).
 - **ThriftyCam (POLLEN by brightness): compiles, logic unit-tested, NOT verified
   on the robot, NOT wired into any match OpMode.** `Vision/ThriftyCam` uses the
   SDK 12.0.0 `ColorBlobLocatorProcessor` on the Y (brightness) channel, because the

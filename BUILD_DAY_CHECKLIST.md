@@ -33,10 +33,11 @@ Rules for using it:
 
 ### 0.1 Configuration names (exactly as in the code)
 
-**Repo fact:** the code looks up **25 configuration names** (ball-count rework: the 4 REV
-Color Sensor V3 names are gone; `entryBeam`, `exitSensor1..4`, `prism` and `Webcam 1` are in):
-8 motors, 7 servos, 2 I2C devices, 5 digital devices, 1 analog input, 1 Limelight and
-1 webcam. **Tune: V2 Config Check** lists all 25. The last two columns are for build day. They are
+**Repo fact:** the code looks up **24 configuration names** (ball-count rework: the 4 REV
+Color Sensor V3 names are gone; `entryBeam`, `exitSensor1..4`, `prism` and `Webcam 1` are in;
+12/2026: the turret has 2 Axon servos, so `turretServoC` is gone):
+8 motors, 6 servos, 2 I2C devices, 5 digital devices, 1 analog input, 1 Limelight and
+1 webcam. **Tune: V2 Config Check** lists all 24. The last two columns are for build day. They are
 deliberately empty: **no hub, port or bus is assigned in the code, and nothing has been
 wired or verified.**
 
@@ -52,25 +53,25 @@ wired or verified.**
 | 8 | `shoot2` | DcMotorEx | `robot/ShooterHardware.java` `Flywheel.MOTOR2_NAME` | | [ ] |
 | 9 | `turretServoA` | CRServo | `robot/TurretHardware.java` `TurretServos.SERVO_NAMES[0]` | | [ ] |
 | 10 | `turretServoB` | CRServo | `TurretServos.SERVO_NAMES[1]` | | [ ] |
-| 11 | `turretServoC` | CRServo | `TurretServos.SERVO_NAMES[2]` | | [ ] |
-| 12 | `gate` | Servo | `robot/IntakeHardware.java` `Gate.NAME` | | [ ] |
-| 13 | `hood` | Servo | `robot/ShooterHardware.java` `Hood.NAME` | | [ ] |
-| 14 | `wedgeLeft` | Servo | `robot/Wedge.java` `LEFT_NAME` | | [ ] |
-| 15 | `wedgeRight` | Servo | `robot/Wedge.java` `RIGHT_NAME` | | [ ] |
-| 16 | `pinpoint` | GoBildaPinpointDriver (I2C) | `robot/Pinpoint.java` (string in `init`) | | [ ] |
-| 17 | `entryBeam` | Digital Device (DigitalChannel) | `robot/IntakeHardware.java` `BallSensors.ENTRY_NAME` (Pololu 5 cm, pin low = detected) | | [ ] |
-| 18 | `exitSensor1` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[0]` (Brushland Pin 0 channel) | | [ ] |
-| 19 | `exitSensor2` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[1]` (only if fitted) | | [ ] |
-| 20 | `exitSensor3` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[2]` (only if fitted) | | [ ] |
-| 21 | `exitSensor4` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[3]` (only if fitted) | | [ ] |
-| 22 | `turretAbsEncoder` | AnalogInput | `robot/TurretHardware.java` `TurretServos.ENCODER_NAME` | | [ ] |
-| 23 | `limelight` | Limelight3A | `Vision/Limelight.java` (string in `initialize`) | | [ ] |
-| 24 | `prism` | goBILDA Prism RGB LED Driver (I2C) | `robot/PrismLeds.java` `NAME` (optional) | | [ ] |
-| 25 | `Webcam 1` | Webcam (USB) | `Vision/ThriftyCam.java` `WEBCAM_NAME` (only if fitted) | | [ ] |
+| 11 | `gate` | Servo | `robot/IntakeHardware.java` `Gate.NAME` | | [ ] |
+| 12 | `hood` | Servo | `robot/ShooterHardware.java` `Hood.NAME` | | [ ] |
+| 13 | `wedgeLeft` | Servo | `robot/Wedge.java` `LEFT_NAME` | | [ ] |
+| 14 | `wedgeRight` | Servo | `robot/Wedge.java` `RIGHT_NAME` | | [ ] |
+| 15 | `pinpoint` | GoBildaPinpointDriver (I2C) | `robot/Pinpoint.java` (string in `init`) | | [ ] |
+| 16 | `entryBeam` | Digital Device (DigitalChannel) | `robot/IntakeHardware.java` `BallSensors.ENTRY_NAME` (Pololu 5 cm, pin low = detected) | | [ ] |
+| 17 | `exitSensor1` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[0]` (Brushland Pin 0 channel) | | [ ] |
+| 18 | `exitSensor2` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[1]` (only if fitted) | | [ ] |
+| 19 | `exitSensor3` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[2]` (only if fitted) | | [ ] |
+| 20 | `exitSensor4` | Digital Device (DigitalChannel) | `BallSensors.EXIT_NAMES[3]` (only if fitted) | | [ ] |
+| 21 | `turretAbsEncoder` | AnalogInput | `robot/TurretHardware.java` `TurretServos.ENCODER_NAME` | | [ ] |
+| 22 | `limelight` | Limelight3A | `Vision/Limelight.java` (string in `initialize`) | | [ ] |
+| 23 | `prism` | goBILDA Prism RGB LED Driver (I2C) | `robot/PrismLeds.java` `NAME` (optional) | | [ ] |
+| 24 | `Webcam 1` | Webcam (USB) | `Vision/ThriftyCam.java` `WEBCAM_NAME` (only if fitted) | | [ ] |
 
 **Counts (repo fact):**
 - Motors **8**: `fl`, `bl`, `fr`, `br`, `intake`, `transfer`, `shoot1`, `shoot2`.
-- Servos **7**: 3 turret CRServos, plus `gate`, `hood`, `wedgeLeft` and `wedgeRight`.
+- Servos **6**: 2 turret servos (Axon, continuous-rotation mode, configured as CRServo), plus
+  `gate`, `hood`, `wedgeLeft` and `wedgeRight`.
 - I2C devices **2**: `pinpoint` and `prism`. (The 4 REV color sensors were removed in the
   ball-count rework. During the **one-time** Brushland setup each exit sensor is temporarily
   on an I2C port as "REV Color Sensor V3", address 0x52; see A.2.)
@@ -86,11 +87,11 @@ be checked here.
 | Item | Team note | What the repo shows |
 |---|---|---|
 | 8 motors | At the R503 limit (§1.3). | Repo fact: 8 motor names. |
-| 7 servos | **Exceeds the Servo Hub's 6 available ports**, so a second source of servo ports is needed. | Repo fact: 7 servo names. The servo ports on each hub are not in the repo. |
+| ~~7 servos~~ 6 servos | (Team note, written for 7 servos: "exceeds the Servo Hub's 6 available ports".) | Repo fact since 12/2026: **6 servo names** (turret 2, gate, hood, wedgeLeft, wedgeRight), which matches the 6 ports quoted in the team note. Whether a second servo source is still needed is the team's call; the servo ports on each hub are not in the repo. |
 | ~~5 I2C devices~~ | (Team note, written for the 4 REV color sensors.) | **Superseded by the ball-count rework:** the color sensors are gone; only `pinpoint` and `prism` stay on I2C at runtime. The ball sensors now use **digital** ports: up to 5 sensors; the entry beam uses one channel, each Brushland uses one port (its 2 channels = Pin 0 / Pin 1). Count the free digital ports when wiring. |
 | 1 analog input | 1 analog port. | Repo fact: 1 analog name. |
 
-**Status LEDs (#24 above):** `prism`, device type
+**Status LEDs (#23 above):** `prism`, device type
 **goBILDA® Prism RGB LED Driver** (I2C, address 0x38), `robot/PrismLeds.java` `NAME`,
 **UNVERIFIED**. **Tune: V2 Config Check** lists it (lookup only, nothing sent);
 **Tune: V2 LEDs** shows `not configured (prism)` if it is missing. Optional: V2 TeleOp runs
@@ -107,7 +108,7 @@ exactly as before without it.
 - Strips: 4 × 6 LEDs = 24 (UNVERIFIED), chained.
 - **Test on blocks first**, with **Tune: V2 LEDs**.
 
-**ThriftyCam (#25 above):** `Webcam 1` (Webcam, USB),
+**ThriftyCam (#24 above):** `Webcam 1` (Webcam, USB),
 `Vision/ThriftyCam.java` `WEBCAM_NAME`, **UNVERIFIED**. **Tune: V2 Config Check** lists it
 (lookup only, no camera stream). Check the picture with **Tune: V2 Camera** (A.6):
 `NOT_CONFIGURED` = missing or misspelled. Only needed if the ThriftyCam is on the robot.
@@ -116,7 +117,7 @@ exactly as before without it.
 OpMode initializes: `turret` (DcMotor) and `turretEncoder` (AnalogInput). It also uses
 `shoot1`, `shoot2` and `hood`, the same names as the V2 shooter (see Appendix C).
 
-- [ ] All 25 names created on the Control Hub with the device types above (only the fitted
+- [ ] All 24 names created on the Control Hub with the device types above (only the fitted
       `exitSensorN`; `prism` / `Webcam 1` only if fitted).
 - [ ] **Tune: V2 Config Check** shows every name FOUND (no MISSING / WRONG TYPE), with no actuator commands.
 - [ ] Hub/port column filled in from the real wiring.
@@ -228,10 +229,11 @@ searched for `FtcDashboard`, `TelemetryPacket`, `sendTelemetryPacket`, `startCam
 > more than 8 motors and 8 servos from the allowable actuator lists per R501 and R502 for
 > all MECHANISMS used in all configurations.
 
-- Repo fact: **8 of 8 motors (at the limit)** and **7 of 8 servos**. Adding any motor needs
+- Repo fact: **8 of 8 motors (at the limit)** and **6 of 8 servos** (turret 2, gate, hood,
+  wedgeLeft, wedgeRight). Adding any motor needs
   one removed first. If the legacy `Turret` were initialized, it would add a 9th motor
   (`turret`).
-- [ ] Physical count on the robot matches: 8 motors, 7 servos.
+- [ ] Physical count on the robot matches: 8 motors, 6 servos.
 
 ### 1.4 G407: at most 4 scoring elements controlled
 Source: CLAUDE.md ("A robot may control at most 4 scoring elements (G407)"). The G407 text
@@ -495,7 +497,7 @@ not in V2TeleOp). Do it after B.1 and A.1 (Pinpoint) pass.
 | Constant | Current value | Measure / confirm |
 |---|---|---|
 | Heading source | Pinpoint if present, else Control Hub IMU | Telemetry `Heading source` is not `NONE` |
-| `IMU_NAME` | `"imu"` (UNVERIFIED; not in Config Check's 25 names) | Only needed without the Pinpoint |
+| `IMU_NAME` | `"imu"` (UNVERIFIED; not in Config Check's 24 names) | Only needed without the Pinpoint |
 | `IMU_LOGO`, `IMU_USB` | null (unset: IMU not used) | Control Hub mounting on V2 |
 | `POWER_SCALE` | 0.3 (UI choice) | — |
 
@@ -529,17 +531,34 @@ Config names: `transfer`.
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
 | `DIRECTION` | FORWARD | dir +1 moves balls toward the shooter | **Tune: V2 Mechanism Test**, TRANSFER (prints `DIRECTION`) | — |
-| `POWER` | NaN (the transfer sends 0) | Start low | **Tune: V2 Mechanism Test**, TRANSFER (prints `POWER` = the cap you tested) | A.0 |
-| `TRANSFER_START_DELAY_SEC` (V2TeleOp) | 0.0 | Delay after the gate opens | No tool yet | gate |
-| `TRANSFER_WAITS_FOR_GATE` (V2TeleOp) | true | Wanted behavior | — | — |
+| `POWER` | NaN (the transfer sends 0) | FULL power (firing, reverse). Start low | **Tune: V2 Mechanism Test**, TRANSFER (prints `POWER` = the cap you tested) | A.0 |
+| `INTAKE_TRANSFER_POWER` (12/2026) | NaN (= transfer stopped while the gate is closed, the old behavior) | LOW power while the gate is closed (INTAKE, SHOOT after a shot): **with 4 balls the closed gate must still hold**; ≤ `POWER` | **Tune: V2 Mechanism Test**, SEQUENCE (Dpad ↑/↓, prints the line) | **gate `OPEN_POS` first** (B.4) |
+| `TRANSFER_START_DELAY_SEC` (V2TeleOp) | 0.0 | **Keep 0**: gate open + FULL transfer in the same loop (12/2026) | — | gate |
+| `TRANSFER_WAITS_FOR_GATE` (V2TeleOp) | true | Only switches the start delay; the interlock never allows FULL with the gate closed | — | — |
 
 ### B.4 Gate (`robot/IntakeHardware.java`, `Gate`)
 Config names: `gate`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `OPEN_POS`, `CLOSED_POS` | NaN (nothing sent) | Positions short of any stop | **Tune: V2 Mechanism Test**, GATE (`GATE_START_POS` first) | A.0 |
+| `CLOSED_POS` | **0.0** (closed = 0 per team, servos zeroed 12/16) | Confirm the gate is really closed at 0.0 (**it is sent on the first loop after Start**) | **Tune: V2 Mechanism Test**, GATE or SEQUENCE | A.0 |
+| `OPEN_POS` | NaN (**gate never opens: firing blocked**) | Open enough for a ball, short of any stop | **Tune: V2 Mechanism Test**, SEQUENCE (Dpad →/←, then LB + ✕ to fire) or GATE | `CLOSED_POS` confirmed |
 | `GATE_OPEN_DELAY_SEC` (V2TeleOp) | 0.0 | Delay after entering SHOOT | No tool yet | positions |
+| PWM range (gate, hood, wedge) | **not set in code** = SDK default 600–2400 µs | Axon servos normally use 500–2500 µs: decide whether the code should set it (not changed) | — | before any position is recorded |
+
+**Gate / transfer sequence (12/2026, mechanical team: the gate can't hold 4 balls against
+two motors).** INTAKE = intake full, transfer LOW, gate closed. SHOOT + fire condition
+(Square + flywheel READY, or Cross override) = gate open **and** transfer FULL in the same
+loop, intake full; fire ends = gate closed and transfer LOW in the same loop. The transfer
+is never above LOW unless the gate is commanded open in that loop (one interlock in
+`Utils/IntakeLogic.IntakeTransferController`). **Tune in this order:**
+1. [ ] `CLOSED_POS` 0.0 really closes the gate (Mechanism Test GATE or SEQUENCE: hold RB, watch the gate).
+2. [ ] Gate `OPEN_POS`: Mechanism Test **SEQUENCE**, `MOTOR_POWER_CAP` low, Dpad → in small steps,
+       hold LB + ✕ to fire one ball at a time. Paste `OPEN_POS`.
+3. [ ] `INTAKE_TRANSFER_POWER`: SEQUENCE, start at 0, Dpad ↑ in small steps while holding RB with
+       4 balls loaded; the closed gate must hold. Paste the value (≤ `POWER`).
+4. [ ] In V2TeleOp: SHOOT, Square with READY (or ✕) fires; release closes the gate. Telemetry
+       `Fire condition / gate / transfer` matches.
 
 ### B.5 Wedge (`robot/Wedge.java`)
 Config names: `wedgeLeft`, `wedgeRight`.
@@ -553,11 +572,12 @@ Config names: `wedgeLeft`, `wedgeRight`.
 | TeleOp button | Dpad right (`wedgeButton()`) | The drivers agree | — | — |
 
 ### B.6 Turret motion (`robot/TurretHardware.java`)
-Config names: `turretServoA`, `turretServoB`, `turretServoC`.
+Config names: `turretServoA`, `turretServoB` (2 Axon servos in continuous-rotation mode;
+`turretServoC` removed 12/2026: the super servos did not arrive).
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `SERVO_DIRECTIONS` | FORWARD × 3 | + power increases the angle; no servo fights the others | **Tune: V2 Turret** DIR TEST (all three, then each servo) | A.3 complete, `LIMIT_MARGIN_DEG` set |
+| `SERVO_DIRECTIONS` | FORWARD × 2 | + power increases the angle; neither servo fights the other (two servos on one gear may need **opposite** directions) | **Tune: V2 Turret** DIR TEST (all servos, then each servo) | A.3 complete, `LIMIT_MARGIN_DEG` set |
 | Servo neutral | — | No creep at power 0 | **Tune: V2 Turret** HAND mode (watch the angle) | A.3 |
 | JOG check | — | Stops at the safe limits | **Tune: V2 Turret** JOG | direction test passed |
 
@@ -704,11 +724,11 @@ verified.
    team's interpretation.
 2. **Legacy names overlap the V2 names:** the legacy `Turret` uses `shoot1`, `shoot2` and
    `hood`, the same names (and devices) as `ShooterHardware`. It also uses `turret` and
-   `turretEncoder`, which V2 replaces with `turretServoA-C` and `turretAbsEncoder`. No
+   `turretEncoder`, which V2 replaces with `turretServoA` / `turretServoB` and `turretAbsEncoder`. No
    conflict while the legacy `Turret` stays uninitialized.
 3. **Duplicated turret wiring:** `tuning/V2TurretTuning.init()` copies `TurretServos.init()`.
 4. **The READMEs and the code agree on every device name** (all 25 checked after the
-   ball-count rework).
+   ball-count rework; 24 since `turretServoC` was removed, 12/2026).
 5. **Motors are at the limit:** 8 of 8 (R503).
 6. **I2C bus count:** resolved by the ball-count rework: the 4 REV color sensors are gone, so
    only `pinpoint` and `prism` (0x38, sets its bus to 400 kHz) are on I2C at runtime. The

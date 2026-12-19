@@ -81,8 +81,9 @@ public class FireOverrideTest {
         for (double t = 0; t < 1.0; t += 0.01) {
             assertOut(c.update(in(S, t, t == 0 ? BALL : NO_BALL, true)), Status.FIRE_OVERRIDE, 1, GateCommand.OPEN, S);
         }
-        // Released: gate stays latched open; transfer waits for shooterReady again.
-        assertOut(c.update(in(S, 1.0, NO_BALL, false)), Status.WAITING_FOR_GATE, 0, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): released = fire condition ends: the gate CLOSES (was
+        // latched OPEN) and the transfer goes back to LOW (was 0) in the same loop.
+        assertOut(c.update(in(S, 1.0, NO_BALL, false)), Status.WAITING_FOR_GATE, 1, GateCommand.CLOSED, S);
         // With shooterReady back, the empty timer starts fresh (no instant EMPTIED).
         Inputs x = in(S, 1.01, NO_BALL, false);
         x.shooterReady = true;
@@ -100,7 +101,11 @@ public class FireOverrideTest {
         IntakeTransferController c = new IntakeTransferController(cfg());
         Inputs x = in(S, 0, BALL, true);
         x.transferReverse = true;
-        assertOut(c.update(x), Status.MANUAL_REVERSE, -1, GateCommand.CLOSED, S);
+        // 12/2026 sequence (intentional): reverse still wins for the motors, but the gate
+        // follows the fire condition (override held), which reverse is not part of (was CLOSED).
+        Output o = c.update(x);
+        assertOut(o, Status.MANUAL_REVERSE, -1, GateCommand.OPEN, S);
+        assertEquals(0, o.intakePower, 0.0); // transfer reverse alone: intake idle, nothing forward
     }
 
     @Test
@@ -138,17 +143,23 @@ public class FireOverrideTest {
 
     @Test
     public void overrideWithGateUnconfiguredStillRunsTransfer() {
-        // Run 3 item 8 (current behavior): the output gate is OPEN; with the gate unconfigured the
-        // Gate wrapper sends nothing, so this is only the command, not a servo move.
-        IntakeTransferController c = new IntakeTransferController(cfg());
+        // 12/2026 sequence (intentional): the gate interlock. With the gate unconfigured (open
+        // position unset or servo missing) the override can no longer open it (output was OPEN) and
+        // the transfer is capped at LOW instead of running full. Firing is blocked until the open
+        // position is set. The test name is kept; "runs" now means LOW only.
+        Config cf = cfg();
+        cf.transferFullPower = 0.9;
+        cf.transferLowPower = 0.2;
+        IntakeTransferController c = new IntakeTransferController(cf);
         Inputs x = in(S, 0, BALL, true);
         x.gateConfigured = false;
-        assertOut(c.update(x), Status.FIRE_OVERRIDE, 1, GateCommand.OPEN, S);
+        Output o = c.update(x);
+        assertOut(o, Status.FIRE_OVERRIDE, 1, GateCommand.CLOSED, S);
+        assertEquals(0.2, o.transferPower, 0.0);
         x = in(S, 0.01, BALL, false);
         x.gateConfigured = false;
-        // Released: with the gate unconfigured the transfer is not held by the gate, but shooterReady
-        // (required in this config) still holds it.
-        assertOut(c.update(x), Status.WAITING_FOR_GATE, 0, GateCommand.OPEN, S);
+        // Released: never went FULL this session, so back to STOP; shooterReady still unset.
+        assertOut(c.update(x), Status.WAITING_FOR_GATE, 0, GateCommand.CLOSED, S);
     }
 
     @Test

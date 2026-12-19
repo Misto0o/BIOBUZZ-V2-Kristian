@@ -42,8 +42,8 @@ Code imports the nested class and then uses the short name as before, e.g.
 | `TurretLogic.TurretAiming.TurretTargetSelector` | V2: decides the turret target this loop and a status saying why (or why not). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
 | `IntakeLogic.BallCounter` | V2 (ball-count rework): ball count from the digital entry beam (+1, reverse −1, stuck fault) and 1–4 exit sensors (−1 only with the gate open / SHOOT, double-sensor merge, drift fix), clamped 0..4 (G407). | Logic only, unit-tested (`BallCounterTest`). **NOT verified on the robot.** Used by `teleop/V2TeleOp` (through `IntakeTransferController`) and `tuning/V2BallSensorTuning`. |
 | `IntakeLogic.BallPassCounter` | V2: debounced ball counter for the old distance entry sensor (max 4). | Logic only, unit-tested. **No longer used by the robot** (REV sensors removed); kept for the controller's distance path, which the gate / transfer / shooter tests still use. |
-| `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Used through `IntakeTransferController`. |
-| `IntakeLogic.IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`. |
+| `IntakeLogic.GateLogic` | V2: ball gate OPEN/CLOSED from mode, time and shooterReady. | Logic only, unit-tested. **NOT verified on the robot.** Since 12/2026 `IntakeTransferController` uses it **only to time the SHOOT-entry delay**; the gate follows the fire condition. |
+| `IntakeLogic.IntakeTransferController` | V2: one loop of intake / transfer / gate decisions with a status, and **the one gate / transfer interlock** (12/2026). | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp`, `tuning/V2ShooterDataCollection`, `tuning/V2MechanismTest` (SEQUENCE). |
 | `IntakeLogic.SensorPairCombiner` | V2: combines two distance readings at one position into one distance (ANY / ALL). | Logic only, unit-tested. **No longer used by any OpMode** (the four REV Color Sensor V3 were removed in the ball-count rework). Kept with its tests. |
 | `ShooterLogic.DistanceTable` | V2: 1D distance → value table (linear, clamped). Lookups never throw. | Logic only, unit-tested. **NOT verified on the robot.** Used by `teleop/V2TeleOp` and the tuning OpMode. |
 | `ShooterLogic.ShotTables` | V2: flywheel speed and hood tables by distance. | **Empty until collected on V2.** |
@@ -554,6 +554,10 @@ in as `nowSec`, so the tests control it.
 - `forceOpen()` (Stage F5, fire override): after an `update()` in SHOOT, latch
   the gate open now (skips the delay and shooterReady). It then stays open until
   INTAKE like a normal opening. Does nothing in INTAKE.
+- **12/2026:** the class is unchanged, but `IntakeTransferController` no longer
+  takes its gate command from it. It builds one with `requireShooterReady =
+  false` and uses it only as the "SHOOT-entry delay has passed" timer. The latch
+  above therefore no longer holds the real gate open (see below).
 
 ### IntakeTransferController
 Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
@@ -567,16 +571,60 @@ Built from a `Config` (public fields). Unknowns default to **NaN = unset**:
 | `runOnSec` | 0.0 | Transfer keeps running after the intake auto-stops. Team default, UNVERIFIED. |
 | `gateOpenDelaySec` | 0.0 | Gate delay after entering SHOOT. UNVERIFIED. |
 | `requireShooterReady` | false | Default false. `teleop/V2TeleOp` sets it from `ShooterLogic.requireShooterReady(...)` (true when the flywheel is configured, or when it isn't and `FEED_WITHOUT_SHOOTER` is false; Stage F Part 4 / F5). |
-| `transferWaitsForGate` | true | |
-| `transferStartDelaySec` | 0.0 | Delay from the gate opening to the transfer starting (Stage F Part 1). Once per SHOOT entry; only when the transfer waits for a configured gate. UNVERIFIED. |
+| `transferWaitsForGate` | true | true = the start delay below applies. false = no start delay. **Either way the interlock never lets the transfer go FULL with the gate closed** (the old "transfer runs without the gate" option is gone, 12/2026). |
+| `transferStartDelaySec` | 0.0 | Delay from the gate opening to the transfer going FULL (Stage F Part 1). Once per SHOOT entry. The transfer stays at its idle level meanwhile (gate open). **0 = gate open and FULL transfer in the same loop** (the 12/2026 sequence). UNVERIFIED. |
+| `transferFullPower` | NaN | FULL transfer power 0..1 (firing; reverse = −this). NaN = 0. V2TeleOp: `TransferMotor.POWER`. UNVERIFIED. |
+| `transferLowPower` | NaN | LOW transfer power 0..1 while the gate is closed. NaN = 0 (stopped, the old behavior). Must be ≤ `transferFullPower` when both are set (else the constructor throws). V2TeleOp: `TransferMotor.INTAKE_TRANSFER_POWER`. UNVERIFIED. |
 
 Each loop: fill an `Inputs` (mode, `nowSec`, both sensor distances (NaN if
 missing; with 4 sensors, each position's combined `SensorPairCombiner` distance), `gateConfigured`, `shooterReady`, and the held buttons
 `manualIntake`, `intakeReverse`, `transferReverse`, `feed`) and call
 `update(inputs)`. The `Output` has:
 - `intakePower`: −1 / 0 / +1 (matches `Intake.reverse()` / `idle()` / `on()`).
-- `transferDir`: −1 / 0 / +1. The hardware wrapper multiplies it by its own power.
-- `gate`, `requestedMode`, `status`, `count`, `countAvailable` (false = count "unavailable").
+- `transferLevel` (`REVERSE` / `STOP` / `LOW` / `FULL`, **after** the interlock) and
+  `transferPower` (the motor power to send, after the interlock; 0 when that level's
+  power is NaN). `TransferMotor.apply(output)` sends `transferPower`.
+- `transferDir`: −1 / 0 / +1, the sign of `transferLevel` (LOW and FULL are both +1).
+  Kept so the older tests and telemetry still read it; it is **not** what is sent.
+- `gate`, `requestedMode`, `status`, `count`, `countAvailable` (false = count
+  "unavailable"), `fireCondition` (this loop's fire condition, for telemetry).
+- `Output` has no public constructor: only the controller builds outputs, and
+  `TransferMotor.apply` / `Gate.apply` accept only an `Output`.
+
+#### Gate / transfer sequence and interlock (12/2026)
+The mechanical team: the gate is not strong enough to hold 4 balls against two
+motors pushing, so the transfer is limited until the shot.
+
+| State | Intake | Transfer | Gate |
+|---|---|---|---|
+| INTAKE (any status but reverse) | +1 (full) while intaking; 0 when FULL (G407) | **LOW** (`runOnSec` then STOP when FULL) | CLOSED |
+| SHOOT, fire condition false, **no shot yet this SHOOT session** | Right trigger only (unchanged) | **STOP** (unchanged) | CLOSED |
+| SHOOT, fire condition **true** | **+1 (full)** | **FULL** (same loop as the gate) | **OPEN** |
+| SHOOT, fire condition false **after a shot** | Right trigger only | **LOW** (same loop the gate closes) | CLOSED |
+| Reverse held (either mode) | −1 if intake reverse | **REVERSE** (−FULL), never limited | follows the fire condition |
+
+- **Fire condition** (`Output.fireCondition`), SHOOT only: fire override held, OR
+  (fire request AND (`!requireShooterReady || shooterReady`) AND the SHOOT-entry
+  delay `gateOpenDelaySec` passed). Fire request = `feed` (Square) on the manual
+  path (sensor 2 unset, which is V2TeleOp today); always true on the automatic
+  path (sensor 2 and `emptyDebounceSec` set). Reverse is not part of it.
+- **The interlock is in one place:** `out()`, the only place an `Output` is built,
+  applies `interlockedTransferPower(requested, gate, lowPower)` (public, pure): the
+  transfer is never above `transferLowPower` (0 when NaN) unless the gate is
+  commanded OPEN in that same output, and the gate is OPEN only while the fire
+  condition is true, in SHOOT, with `gateConfigured`. Zero and negative (reverse)
+  power are never limited.
+- **Gate unconfigured** (`OPEN_POS` NaN or the servo missing → `gateConfigured`
+  false): the gate never opens, the transfer never goes above LOW. **Firing is
+  blocked until the open position is set.** Status `GATE_UNCONFIGURED` on the
+  automatic path; no automatic `EMPTIED` then (nothing can leave).
+- **Exit counting** (digital path): an exit counts only in SHOOT while the gate is
+  commanded OPEN this loop (12/2026: no longer when the gate is unconfigured or
+  under the override with the gate closed).
+- Unit-tested in `GateTransferSequenceTest` (each state and transition, same-loop
+  changes, override, mode switch mid-shot, READY drop mid-shot, NaN settings,
+  reverse, missing gate, an exhaustive input sweep and a 20 000-loop random walk
+  checking the interlock on every output) and `robot/GateTransferApplyTest`.
 
 **The caller must use `requestedMode` as its mode for the next loop.**
 `resetCount()` is the manual count reset (the caller detects the button press).
@@ -590,34 +638,34 @@ Status (first match wins):
 
 | Status | When | Intake | Transfer | Count / mode |
 |---|---|---|---|---|
-| `MANUAL_REVERSE` | intake reverse or transfer reverse held, either mode | −1 if intake reverse | −1 if transfer reverse | only while held. **Count not reset** (review Run 3, R5): with intake reverse, each debounced pass at the entry sensor counts **down** (floor 0); transfer reverse alone never changes the count |
-| `SENSOR_UNCONFIGURED` | INTAKE, sensor 1 threshold / debounce / reading is NaN | +1 **only while manual intake held** | same as intake | count unchanged |
-| `INTAKING` | INTAKE, count < 4 | +1 | +1 | counting |
-| `FULL` | INTAKE, count = 4 | 0 (manual intake ignored, G407) | +1 for `runOnSec`, then 0 | **no automatic switch to SHOOT** |
-| `SENSOR_UNCONFIGURED` | SHOOT, sensor 2 threshold / empty debounce / reading is NaN | +1 while manual intake held | +1 **only while feed held** (and allowed, below) | never switches automatically |
-| `WAITING_FOR_GATE` | SHOOT, transfer not allowed yet (gate not open, its `transferStartDelaySec` not passed, or shooterReady required and false) | manual | 0 | |
-| `GATE_UNCONFIGURED` | SHOOT, gate not configured; the transfer is **not** held up | manual | +1 | empty logic as below |
-| `WAITING_FOR_EMPTY` | SHOOT, transfer running, sensor 2 not yet empty for its debounce time, **or no ball seen at sensor 2 yet this SHOOT session** (R14) | manual | +1 | |
-| `EMPTIED` | SHOOT, a ball was seen at sensor 2 this session, then sensor 2 empty for `emptyDebounceSec` | 0 | 0 | **count reset to 0, `requestedMode` = INTAKE, gate CLOSED**, count-reset warning cleared |
-| `FIRE_OVERRIDE` | SHOOT, `fireOverride` held (checked first in SHOOT, after `MANUAL_REVERSE`) | manual | +1 | gate OPEN (latched); **no automatic EMPTIED while held** |
+| `MANUAL_REVERSE` | intake reverse or transfer reverse held, either mode | −1 if intake reverse | REVERSE if transfer reverse, else STOP | gate follows the fire condition; only while held. **Count not reset** (review Run 3, R5): with intake reverse, each debounced pass at the entry sensor counts **down** (floor 0); transfer reverse alone never changes the count |
+| `SENSOR_UNCONFIGURED` | INTAKE, sensor 1 threshold / debounce / reading is NaN | +1 **only while manual intake held** | LOW while manual intake held, else STOP | count unchanged |
+| `INTAKING` | INTAKE, count < 4 | +1 | LOW | counting |
+| `FULL` | INTAKE, count = 4 | 0 (manual intake ignored, G407) | LOW for `runOnSec`, then STOP | **no automatic switch to SHOOT** |
+| `SENSOR_UNCONFIGURED` | SHOOT, sensor 2 threshold / empty debounce / reading is NaN (manual path) | firing: +1; else manual | firing (feed + READY + delay): FULL with gate OPEN; else STOP / LOW | never switches automatically |
+| `WAITING_FOR_GATE` | SHOOT, automatic path, fire condition false (READY or the gate delay), or the transfer start delay after the gate opened | manual (start delay: +1) | STOP / LOW | gate CLOSED (start delay: OPEN) |
+| `GATE_UNCONFIGURED` | SHOOT, automatic path, firing wanted but the gate can't open | +1 | **capped at LOW** | gate CLOSED; firing blocked; no `EMPTIED` |
+| `WAITING_FOR_EMPTY` | SHOOT, firing (gate OPEN), sensor 2 not yet empty for its debounce time, **or no ball seen at sensor 2 yet this SHOOT session** (R14) | +1 | FULL | |
+| `EMPTIED` | SHOOT, a ball was seen at sensor 2 this session, then sensor 2 empty for `emptyDebounceSec` | 0 | STOP | **count reset to 0, `requestedMode` = INTAKE, gate CLOSED**, count-reset warning cleared |
+| `FIRE_OVERRIDE` | SHOOT, `fireOverride` held (checked first in SHOOT, after `MANUAL_REVERSE`) | +1 | FULL (LOW if the gate can't open) | gate OPEN while held (closes on release); **no automatic EMPTIED while held** |
 
 Rules:
-- In SHOOT the transfer is allowed when `!transferWaitsForGate || !gateConfigured
-  || gate OPEN`, **and** (`!requireShooterReady || shooterReady`).
-- **Transfer start delay:** when the transfer waits for a configured gate, it
-  also waits `transferStartDelaySec` from the first loop the gate is OPEN. The
+- In SHOOT the transfer goes FULL only while the fire condition is true **and**
+  the gate is commanded OPEN in the same loop (the interlock above).
+- **Transfer start delay:** when `transferWaitsForGate`, FULL also waits
+  `transferStartDelaySec` from the first loop the gate is OPEN. The
   delay is latched once passed: it does **not** repeat when `shooterReady`
-  drops and returns (the transfer just pauses). It restarts on each new SHOOT
-  entry. With the default 0 the behavior is the same as before (unit-tested in
-  `TransferStartDelayTest`; the existing tests are unchanged).
-- The empty timer only runs while the transfer runs, and restarts whenever
+  drops and returns. It restarts on each new SHOOT entry. With the default 0 the
+  gate and the FULL transfer change in the same loop (unit-tested in
+  `TransferStartDelayTest`, `GateTransferSequenceTest`).
+- The empty timer only runs while firing (transfer FULL), and restarts whenever
   sensor 2 sees a ball.
 - **The empty timer only arms after sensor 2 has read "present" at least once
   in the current SHOOT session** (review Run 3, R14): a valid reading ≤ the
   threshold on any SHOOT loop, also while waiting for the gate / READY, under the
   fire override, or with a reverse held. Cleared on every mode change and on
   `EMPTIED`. Until then SHOOT never switches back by itself (status
-  `WAITING_FOR_EMPTY`, transfer running); **the driver can still switch modes**.
+  `WAITING_FOR_EMPTY`, transfer FULL); **the driver can still switch modes**.
   So entering SHOOT with no balls, or a misaimed top sensor, means a manual
   switch back.
 - The counter counts up in **INTAKE and SHOOT** (SHOOT since review Run 4: entry
@@ -628,18 +676,22 @@ Rules:
 - In SHOOT the count only goes **up** (balls shot out are not counted down until
   `EMPTIED`), so it can be high there, never low.
 - In SHOOT, manual intake runs whatever the count is (it is counted now, but not
-  stopped at 4). G407 there is still up to the driver.
+  stopped at 4). **While firing the intake runs at full speed automatically**
+  (12/2026, mechanical team), also with 4 balls held. G407 there is up to the
+  driver: a 5th ball can be pulled in during a shot.
 - A **manual** switch either way (driver) keeps the count; only `EMPTIED` and
   `resetCount()` (Triangle) reset it. The gate closes immediately on a switch to
-  INTAKE.
-- **Fire override (Stage F5, `Inputs.fireOverride`, held):** in SHOOT the gate
-  opens and the transfer runs **regardless of** shooterReady, sensor 2 (also when
-  unconfigured), the gate open delay and the transfer start delay. Manual reverse
-  still wins. While held there is no automatic `EMPTIED` (the empty timer is
-  reset). On release the gate **stays latched open** until INTAKE and the
-  transfer goes back to its normal rules (waits for shooterReady again; the start
-  delay doesn't repeat). **Ignored in INTAKE**, so the 4-ball cap and the counter
-  are unaffected. Unit-tested in `FireOverrideTest`.
+  INTAKE (with the transfer at LOW, same loop).
+- **Fire override (Stage F5, `Inputs.fireOverride`, held):** in SHOOT the fire
+  condition is true **regardless of** shooterReady, sensor 2 (also when
+  unconfigured), the gate open delay and the transfer start delay: gate OPEN and
+  transfer FULL, still through the interlock (gate unconfigured = LOW only).
+  Manual reverse still wins for the motors. While held there is no automatic
+  `EMPTIED` (the empty timer is reset). On release the gate **closes** and the
+  transfer goes back to LOW in the same loop (12/2026; it used to stay latched
+  open), then follows the normal rules (the start delay doesn't repeat).
+  **Ignored in INTAKE**, so the 4-ball cap and the counter are unaffected.
+  Unit-tested in `FireOverrideTest`, `GateTransferSequenceTest`.
 
 > **Empty hold time (`emptyDebounceSec`, V2TeleOp `EMPTY_DEBOUNCE_SEC`) must cover
 > the last ball's travel** from sensor 2 through the gate into the flywheel. On the
@@ -651,6 +703,11 @@ Rules:
 - Every threshold and debounce time (NaN until measured with the Part 3
   tuning OpMode).
 - `runOnSec = 0`, `gateOpenDelaySec = 0`, `transferStartDelaySec = 0`.
+- `transferFullPower` / `transferLowPower` (NaN until tuned). Closing the gate when
+  the fire condition ends may close it on a ball (the old latch existed to avoid a
+  jam); check on the robot.
+- Transfer STOP (not LOW) in SHOOT before the first shot of a session, LOW after:
+  both requested by the team; with LOW unset they are the same.
 - That distance (not color) is reliable for "ball present" on both sensors.
 - Rule numbers G407 (4 balls) and R103.B (gate pre-position in AUTO init) as
   given by the team; not checked against the BIOBUZZ manual here.
@@ -897,7 +954,7 @@ or invalid settings give 0 output (never a guessed default).
 | `RunawayDetector` | Latching cutoff: net motion against the power's sign > `oppositeDeg`, or \|error\| growing > `errorGrowthDeg` while pushing toward the target (restarts on a new target). Uses the power sent on the **previous** loop. NaN thresholds never trip (`thresholdsValid()` lets the OpMode refuse power). |
 | `StallDetector` (review Fix 3) | Latching "power but no motion" cutoff, next to `RunawayDetector` (which has no such check). While \|power sent last loop\| ≥ `minPower` with the same sign, the angle must move `minMoveDeg` from where the push began within `stallSec`, else it trips. Moving restarts the window; smaller power, a sign change or an unknown angle restart it and never count. NaN thresholds never trip (`thresholdsValid()`; `minPower` must be in (0, 1]). Used by `TurretLoop`, not by the tuning OpMode. |
 | `DirectionTest` | Applies a small positive power until a time or travel limit, then gives `INCREASED` / `DECREASED` / `NO_MOVEMENT`. **Aborts when the measured angle leaves the safe range on either side**, never assuming the sign. Also `INVALID_SETTINGS`, `ABORTED_ANGLE_LOST`, `ABORTED_BY_USER`. |
-| `DirectionStatus` | This session's results. `allPassed()` = all-three INCREASED and no servo DECREASED. Per-servo results are recorded only after the all-three test INCREASED. Aborts are ignored. `clear()` on re-home. `suggestedForward()` gives the directions with the suggested flips. |
+| `DirectionStatus` | This session's results for **any number of servos** (`new DirectionStatus(servoCount)`; V2 has 2). `allPassed()` = all-servo test INCREASED and no servo DECREASED. Per-servo results are recorded only after the all-servo test INCREASED. Aborts are ignored. `clear()` on re-home. `suggestedForward()` gives the directions with the suggested flips. |
 | `StepResponse` | Error and the largest overshoot past the target for one target step. |
 | `HoldButton` | Fires once after a button is held `holdSec` (used for homing). |
 | `measuredRatio(enc, protractor, home)` | \|encoder deg since home\| / \|protractor − home\|. NaN under 1° of turret movement. |

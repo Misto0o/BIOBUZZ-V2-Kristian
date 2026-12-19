@@ -13,7 +13,10 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.CoastTimer;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.PairResult;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
 import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
 import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
@@ -35,6 +38,14 @@ import java.util.Locale;
  * 0 on release. Servos: nothing until a start position is typed, then one STEP per press.
  * Flywheel: powered only after the no-power encoder check passes this session, with a speed cap.
  * Options switches mechanism only while no control button is held. DS STOP is the real stop.
+ *
+ * SEQUENCE (12/2026 gate / transfer sequence): runs the REAL IntakeTransferController (same
+ * interlock as V2TeleOp) to try the gate open position and INTAKE_TRANSFER_POWER in small steps.
+ * Hold RB = INTAKE (intake + transfer LOW, gate closed); hold LB = SHOOT (gate closed);
+ * hold LB + Cross = fire (fire override: gate open + transfer FULL in the same loop). Release =
+ * motors 0 and the gate back to closed. FULL here = MOTOR_POWER_CAP; LOW is capped to it.
+ * Dpad up/down = LOW trial +/- SEQ_POWER_STEP; Dpad right/left = gate open trial +/- SERVO_STEP.
+ * Nothing moves in INIT; MOTOR_POWER_CAP NaN = disabled.
  */
 @Config
 @TeleOp(name = "Tune: V2 Mechanism Test", group = "Tuning")
@@ -56,8 +67,10 @@ public class V2MechanismTest extends OpMode {
     public static double MIN_CHECK_TPS = Double.NaN;
     /** Coast timer runs while |speed| is above this after power-off, ticks/s. */
     public static double COAST_THRESHOLD_TPS = Double.NaN;
+    /** SEQUENCE: LOW transfer power step per press. UI choice (small), not a robot value. */
+    public static double SEQ_POWER_STEP = 0.02;
 
-    private enum Mech { INTAKE, TRANSFER, GATE, HOOD, FLYWHEEL }
+    private enum Mech { INTAKE, TRANSFER, GATE, HOOD, FLYWHEEL, SEQUENCE }
     private enum Verdict { NOT_RUN, RIGHT_WAY, WRONG_WAY }
 
     private Mech mech = Mech.INTAKE;
@@ -85,7 +98,17 @@ public class V2MechanismTest extends OpMode {
 
     private String status = "";
     private long lastNanos = 0;
-    private boolean lOpt, lUp, lDown, lTri, lCross;
+    private boolean lOpt, lUp, lDown, lTri, lCross, lLeft, lRight;
+
+    // ── SEQUENCE state (trial values live here, never in the robot constants) ──
+    private double seqLow = Double.isNaN(TransferMotor.INTAKE_TRANSFER_POWER) ? 0.0 : TransferMotor.INTAKE_TRANSFER_POWER;
+    private double seqOpen = Gate.OPEN_POS;              // NaN = unset = gate never opens (firing blocked)
+    private IntakeTransferController seqCtl;
+    private double seqBuiltCap = Double.NaN, seqBuiltLow = Double.NaN;
+    private IntakeTransferController.Output seqOut;
+    private String seqMode = "idle";
+    private GateCommand seqGateSent = null;
+    private double seqGatePosSent = Double.NaN, seqIntakePower = 0.0, seqTransferPower = 0.0;
 
     @Override
     public void init() {
@@ -137,7 +160,7 @@ public class V2MechanismTest extends OpMode {
         boolean[] e = edgesAndHeld();
         boolean rb = gamepad1.right_bumper, lb = gamepad1.left_bumper;
         boolean held = BringUpLogic.anyPressed(rb, lb, gamepad1.dpad_up, gamepad1.dpad_down,
-                gamepad1.triangle, gamepad1.cross);
+                gamepad1.triangle, gamepad1.cross, gamepad1.dpad_left, gamepad1.dpad_right);
 
         if (e[0]) {
             if (held) {
@@ -155,6 +178,7 @@ public class V2MechanismTest extends OpMode {
             case GATE:     gateMode(e); break;
             case HOOD:     hoodMode(e); break;
             case FLYWHEEL: flywheelMode(rb, dt); break;
+            case SEQUENCE: sequenceMode(rb, lb, gamepad1.cross, e); break;
         }
         coastSec = coast.update(Flywheel.INSTANCE.getLastPower(), Flywheel.INSTANCE.getFasterTps(), // Fix 2
                 COAST_THRESHOLD_TPS, dt);
@@ -212,6 +236,72 @@ public class V2MechanismTest extends OpMode {
         if (e[4]) hoodMin = hoodBase;
     }
 
+    // ── Sequence (gate + transfer + intake through the real controller) ─────
+
+    private static boolean capValid() {
+        return !Double.isNaN(MOTOR_POWER_CAP) && MOTOR_POWER_CAP >= 0.0 && MOTOR_POWER_CAP <= 1.0;
+    }
+
+    private void sequenceMode(boolean rb, boolean lb, boolean cross, boolean[] e) {
+        double cap = capValid() ? MOTOR_POWER_CAP : 0.0;
+        // Small stepped trial values (any time; they only act while RB / LB is held).
+        double powerStep = (Double.isNaN(SEQ_POWER_STEP) || SEQ_POWER_STEP <= 0) ? 0.0 : SEQ_POWER_STEP;
+        seqLow += ((e[1] ? 1 : 0) - (e[2] ? 1 : 0)) * powerStep;
+        seqLow = Math.max(0.0, Math.min(cap, seqLow));
+        int openStep = (e[6] ? 1 : 0) - (e[5] ? 1 : 0);
+        if (openStep != 0) {
+            double base = WedgeLogic.validPosition(seqOpen) ? seqOpen
+                    : WedgeLogic.validPosition(gateOpen) ? gateOpen : Gate.CLOSED_POS;
+            if (WedgeLogic.validPosition(base)) seqOpen = WedgeLogic.step(base, SERVO_STEP, openStep);
+        }
+
+        if (seqCtl == null || cap != seqBuiltCap || seqLow != seqBuiltLow) {
+            IntakeTransferController.Config c = new IntakeTransferController.Config(); // manual path, no waits
+            c.transferFullPower = cap;
+            c.transferLowPower = seqLow;
+            seqCtl = new IntakeTransferController(c);
+            seqBuiltCap = cap;
+            seqBuiltLow = seqLow;
+        }
+
+        int one = BringUpLogic.singlePressed(rb, lb); // 0 = RB only, 1 = LB only, else neither / both
+        if (one != 0 && one != 1) {
+            // Hold-to-run: released (or both) = motors 0 and the gate back to closed.
+            seqMode = "idle";
+            seqOut = null;
+            seqIntakePower = 0.0;
+            seqTransferPower = 0.0;
+            if (intake != null) intake.setPower(0.0);
+            if (transfer != null) transfer.setPower(0.0);
+            if (seqGateSent == GateCommand.OPEN) sendSeqGate(GateCommand.CLOSED);
+            return;
+        }
+        IntakeTransferController.Inputs in = new IntakeTransferController.Inputs();
+        in.mode = one == 0 ? RobotMode.INTAKE : RobotMode.SHOOT;
+        in.nowSec = getRuntime();
+        in.manualIntake = one == 0;
+        in.fireOverride = one == 1 && cross;
+        in.gateConfigured = gate != null && WedgeLogic.validPosition(seqOpen) && WedgeLogic.validPosition(Gate.CLOSED_POS);
+        seqOut = seqCtl.update(in);
+        seqMode = String.valueOf(in.mode);
+        // Everything below comes from the one interlocked output.
+        seqIntakePower = intake == null ? 0.0 : seqOut.intakePower * cap;
+        seqTransferPower = transfer == null ? 0.0 : seqOut.transferPower;
+        if (intake != null) intake.setPower(seqIntakePower);
+        if (transfer != null) transfer.setPower(seqTransferPower);
+        sendSeqGate(seqOut.gate);
+    }
+
+    /** Sends the gate position for cmd when it (or the trial open position) changed; NaN = nothing. */
+    private void sendSeqGate(GateCommand cmd) {
+        if (gate == null) return;
+        double pos = Gate.positionFor(cmd, seqOpen, Gate.CLOSED_POS);
+        if (Double.isNaN(pos) || (cmd == seqGateSent && pos == seqGatePosSent)) return;
+        gate.setPosition(pos);
+        seqGateSent = cmd;
+        seqGatePosSent = pos;
+    }
+
     // ── Flywheel ─────────────────────────────────────────────────────────────
 
     private void flywheelEncoderCheck() {
@@ -264,12 +354,12 @@ public class V2MechanismTest extends OpMode {
         Flywheel.INSTANCE.setPower(0.0);
     }
 
-    /** Edges: [0] Options, [1] Dpad up, [2] Dpad down, [3] Triangle, [4] Cross. */
+    /** Edges: [0] Options, [1] Dpad up, [2] Dpad down, [3] Triangle, [4] Cross, [5] Dpad left, [6] Dpad right. */
     private boolean[] edgesAndHeld() {
         boolean o = gamepad1.options, u = gamepad1.dpad_up, d = gamepad1.dpad_down,
-                t = gamepad1.triangle, c = gamepad1.cross;
-        boolean[] e = { o && !lOpt, u && !lUp, d && !lDown, t && !lTri, c && !lCross };
-        lOpt = o; lUp = u; lDown = d; lTri = t; lCross = c;
+                t = gamepad1.triangle, c = gamepad1.cross, l = gamepad1.dpad_left, r = gamepad1.dpad_right;
+        boolean[] e = { o && !lOpt, u && !lUp, d && !lDown, t && !lTri, c && !lCross, l && !lLeft, r && !lRight };
+        lOpt = o; lUp = u; lDown = d; lTri = t; lCross = c; lLeft = l; lRight = r;
         return e;
     }
 
@@ -293,6 +383,7 @@ public class V2MechanismTest extends OpMode {
             case GATE:     showServo("gate", gate, gateErr, GATE_START_POS, gateSent, "OPEN_POS", gateOpen, "CLOSED_POS", gateClosed, "Gate"); break;
             case HOOD:     showServo("hood", hood, hoodErr, HOOD_START_POS, hoodSent, "MAX_POS", hoodMax, "MIN_POS", hoodMin, "Hood"); break;
             case FLYWHEEL: showFlywheel(); break;
+            case SEQUENCE: showSequence(); break;
         }
         telemetry.addLine("Driver Station STOP is the real stop.");
         telemetry.update();
@@ -340,6 +431,29 @@ public class V2MechanismTest extends OpMode {
         telemetry.addLine("── Paste into robot/" + (cls.equals("Gate") ? "IntakeHardware" : "ShooterHardware") + ".java, " + cls + " ──");
         telemetry.addLine("public static final double " + aName + " = " + n3(a) + ";");
         telemetry.addLine("public static final double " + bName + " = " + n3(b) + ";");
+    }
+
+    private void showSequence() {
+        telemetry.addLine("Hold RB = INTAKE, hold LB = SHOOT, LB + ✕ = FIRE. Release = stop + gate closed.");
+        telemetry.addLine("Dpad ↑/↓ = LOW ± " + n3(SEQ_POWER_STEP) + "   Dpad →/← = gate open ± " + n3(SERVO_STEP));
+        if (!capValid()) telemetry.addLine("DISABLED: set MOTOR_POWER_CAP (motors send 0)");
+        if (gate == null) telemetry.addData("gate", "not configured (" + gateErr + "): firing blocked");
+        else if (!WedgeLogic.validPosition(seqOpen)) telemetry.addLine("Gate open position unset: firing blocked (Dpad → to step it)");
+        if (transfer == null) telemetry.addData("transfer", "not configured (" + transferErr + ")");
+        if (intake == null) telemetry.addData("intake", "not configured (" + intakeErr + ")");
+        telemetry.addData("Mode", seqMode);
+        telemetry.addData("Fire condition", seqOut != null && seqOut.fireCondition);
+        telemetry.addData("Status", seqOut == null ? "-" : String.valueOf(seqOut.status));
+        telemetry.addData("Gate command", (seqGateSent == null ? "none sent" : seqGateSent + " at " + n3(seqGatePosSent))
+                + (seqOut == null ? "" : "  (this loop: " + seqOut.gate + ")"));
+        telemetry.addData("Transfer power", String.format(Locale.US, "%.2f  (%s)", seqTransferPower,
+                seqOut == null ? "-" : String.valueOf(seqOut.transferLevel)));
+        telemetry.addData("Intake power", String.format(Locale.US, "%.2f", seqIntakePower));
+        telemetry.addData("Trial LOW / FULL (= cap)", n3(seqLow) + " / " + n3(MOTOR_POWER_CAP));
+        telemetry.addData("Trial gate open / closed", n3(seqOpen) + " / " + n3(Gate.CLOSED_POS));
+        telemetry.addLine("── Paste into robot/IntakeHardware.java (first the gate, then the low power) ──");
+        telemetry.addLine("Gate: public static final double OPEN_POS = " + n3(seqOpen) + ";");
+        telemetry.addLine("TransferMotor: public static final double INTAKE_TRANSFER_POWER = " + n3(seqLow) + ";");
     }
 
     private void showFlywheel() {

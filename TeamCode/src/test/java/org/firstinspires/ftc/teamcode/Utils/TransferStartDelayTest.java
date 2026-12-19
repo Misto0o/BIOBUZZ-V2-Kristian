@@ -117,8 +117,12 @@ public class TransferStartDelayTest {
         x.shooterReady = true;
         assertTransfer(c.update(x), 1, Status.WAITING_FOR_EMPTY);
         x = shoot(0.6);
-        x.shooterReady = false;                                    // ready drops: transfer pauses
-        assertTransfer(c.update(x), 0, Status.WAITING_FOR_GATE);
+        x.shooterReady = false;                                    // ready drops: fire condition ends
+        // 12/2026 sequence (intentional): back to LOW (dir +1, was 0) with the gate CLOSED.
+        Output o = c.update(x);
+        assertTransfer(o, 1, Status.WAITING_FOR_GATE);
+        assertEquals(IntakeTransferController.TransferLevel.LOW, o.transferLevel);
+        assertEquals(org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand.CLOSED, o.gate);
         x = shoot(0.61);
         x.shooterReady = true;                                     // ready back: no new delay
         assertTransfer(c.update(x), 1, Status.WAITING_FOR_EMPTY);

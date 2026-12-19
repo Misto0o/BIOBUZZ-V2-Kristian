@@ -67,7 +67,7 @@ public class V2ConfigCheck extends OpMode {
         }
     }
 
-    /** The 25 names, from the robot constants where they are public (ball-count rework: 4 REV color sensors out; entryBeam, exitSensor1..4, prism, Webcam 1 in). */
+    /** The 24 names, from the robot constants where they are public (ball-count rework: 4 REV color sensors out; entryBeam, exitSensor1..4, prism, Webcam 1 in; turret 3 -> 2 servos: turretServoC out). */
     public static final Entry[] ENTRIES = {
             new Entry(ProtectedNames.DRIVE[0], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
             new Entry(ProtectedNames.DRIVE[1], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
@@ -79,7 +79,6 @@ public class V2ConfigCheck extends OpMode {
             new Entry(Flywheel.MOTOR2_NAME, Kind.MOTOR, DcMotor.class, "Flywheel.MOTOR2_NAME"),
             new Entry(TurretServos.SERVO_NAMES[0], Kind.CRSERVO, CRServo.class, "TurretServos.SERVO_NAMES[0]"),
             new Entry(TurretServos.SERVO_NAMES[1], Kind.CRSERVO, CRServo.class, "TurretServos.SERVO_NAMES[1]"),
-            new Entry(TurretServos.SERVO_NAMES[2], Kind.CRSERVO, CRServo.class, "TurretServos.SERVO_NAMES[2]"),
             new Entry(Gate.NAME, Kind.SERVO, Servo.class, "Gate.NAME"),
             new Entry(Hood.NAME, Kind.SERVO, Servo.class, "Hood.NAME"),
             new Entry(Wedge.LEFT_NAME, Kind.SERVO, Servo.class, "Wedge.LEFT_NAME"),

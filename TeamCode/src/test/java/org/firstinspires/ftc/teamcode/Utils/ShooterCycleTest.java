@@ -240,8 +240,11 @@ public class ShooterCycleTest {
         r = cyc(RobotMode.SHOOT, DIST, low, low, NO_BALL, BALL);
         assertFalse(r.shooterReady);
         assertEquals(Status.WAITING_FOR_GATE, r.intake.status);
-        assertEquals("transfer pauses", 0, r.intake.transferDir);
-        assertEquals("gate stays latched open", GateCommand.OPEN, r.intake.gate);
+        // 12/2026 sequence (intentional): READY drop = fire condition ends: the transfer drops
+        // from FULL back to LOW (was "pauses" at 0) and the gate CLOSES (was latched open), same loop.
+        assertEquals("transfer back to low", IntakeLogic.IntakeTransferController.TransferLevel.LOW,
+                r.intake.transferLevel);
+        assertEquals("gate closes with the transfer", GateCommand.CLOSED, r.intake.gate);
         assertEquals(RobotMode.SHOOT, r.mode);
         assertEquals("bang-bang pushes back up", 1, r.flywheelPower, 0.0);
         // Back at speed: READY needs the hold time again, then the transfer resumes at once
@@ -251,9 +254,14 @@ public class ShooterCycleTest {
             r = cyc(RobotMode.SHOOT, DIST, TARGET, TARGET, NO_BALL, BALL);
             if (r.shooterReady) {
                 assertEquals("resumes on the READY loop", 1, r.intake.transferDir);
+                // 12/2026: gate re-opens and the transfer goes FULL in the same loop.
+                assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.FULL, r.intake.transferLevel);
+                assertEquals(GateCommand.OPEN, r.intake.gate);
                 resumed = true;
             } else {
-                assertEquals(0, r.intake.transferDir);
+                // 12/2026 sequence (intentional): waiting at LOW with the gate closed (was transfer 0).
+                assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
+                assertEquals(GateCommand.CLOSED, r.intake.gate);
             }
         }
         assertTrue(resumed);
@@ -267,12 +275,15 @@ public class ShooterCycleTest {
         assertEquals(FlywheelController.Status.SPINNING_UP, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
         assertFalse(r.shooterReady);
-        assertEquals(0, r.intake.transferDir);
-        assertEquals(GateCommand.OPEN, r.intake.gate);
+        // 12/2026 sequence (intentional): not READY = fire condition ends: transfer back to LOW
+        // (was 0) and the gate CLOSES (was latched OPEN). Never FULL without READY.
+        assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
+        assertEquals(GateCommand.CLOSED, r.intake.gate);
         r = cyc(RobotMode.SHOOT, DIST, TARGET, Double.NaN, NO_BALL, BALL);   // one encoder lost
         assertEquals(FlywheelController.Status.ENCODER_MISMATCH, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
-        assertEquals(0, r.intake.transferDir);
+        assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
+        assertEquals(GateCommand.CLOSED, r.intake.gate);
     }
 
     @Test

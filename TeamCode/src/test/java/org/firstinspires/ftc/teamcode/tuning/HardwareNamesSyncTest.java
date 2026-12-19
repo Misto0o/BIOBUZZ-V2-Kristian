@@ -142,11 +142,13 @@ public class HardwareNamesSyncTest {
      * entryBeam + exitSensor1..4 (digital), prism (I2C) and "Webcam 1" were added: 22 -> 25 names,
      * I2C 5 -> 2 (pinpoint + prism), digital 0 -> 5, webcam 0 -> 1. Motors, servos, analog and
      * Limelight are unchanged.
+     * Turret 3 -> 2 servos (intentional change, mechanical team 12/2026: the super servos did not
+     * arrive; 2 Axons in CR mode): turretServoC removed, 25 -> 24 names, servos 7 -> 6.
      */
     @Test
     public void configCheckTable() {
         V2ConfigCheck.Entry[] e = V2ConfigCheck.ENTRIES;
-        assertEquals(25, e.length);
+        assertEquals(24, e.length);
         String[] names = new String[e.length];
         BringUpLogic.Tally t = new BringUpLogic.Tally();
         for (int i = 0; i < e.length; i++) {
@@ -155,7 +157,7 @@ public class HardwareNamesSyncTest {
         }
         assertNull("duplicate name", BringUpLogic.firstDuplicate(names));
         assertEquals(8, t.motors());
-        assertEquals(7, t.servos());
+        assertEquals(6, t.servos());
         assertEquals(2, t.i2c());
         assertEquals(1, t.analog());
         assertEquals(1, t.limelight());
@@ -168,8 +170,17 @@ public class HardwareNamesSyncTest {
             org.junit.Assert.assertTrue("config check must list " + n, l.contains(n));
         }
         for (String n : new String[]{"intakeColorSensor", "intakeColorSensor2", "magazineColorSensor",
-                "magazineColorSensor2"}) {
+                "magazineColorSensor2", "turretServoC"}) {
             org.junit.Assert.assertFalse("removed REV sensor still listed: " + n, l.contains(n));
         }
+    }
+
+    /** Turret 3 -> 2 servos: exactly turretServoA / turretServoB, one direction per servo. */
+    @Test
+    public void turretHasTwoServosWithOneDirectionEach() {
+        org.junit.Assert.assertArrayEquals(new String[]{"turretServoA", "turretServoB"},
+                org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos.SERVO_NAMES);
+        assertEquals(org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos.SERVO_NAMES.length,
+                org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos.SERVO_DIRECTIONS.length);
     }
 }

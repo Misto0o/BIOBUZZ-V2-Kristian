@@ -19,7 +19,9 @@ public class GateTest {
     @Test
     public void nanPositionGivesNaN() {
         assertTrue(Double.isNaN(Gate.positionFor(GateCommand.OPEN, Double.NaN, 0.2)));
-        assertTrue(Double.isNaN(Gate.positionFor(GateCommand.CLOSED, Double.NaN, 0.2)));
+        // 12/2026 (intentional, Change B): CLOSED needs only the closed position, so the gate can be
+        // held closed (0.0, servos zeroed 12/16) while OPEN_POS is still unset. Was NaN.
+        assertEquals(0.2, Gate.positionFor(GateCommand.CLOSED, Double.NaN, 0.2), 0.0);
         assertTrue(Double.isNaN(Gate.positionFor(GateCommand.OPEN, 0.7, Double.NaN)));
         assertTrue(Double.isNaN(Gate.positionFor(GateCommand.CLOSED, 0.7, Double.NaN)));
     }

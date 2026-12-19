@@ -85,8 +85,8 @@ It does **not** start the old `robot/Turret` or `Vision/Limelight`, because
 their code is from the old robot and doesn't match V2 hardware.
 
 **Hardware-map names used:** `fl`, `bl`, `fr`, `br` (drive motors), `pinpoint`,
-and the turret's **UNVERIFIED placeholders** `turretServoA`, `turretServoB`,
-`turretServoC`, `turretAbsEncoder`, and the intake path's **UNVERIFIED
+and the turret's **UNVERIFIED placeholders** `turretServoA`, `turretServoB`
+(2 Axon servos in CR mode; `turretServoC` removed 12/2026), `turretAbsEncoder`, and the intake path's **UNVERIFIED
 placeholders** `intake`, `transfer`, `gate`, `entryBeam`, `exitSensor1` …
 `exitSensor4` (digital; fit 1 to 4), and the shooter's
 **UNVERIFIED placeholders** `shoot1`, `shoot2`, `hood`, and the wedge's `wedgeLeft`, `wedgeRight` (see `robot/README.md`). If any of these are missing
@@ -108,10 +108,10 @@ runs and drives.
 | Running | **Right trigger** (hold) | Manual intake. In SHOOT it runs the intake, and (review Run 4) balls passing the entry sensor **are counted** there too (same debounces); it is **not** stopped at 4 in SHOOT. In INTAKE it only matters while the count is unavailable (entry beam missing or its times unset) (then the intake runs only while held). |
 | Running | **Left trigger** (hold) | Intake reverse, only while held. **Does not reset the count** (review Run 3, R5): each ball pushed back out past the entry sensor counts down by 1 (floor 0). |
 | Running | **Circle** (hold) | Transfer reverse, only while held. **Never changes the count** (review Run 3, R5). |
-| Running | **Square** (hold) | Feed: runs the transfer in SHOOT when no exit sensor is found or `EMPTY_DEBOUNCE_SEC` is unset |
+| Running | **Square** (hold) | **Fire** (manual path: no exit sensor found or `EMPTY_DEBOUNCE_SEC` unset, which is today): with the flywheel READY (when required) and the gate delay passed, the gate opens **and** the transfer goes FULL in the same loop, intake full. Release: gate closes, transfer back to LOW, same loop. |
 | Running | **Triangle** | Reset the ball count to 0 (once per press). Telemetry then shows `count reset: balls may still be held, G407` until the magazine is next confirmed empty (`EMPTIED`). |
 | Running | **Dpad right** | Toggle the flower wedge (once per press, INTAKE and SHOOT). The first press goes to `Wedge.FIRST_PRESS_STATE` (DOWN = deployed). The drivers chose this button: to change it, edit `WEDGE_BUTTON_LABEL` and `wedgeButton()`. |
-| Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer runs regardless of flywheel READY, the exit sensors and the delays. Release = normal rules (the gate stays latched open until INTAKE). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
+| Running | **Cross** (hold) | **Fire override** (Stage F5), SHOOT only: gate opens and transfer goes FULL (intake full) regardless of flywheel READY, the exit sensors and the delays, still through the gate interlock (no `OPEN_POS` = gate stays closed, transfer LOW only). Release = gate closes and transfer back to LOW in the same loop (it no longer stays latched open, 12/2026). Telemetry shows `OVERRIDE`. Ignored in INTAKE. |
 
 ### Corner reset (Dpad up)
 Use this to fix drifted odometry during a match or practice:
@@ -193,9 +193,20 @@ friends); NOT verified on the robot.** The rules and every status are in
 [`Utils/README.md`](../Utils/README.md); the hardware in
 [`robot/README.md`](../robot/README.md).
 
-In short: in **INTAKE** the intake and transfer run until the entry beam has
-counted 4 balls (`FULL`, rule G407), and the gate is closed. Press Right bumper
-for **SHOOT**: the gate opens (after its delay), the transfer runs until the exit
+In short (12/2026 sequence; the gate can't hold 4 balls against two motors, so
+the transfer is limited until the shot): in **INTAKE** the intake runs full and the
+transfer runs at the LOW power `TransferMotor.INTAKE_TRANSFER_POWER` (NaN = stopped)
+until the entry beam has counted 4 balls (`FULL`, rule G407), and the gate is
+closed. Press Right bumper for **SHOOT**: before the fire condition the gate stays
+closed, the transfer is stopped (as before) and the intake runs only on Right
+trigger. **When the fire condition is true** (Square + flywheel READY + gate delay,
+or Cross override; on the automatic path READY + delay alone) the gate opens
+**and** the transfer goes FULL (`TransferMotor.POWER`) **in the same loop**, with the
+intake full. When it ends the gate closes and the transfer drops to LOW in the
+same loop. The transfer is never above LOW unless the gate is commanded open in
+that loop (one interlock, in `IntakeTransferController`; see `Utils/README.md`).
+**While `Gate.OPEN_POS` is NaN the gate never opens: firing is blocked until the
+open position is set.** On the automatic path the transfer runs until the exit
 sensors read empty for its debounce time (`EMPTIED`), then the mode switches back to INTAKE by itself
 and the count resets. A manual switch back to INTAKE keeps the count. Since
 review Run 4 the entry sensor also **counts in SHOOT** (not while a reverse is
@@ -211,20 +222,24 @@ Counting is `Utils/IntakeLogic.BallCounter`, fed every loop from
 - **Entry beam** `entryBeam` (Pololu 5 cm, **pin low = detected**): +1 per ball;
   while the intake reverses (Left trigger), a ball out through the beam is −1.
 - **Exit sensors** `exitSensor1..4` (Brushland, Pin 0): −1 per ball that leaves,
-  **only in SHOOT with the gate open** (or the fire override), so a ball leaving
+  **only in SHOOT while the gate is commanded open** (12/2026: no longer when the
+  gate is unconfigured or under the override with the gate closed), so a ball leaving
   backwards through the intake is not a shot; two sensors seeing one ball = one.
 - Clamped 0..4 (G407). Drift fix: count 0 while an exit sensor holds a ball → 1.
 - Entry beam missing or its times NaN: the count is **UNAVAILABLE** (not zero):
   `SENSOR_UNCONFIGURED`, manual intake only. Entry beam blocked longer than
   `ENTRY_STUCK_SEC`: `ENTRY BEAM STUCK BLOCKED` line, entry counting stops, and
   the LEDs show **FAULT**.
-- Gate logic and "transfer stops in INTAKE when full" are unchanged. The LEDs
+- "Transfer stops in INTAKE when full" (after `RUN_ON_SEC` at LOW) is unchanged. The LEDs
   keep using the count (0 while unavailable; a missing ball sensor shows as
   NOT_CONFIGURED).
 
 Telemetry: `Loop (ms)`, `Intake status`, `Balls n / 4` (or `UNAVAILABLE ...`),
 the line `count reset: balls may still be held, G407` after a Triangle reset
-(review Run 3, R5), intake power, transfer power, gate, `Entry beam` (BLOCKED /
+(review Run 3, R5), `Fire condition / gate / transfer` (level and power after
+the interlock), intake power, `Transfer power sent` (with `POWER unset` /
+`INTAKE_TRANSFER_POWER unset` notes), gate (`closed only: OPEN_POS unset, firing
+blocked` while it is NaN), `Entry beam` (BLOCKED /
 clear / missing) and `Exit sensors` (`1:BALL 2:no 3:- 4:-`, `-` = not fitted).
 A missing part shows `INTAKE / TRANSFER / GATE / BALL SENSORS: not configured (...)`.
 
@@ -236,19 +251,22 @@ A missing part shows `INTAKE / TRANSFER / GATE / BALL SENSORS: not configured (.
 | `EMPTY_DEBOUNCE_SEC` | NaN | The exit sensors must read empty this long. **Must cover the last ball's travel from the exit sensors through the gate into the flywheel** (see the note below) |
 | `RUN_ON_SEC` | 0.0 | Transfer run-on after the intake auto-stops |
 | `GATE_OPEN_DELAY_SEC` | 0.0 | Gate delay after entering SHOOT |
-| `TRANSFER_START_DELAY_SEC` | 0.0 | Delay from the gate opening to the transfer starting |
+| `TRANSFER_START_DELAY_SEC` | 0.0 | Delay from the gate opening to the transfer going FULL. **Keep 0** for the 12/2026 same-loop sequence (the transfer waits at its idle level meanwhile). |
 | `REQUIRE_SHOOTER_READY` | **true** | Gate and transfer wait for flywheel READY. See "Shooter" below. |
 | `FEED_WITHOUT_SHOOTER` | **true** | Stage F5. Shooter motors missing from the config: true = SHOOT feeds without waiting (no-shooter behavior); **false = fail-closed** (never feeds; the fire override still works). Flip to false once the robot is wired. |
-| `TRANSFER_WAITS_FOR_GATE` | true | |
+| `TRANSFER_WAITS_FOR_GATE` | true | Only switches the start delay on/off; the interlock never lets the transfer go FULL with the gate closed either way. |
 | `BallSensors.EXIT_ACTIVE_LOW`, `EXIT_PIN0_CHANNEL` | false, UNVERIFIED | Brushland Pin 0 polarity and channel. Check with **Tune: V2 Ball Sensors** |
 | Exit sensor Pin 0 distance (mm) | written to each sensor | Set once with **Tune: V2 Exit Sensor Setup** (not a code constant) |
-| `TransferMotor.POWER` | NaN | Transfer always gets 0 until set |
-| `Gate.OPEN_POS`, `CLOSED_POS` | NaN | Gate sends nothing until set |
+| `TransferMotor.POWER` | NaN | FULL transfer power (firing, reverse). 0 until set |
+| `TransferMotor.INTAKE_TRANSFER_POWER` | NaN | LOW transfer power with the gate closed (INTAKE, SHOOT after a shot). NaN = stopped (old behavior). Tune **after** `OPEN_POS` |
+| `Gate.CLOSED_POS` | **0.0** | Team value (servos zeroed 12/16): the gate is **sent closed on the first loop after Start** |
+| `Gate.OPEN_POS` | NaN | Gate never opens: **firing blocked** until set |
 
 **With today's placeholders:** the status is `SENSOR_UNCONFIGURED` in both
 modes. **The intake motor really runs (+/-1.0) while Right / Left trigger is
 held**, which makes it the first V2 mechanism that can move. The transfer gets 0,
-and the gate gets no command.
+and the gate (if present) is **sent to CLOSED (0.0) on the first loop after
+Start** (new: `CLOSED_POS` is set) and never opens.
 
 ### Shooter: flywheel and hood (Stage F Part 4)
 **Status: compiles; logic unit-tested (`Utils/ShooterLogic`, `robot/ShooterHardware`
@@ -279,7 +297,10 @@ helpers); NOT verified on the robot.** Rules and statuses are in
 > unit-tested since review Run 3). Telemetry shows `SHOOTER NOT CONFIGURED` with which
 > one applies. **Cross (hold) = fire override** fires anyway (SHOOT only). **With today's empty tables and NaN settings the flywheel never
 > becomes READY, so in SHOOT the gate never opens and nothing is fed.** That is
-> intended: no feeding into a flywheel that isn't at speed.
+> intended: no feeding into a flywheel that isn't at speed. (And with `OPEN_POS`
+> NaN even the override can't open the gate.) READY dropping mid-shot ends the
+> fire condition: the gate **closes** and the transfer drops to LOW (12/2026; the
+> gate used to stay latched open).
 
 Telemetry: `Flywheel status` (with `(fallback)` when the fallback speed is
 used), target / faster reading (review Fix 2) in ticks/s, motor 1 / motor 2,

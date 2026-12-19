@@ -413,7 +413,8 @@ public class IntakeTransferControllerTest {
         IntakeTransferController c = new IntakeTransferController(cfg());
         Inputs x = in(S);
         x.sensor2DistIn = BALL;
-        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): the intake runs full while firing (was 0).
+        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
     }
 
     @Test
@@ -437,7 +438,8 @@ public class IntakeTransferControllerTest {
         double start = t;
         assertEquals(Status.WAITING_FOR_EMPTY, step(c, x).status);
         t = start + EMPTY_DEB - 0.01;
-        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): the intake runs full while firing (was 0).
+        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
         t = start + EMPTY_DEB + 0.001;
         Output o = step(c, x);
         assertOut(o, Status.EMPTIED, 0, 0, GateCommand.CLOSED, I);
@@ -470,7 +472,8 @@ public class IntakeTransferControllerTest {
         IntakeTransferController c = new IntakeTransferController(cfg());
         Inputs empty = in(S);
         for (int k = 0; k < 200; k++) { // 2 s, far beyond EMPTY_DEB
-            assertOut(step(c, empty), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S);
+            // 12/2026 sequence (intentional): the intake runs full while firing (was 0).
+            assertOut(step(c, empty), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
         }
         assertFalse(c.isTopBallSeen());
         Inputs ball = in(S);
@@ -567,7 +570,8 @@ public class IntakeTransferControllerTest {
         double start = t;
         assertOut(step(c, x), Status.WAITING_FOR_GATE, 0, 0, GateCommand.CLOSED, S);
         t = start + 0.501;
-        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): the intake runs full while firing (was 0).
+        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
     }
 
     @Test
@@ -596,7 +600,16 @@ public class IntakeTransferControllerTest {
         Inputs x = in(S);
         x.sensor2DistIn = BALL;
         x.gateConfigured = false;
-        assertOut(step(c, x), Status.GATE_UNCONFIGURED, 0, 1, GateCommand.CLOSED, S);
+        // 12/2026 sequence (intentional): an unconfigured gate no longer lets the transfer run
+        // at full power. Before the gate delay the fire condition is false (was GATE_UNCONFIGURED,
+        // transfer 1); after it, GATE_UNCONFIGURED with the transfer capped at LOW and the gate closed.
+        double start = t;
+        assertOut(step(c, x), Status.WAITING_FOR_GATE, 0, 0, GateCommand.CLOSED, S);
+        t = start + 5.001;
+        Output o = step(c, x);
+        assertOut(o, Status.GATE_UNCONFIGURED, 1, 1, GateCommand.CLOSED, S);
+        assertEquals(IntakeTransferController.TransferLevel.LOW, o.transferLevel);
+        assertEquals(0.0, o.transferPower, 0.0); // LOW unset = 0
     }
 
     @Test
@@ -607,7 +620,15 @@ public class IntakeTransferControllerTest {
         IntakeTransferController c = new IntakeTransferController(cf);
         Inputs x = in(S);
         x.sensor2DistIn = BALL;
-        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.CLOSED, S);
+        // 12/2026 sequence (intentional): the interlock forbids the old "transfer runs with the
+        // gate closed" (was WAITING_FOR_EMPTY, transfer 1, gate CLOSED). With the flag off there is no
+        // start delay: once the gate delay passes, gate OPEN and transfer FULL in the same loop.
+        double start = t;
+        assertOut(step(c, x), Status.WAITING_FOR_GATE, 0, 0, GateCommand.CLOSED, S);
+        t = start + 5.001;
+        Output o = step(c, x);
+        assertOut(o, Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
+        assertEquals(IntakeTransferController.TransferLevel.FULL, o.transferLevel);
     }
 
     @Test
@@ -619,9 +640,14 @@ public class IntakeTransferControllerTest {
         x.sensor2DistIn = BALL;
         assertOut(step(c, x), Status.WAITING_FOR_GATE, 0, 0, GateCommand.CLOSED, S);
         x.shooterReady = true;
-        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S);
-        x.shooterReady = false; // gate latched open, transfer pauses
-        assertOut(step(c, x), Status.WAITING_FOR_GATE, 0, 0, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): intake full while firing (was 0).
+        assertOut(step(c, x), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): READY drops = fire condition ends: the gate CLOSES
+        // (was latched OPEN) and the transfer goes back to LOW (was 0) in the same loop.
+        x.shooterReady = false;
+        Output o = step(c, x);
+        assertOut(o, Status.WAITING_FOR_GATE, 0, 1, GateCommand.CLOSED, S);
+        assertEquals(IntakeTransferController.TransferLevel.LOW, o.transferLevel);
     }
 
     @Test
@@ -639,13 +665,18 @@ public class IntakeTransferControllerTest {
         cf.sensor2ThresholdIn = Double.NaN;
         IntakeTransferController c = new IntakeTransferController(cf);
         Inputs x = in(S);
-        assertOut(step(c, x), Status.SENSOR_UNCONFIGURED, 0, 0, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): the gate opens only with the fire button (was latched
+        // OPEN on entering SHOOT), the intake runs full while firing (was 0), and on release the gate
+        // closes and the transfer goes back to LOW (was 0, gate OPEN).
+        assertOut(step(c, x), Status.SENSOR_UNCONFIGURED, 0, 0, GateCommand.CLOSED, S);
         x.feed = true;
         for (int k = 0; k < 200; k++) {
-            assertOut(step(c, x), Status.SENSOR_UNCONFIGURED, 0, 1, GateCommand.OPEN, S);
+            assertOut(step(c, x), Status.SENSOR_UNCONFIGURED, 1, 1, GateCommand.OPEN, S);
         }
         x.feed = false;
-        assertOut(step(c, x), Status.SENSOR_UNCONFIGURED, 0, 0, GateCommand.OPEN, S);
+        Output o = step(c, x);
+        assertOut(o, Status.SENSOR_UNCONFIGURED, 0, 1, GateCommand.CLOSED, S);
+        assertEquals(IntakeTransferController.TransferLevel.LOW, o.transferLevel);
     }
 
     @Test
@@ -737,9 +768,11 @@ public class IntakeTransferControllerTest {
         t = open + 0.1;
         assertOut(step(c, rev), Status.MANUAL_REVERSE, 0, -1, GateCommand.OPEN, S);
         t = open + 0.3;
-        assertOut(step(c, ball), Status.WAITING_FOR_GATE, 0, 0, GateCommand.OPEN, S); // released early
+        // 12/2026 sequence (intentional): the intake runs full while firing, including the
+        // transfer start delay (was 0).
+        assertOut(step(c, ball), Status.WAITING_FOR_GATE, 1, 0, GateCommand.OPEN, S); // released early
         t = open + 0.51;
-        assertOut(step(c, ball), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S); // from the opening
+        assertOut(step(c, ball), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S); // from the opening
     }
 
     @Test
@@ -759,7 +792,8 @@ public class IntakeTransferControllerTest {
         t = open + 0.8;
         step(c, rev);
         t = open + 0.81;
-        assertOut(step(c, ball), Status.WAITING_FOR_EMPTY, 0, 1, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): the intake runs full while firing (was 0).
+        assertOut(step(c, ball), Status.WAITING_FOR_EMPTY, 1, 1, GateCommand.OPEN, S);
     }
 
     @Test
@@ -821,6 +855,8 @@ public class IntakeTransferControllerTest {
     public void defaultConfigIsAllUnsetAndSafe() {
         IntakeTransferController c = new IntakeTransferController(new Config());
         assertOut(step(c, in(I)), Status.SENSOR_UNCONFIGURED, 0, 0, GateCommand.CLOSED, I);
-        assertOut(step(c, in(S)), Status.SENSOR_UNCONFIGURED, 0, 0, GateCommand.OPEN, S);
+        // 12/2026 sequence (intentional): the gate stays CLOSED in SHOOT until the fire condition
+        // (was latched OPEN on entering SHOOT with no button).
+        assertOut(step(c, in(S)), Status.SENSOR_UNCONFIGURED, 0, 0, GateCommand.CLOSED, S);
     }
 }

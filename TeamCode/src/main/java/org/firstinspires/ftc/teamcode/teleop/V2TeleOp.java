@@ -60,8 +60,9 @@ public class V2TeleOp extends OpMode {
     // Shared there with the shooter tuning OpMode (Stage F5), not duplicated here.
 
     // ── Intake / transfer / gate placeholders (ALL UNVERIFIED) ──
-    // Ball-count times (debounces, stuck, merge, drift fix) live in BallSensors; transfer power in
-    // TransferMotor; gate positions in Gate.
+    // Ball-count times (debounces, stuck, merge, drift fix) live in BallSensors; transfer FULL power
+    // (POWER) and LOW power (INTAKE_TRANSFER_POWER) in TransferMotor; gate positions in Gate.
+    // Gate / transfer sequence + interlock: IntakeTransferController (Utils/IntakeLogic).
     private static final double EMPTY_DEBOUNCE_SEC   = Double.NaN; // UNVERIFIED; NaN = unset
     private static final double RUN_ON_SEC           = 0.0;        // UNVERIFIED (team default 0)
     private static final double GATE_OPEN_DELAY_SEC  = 0.0;        // UNVERIFIED
@@ -234,13 +235,19 @@ public class V2TeleOp extends OpMode {
                 REQUIRE_SHOOTER_READY, flywheelConfigured, FEED_WITHOUT_SHOOTER); // unit-tested (Run 3)
         c.transferWaitsForGate = TRANSFER_WAITS_FOR_GATE;
         c.transferStartDelaySec = TRANSFER_START_DELAY_SEC;
+        c.transferFullPower = TransferMotor.POWER;
+        c.transferLowPower = TransferMotor.INTAKE_TRANSFER_POWER;
         try {
             itc = new IntakeTransferController(c);
         } catch (IllegalArgumentException e) {
-            // A bad BallSensors time must not stop the OpMode: count "unavailable" (all NaN), drive works.
+            // A bad BallSensors time or transfer power must not stop the OpMode: count "unavailable"
+            // (all NaN) and transfer powers unset (transfer sends 0); drive works.
             c.digitalCounter = new BallCounter.Config();
-            sensorsError = "bad ball-count constant: " + e.getMessage();
+            c.transferFullPower = Double.NaN;
+            c.transferLowPower = Double.NaN;
+            sensorsError = "bad ball-count or transfer-power constant: " + e.getMessage();
             sensorsOk = false;
+            transferError = "bad transfer-power constant (transfer sends 0): " + e.getMessage();
             itc = new IntakeTransferController(c);
         }
         itcOut = null;
@@ -364,9 +371,12 @@ public class V2TeleOp extends OpMode {
             else if (itcOut.intakePower < 0) Intake.INSTANCE.reverse();
             else                             Intake.INSTANCE.idle();
         }
-        if (transferOk) TransferMotor.INSTANCE.setDir(itcOut.transferDir);
+        // Transfer and gate both come from the SAME controller output, already interlocked
+        // (transfer above INTAKE_TRANSFER_POWER only with the gate commanded open this loop).
+        if (transferOk) TransferMotor.INSTANCE.apply(itcOut);
         // First gate command goes out here, on the first loop after Start (never in init, G403).
-        if (gateOk) Gate.INSTANCE.command(itcOut.gate);
+        // With CLOSED_POS set (0.0) the gate now moves to closed on that first loop.
+        if (gateOk) Gate.INSTANCE.apply(itcOut);
 
         if (shooterOk) {
             // Flywheel only in SHOOT (cycleStep gives 0 on the loop the controller switched to INTAKE).
@@ -474,7 +484,11 @@ public class V2TeleOp extends OpMode {
     }
 
     private void addIntakeTelemetry() {
-        if (itcOut != null) telemetry.addData("Intake status", itcOut.status);
+        if (itcOut != null) {
+            telemetry.addData("Intake status", itcOut.status);
+            telemetry.addData("Fire condition / gate / transfer", "%s / %s / %s %.2f",
+                    itcOut.fireCondition, itcOut.gate, itcOut.transferLevel, itcOut.transferPower);
+        }
         if (itc.isCountAvailable()) {
             telemetry.addData("Balls", "%d / 4", itcOut != null ? itcOut.count : itc.getCount());
         } else {
@@ -490,15 +504,18 @@ public class V2TeleOp extends OpMode {
         }
         if (!transferOk) {
             telemetry.addLine("TRANSFER: not configured (" + transferError + ")");
-        } else if (!TransferMotor.isPowerSet()) {
-            telemetry.addData("Transfer power", "0 (POWER unset)");
         } else {
-            telemetry.addData("Transfer power", "%.2f", TransferMotor.INSTANCE.getLastPower());
+            telemetry.addData("Transfer power sent", "%.2f%s%s", TransferMotor.INSTANCE.getLastPower(),
+                    TransferMotor.isPowerSet() ? "" : "  (POWER unset: never full)",
+                    Double.isNaN(TransferMotor.INTAKE_TRANSFER_POWER) ? "  (INTAKE_TRANSFER_POWER unset: low = 0)" : "");
         }
         if (!gateOk) {
             telemetry.addLine("GATE: not configured (" + gateError + ")");
+        } else if (!Gate.INSTANCE.canClose()) {
+            telemetry.addData("Gate", "nothing sent (CLOSED_POS unset)");
         } else if (!Gate.INSTANCE.isConfigured()) {
-            telemetry.addData("Gate", "nothing sent (positions unset)");
+            telemetry.addData("Gate", "closed only: OPEN_POS unset, firing blocked ("
+                    + (Gate.INSTANCE.getLastCommand() == null ? "no command yet" : "sent " + Gate.INSTANCE.getLastCommand()) + ")");
         } else {
             telemetry.addData("Gate", Gate.INSTANCE.getLastCommand() == null
                     ? "no command yet" : String.valueOf(Gate.INSTANCE.getLastCommand()));
@@ -522,7 +539,9 @@ public class V2TeleOp extends OpMode {
 
     private void addShooterTelemetry() {
         if (itcOut != null && itcOut.status == IntakeTransferController.Status.FIRE_OVERRIDE) {
-            telemetry.addLine("*** OVERRIDE: firing (gate open, transfer on) ***");
+            telemetry.addLine(itcOut.transferLevel == IntakeTransferController.TransferLevel.FULL
+                    ? "*** OVERRIDE: firing (gate open, transfer full) ***"
+                    : "*** OVERRIDE: gate cannot open (OPEN_POS unset): transfer held at low ***");
         }
         boolean flywheelConfigured = shooterOk && Flywheel.INSTANCE.isConfigured();
         if (!flywheelConfigured) {

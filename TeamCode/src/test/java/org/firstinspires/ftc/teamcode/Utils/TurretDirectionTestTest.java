@@ -222,4 +222,23 @@ public class TurretDirectionTestTest {
     public void needsAtLeastOneServo() {
         new DirectionStatus(0);
     }
+
+    /** Turret 3 -> 2 servos: DirectionStatus follows the servo count (two Axons on one gear may need opposite directions). */
+    @Test
+    public void twoServoStatusSuggestsFlippingOnlyTheFightingServo() {
+        DirectionStatus s = new DirectionStatus(2);
+        assertEquals(2, s.servoCount());
+        s.recordAll(Result.INCREASED);
+        assertTrue(s.recordServo(0, Result.INCREASED));
+        assertTrue(s.recordServo(1, Result.DECREASED));
+        assertFalse(s.recordServo(2, Result.INCREASED)); // no third servo
+        assertFalse(s.allPassed());
+        assertArrayEquals(new boolean[]{true, false}, s.suggestedForward(new boolean[]{true, true}));
+        assertEquals("FLIP SERVO_DIRECTIONS[1] (it fights the others)", s.adviceServo(1));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void twoServoStatusRejectsThreeDirections() {
+        new DirectionStatus(2).suggestedForward(new boolean[]{true, true, true});
+    }
 }

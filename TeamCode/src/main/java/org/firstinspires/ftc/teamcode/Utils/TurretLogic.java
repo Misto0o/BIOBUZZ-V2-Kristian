@@ -1527,7 +1527,7 @@ public final class TurretLogic {
         }
 
         /**
-         * Direction results for this session: the all-three test and one per servo.
+         * Direction results for this session: the all-servo test (every servo at once, however many are fitted) and one per servo.
          * Powered modes are allowed only when {@link #allPassed()}.
          */
         public static final class DirectionStatus {
@@ -1542,14 +1542,14 @@ public final class TurretLogic {
                 Arrays.fill(servo, Result.NOT_RUN);
             }
 
-            /** Records an all-three measurement and clears the per-servo results. Non-measurements are ignored. */
+            /** Records an all-servo measurement and clears the per-servo results. Non-measurements are ignored. */
             public void recordAll(Result r) {
                 if (r == null || !r.isMeasurement()) return;
                 all = r;
                 Arrays.fill(servo, Result.NOT_RUN);
             }
 
-            /** Per-servo test is allowed only after the all-three test INCREASED. */
+            /** Per-servo test is allowed only after the all-servo test INCREASED. */
             public boolean canTestServo() { return all == Result.INCREASED; }
 
             /** @return false (nothing recorded) if not allowed, index out of range, or not a measurement */
@@ -1560,7 +1560,7 @@ public final class TurretLogic {
                 return true;
             }
 
-            /** All-three INCREASED and no single servo DECREASED. */
+            /** All-servo test INCREASED and no single servo DECREASED. */
             public boolean allPassed() {
                 if (all != Result.INCREASED) return false;
                 for (Result r : servo) if (r == Result.DECREASED) return false;
@@ -1581,8 +1581,8 @@ public final class TurretLogic {
             public int servoCount() { return servo.length; }
 
             /**
-             * Suggested "is FORWARD" per servo from this session's results: all-three DECREASED
-             * flips all; after an all-three pass, each servo that DECREASED flips. Otherwise unchanged.
+             * Suggested "is FORWARD" per servo from this session's results: all-servo DECREASED
+             * flips all; after an all-servo pass, each servo that DECREASED flips. Otherwise unchanged.
              */
             public boolean[] suggestedForward(boolean[] currentForward) {
                 if (currentForward == null || currentForward.length != servo.length) {

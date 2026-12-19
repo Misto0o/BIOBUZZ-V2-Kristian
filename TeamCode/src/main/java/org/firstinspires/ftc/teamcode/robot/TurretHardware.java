@@ -13,7 +13,8 @@ import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEnco
 import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretLoop;
 
 /**
- * V2 turret hardware: 3 CRServos + absolute encoder. Compiles; NOT verified on hardware.
+ * V2 turret hardware: 2 Axon servos in continuous-rotation mode (CRServo) + absolute encoder.
+ * Compiles; NOT verified on hardware. (Was 3 servos; the super servos did not arrive, 12/2026.)
  *
  * Merged file (no behavior change): TurretServos and AnalogTurretEncoder (Stage C Part 2),
  * each kept unchanged as a static nested class.
@@ -23,8 +24,10 @@ public final class TurretHardware {
     private TurretHardware() {}
 
     /**
-     * V2 turret hardware (Stage C Part 2): 3 continuous-rotation servos driven with the SAME
-     * power, plus an absolute encoder on a 100T:16T pulley. Compiles; NOT verified on hardware.
+     * V2 turret hardware (Stage C Part 2): continuous-rotation servos (now 2 Axons in CR mode,
+     * one per SERVO_NAMES entry) driven with the SAME power, plus an absolute encoder on a 100T:16T
+     * pulley. Compiles; NOT verified on hardware. Nothing here assumes a servo count: every loop
+     * runs over SERVO_NAMES, and the controller / guard work on the turret angle, not per servo.
      * Used by teleop/V2TeleOp.
      *
      * Safety:
@@ -42,11 +45,15 @@ public final class TurretHardware {
     public static final class TurretServos {
 
         // ── Hardware config (ALL UNVERIFIED placeholders; must match the V2 robot config) ──
-        public static final String[] SERVO_NAMES = { "turretServoA", "turretServoB", "turretServoC" };
+        /** 2 Axon servos in continuous-rotation mode (turretServoC removed: super servos did not arrive). */
+        public static final String[] SERVO_NAMES = { "turretServoA", "turretServoB" };
         public static final String ENCODER_NAME = "turretAbsEncoder";
-        /** One direction per servo, same order as SERVO_NAMES. Must make + power = turret angle increasing (CCW). */
+        /**
+         * One direction per servo, same order as SERVO_NAMES. Must make + power = turret angle increasing (CCW).
+         * UNVERIFIED: two servos on one gear may need OPPOSITE directions (mirror-mounted); find each with
+         * "Tune: V2 Turret" DIR TEST. Must have exactly one entry per SERVO_NAMES entry (unit-tested).
+         */
         public static final DcMotorSimple.Direction[] SERVO_DIRECTIONS = {
-                DcMotorSimple.Direction.FORWARD,
                 DcMotorSimple.Direction.FORWARD,
                 DcMotorSimple.Direction.FORWARD
         };
@@ -106,6 +113,10 @@ public final class TurretHardware {
             servos = null;
             loop = null;
             lastNanos = 0;
+            if (SERVO_DIRECTIONS.length != SERVO_NAMES.length) {
+                throw new IllegalStateException("SERVO_DIRECTIONS needs one entry per SERVO_NAMES entry ("
+                        + SERVO_NAMES.length + "), has " + SERVO_DIRECTIONS.length);
+            }
             CRServo[] s = new CRServo[SERVO_NAMES.length];
             for (int i = 0; i < s.length; i++) {
                 s[i] = hardwareMap.get(CRServo.class, SERVO_NAMES[i]);
@@ -143,7 +154,7 @@ public final class TurretHardware {
             if (loop != null) loop.observe();
         }
 
-        /** Sends 0 power to all servos. */
+        /** Sends 0 power to every turret servo. */
         public void stop() {
             if (loop != null) loop.stop();
         }

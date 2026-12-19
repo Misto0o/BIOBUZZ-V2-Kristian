@@ -107,7 +107,7 @@ public class V2TurretTuning extends OpMode {
     private final RunawayDetector runaway = new RunawayDetector();
     private final DirectionTest dirTest = new DirectionTest();
     private DirectionStatus dirStatus;
-    private int dirTestServo = -1;   // -1 = all three
+    private int dirTestServo = -1;   // -1 = all servos
     private int selectedServo = 0;
     private final StepResponse stepResp = new StepResponse();
 
@@ -285,10 +285,10 @@ public class V2TurretTuning extends OpMode {
                 dirTestServo = -1;
                 Result r = dirTest.start(angle, guard, DIR_TEST_POWER, DIR_TEST_SEC,
                         DIR_TEST_MAX_DEG, DIR_TEST_MIN_MOVE_DEG);
-                status = startMessage(r, "ALL-THREE test");
+                status = startMessage(r, "ALL-SERVO test");
             } else if (pSquare) {
                 if (!dirStatus.canTestServo()) {
-                    status = "Per-servo test needs the ALL-THREE test to pass first";
+                    status = "Per-servo test needs the ALL-SERVO test to pass first";
                 } else {
                     dirTestServo = selectedServo;
                     Result r = dirTest.start(angle, guard, DIR_TEST_POWER, DIR_TEST_SEC,
@@ -307,7 +307,7 @@ public class V2TurretTuning extends OpMode {
             Result r = dirTest.getResult();
             if (dirTestServo < 0) dirStatus.recordAll(r);
             else dirStatus.recordServo(dirTestServo, r);
-            status = (dirTestServo < 0 ? "ALL-THREE" : "Servo " + dirTestServo) + " test: " + r
+            status = (dirTestServo < 0 ? "ALL-SERVO" : "Servo " + dirTestServo) + " test: " + r
                     + String.format(Locale.US, " (moved %.2f°)", dirTest.getMovedDeg());
             gamepad1.rumbleBlips(r == Result.INCREASED ? 2 : 1);
         }
@@ -512,8 +512,8 @@ public class V2TurretTuning extends OpMode {
                 ? String.format(Locale.US, "%.3f", measured) : "n/a") + "  (expected "
                 + String.format(Locale.US, "%.3f", TurretEncoderTracker.DEFAULT_RATIO) + ")");
 
-        telemetry.addLine("── Direction tests (DIR TEST: △ all three, □ selected servo, ←/→ select, ○ abort) ──");
-        telemetry.addData("All three", dirStatus.getAll() + ": " + dirStatus.adviceAll());
+        telemetry.addLine("── Direction tests (DIR TEST: △ all servos, □ selected servo, ←/→ select, ○ abort) ──");
+        telemetry.addData("All servos", dirStatus.getAll() + ": " + dirStatus.adviceAll());
         for (int i = 0; i < dirStatus.servoCount(); i++) {
             telemetry.addData("Servo " + i + " " + TurretServos.SERVO_NAMES[i]
                             + (i == selectedServo ? " <" : ""),

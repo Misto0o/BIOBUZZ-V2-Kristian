@@ -7,7 +7,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
 import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
@@ -51,7 +51,8 @@ import java.util.Locale;
  *   Sticks           drive (robot-centric)
  *   Left bumper      toggle our up CELL (same as V2TeleOp)
  *   Right bumper     flywheel on / off
- *   Square (hold)    feed: gate open + transfer forward, only while READY
+ *   Square (hold)    feed: gate open + transfer full, only while READY (through the
+ *                    IntakeTransferController interlock: no gate open position = no full transfer)
  *   Right trigger    intake on while held
  *   Cross            log point (READY, a distance known, hood position sent)
  *   Triangle         undo last point
@@ -84,6 +85,8 @@ public class V2ShooterDataCollection extends OpMode {
     private static final double TRIGGER_PRESSED = 0.3;
 
     private boolean intakeOk, transferOk, gateOk;
+    /** Gate + transfer for the feed, through the same interlocked controller as V2TeleOp (12/2026). */
+    private IntakeTransferController feedCtl;
     private String intakeError = "", transferError = "", gateError = "";
 
     private FlywheelController ctl;
@@ -123,6 +126,15 @@ public class V2ShooterDataCollection extends OpMode {
             gateOk = true;
         } catch (RuntimeException e) {
             gateError = String.valueOf(e.getMessage());
+        }
+        IntakeTransferController.Config fc = new IntakeTransferController.Config();
+        fc.transferFullPower = TransferMotor.POWER;
+        fc.transferLowPower = TransferMotor.INTAKE_TRANSFER_POWER;
+        try {
+            feedCtl = new IntakeTransferController(fc);
+        } catch (IllegalArgumentException e) {
+            transferError = "bad transfer-power constant (transfer sends 0): " + e.getMessage();
+            feedCtl = new IntakeTransferController(new IntakeTransferController.Config());
         }
         rebuildController();
     }
@@ -168,8 +180,16 @@ public class V2ShooterDataCollection extends OpMode {
 
         // Feed only while READY.
         boolean feed = ready && gamepad1.square && !gamepad1.circle;
-        if (gateOk) Gate.INSTANCE.command(feed ? GateCommand.OPEN : GateCommand.CLOSED);
-        if (transferOk) TransferMotor.INSTANCE.setDir(feed ? 1 : 0);
+        // The held feed is the controller's fire override in SHOOT: gate open + full transfer in the same
+        // loop, both from one interlocked output (no sensors here, so no automatic emptying).
+        IntakeTransferController.Inputs fi = new IntakeTransferController.Inputs();
+        fi.mode = RobotMode.SHOOT;
+        fi.nowSec = getRuntime();
+        fi.gateConfigured = gateOk && Gate.INSTANCE.isConfigured();
+        fi.fireOverride = feed;
+        IntakeTransferController.Output fo = feedCtl.update(fi);
+        if (gateOk) Gate.INSTANCE.apply(fo);
+        if (transferOk) TransferMotor.INSTANCE.apply(fo);
         if (intakeOk) {
             if (gamepad1.right_trigger > TRIGGER_PRESSED) Intake.INSTANCE.on();
             else Intake.INSTANCE.idle();
@@ -322,7 +342,7 @@ public class V2ShooterDataCollection extends OpMode {
         telemetry.addData("Transfer", !transferOk ? "not configured (" + transferError + ")"
                 : TransferMotor.isPowerSet() ? "ok" : "POWER unset: sends 0");
         telemetry.addData("Gate", !gateOk ? "not configured (" + gateError + ")"
-                : Gate.INSTANCE.isConfigured() ? "ok" : "positions unset: sends nothing");
+                : Gate.INSTANCE.isConfigured() ? "ok" : "OPEN_POS unset: stays closed, feed blocked");
 
         telemetry.addLine("-- POSITION --");
         telemetry.addData("Alliance / up CELL", "%s / %d", alliance, hive.getUpCell(alliance));

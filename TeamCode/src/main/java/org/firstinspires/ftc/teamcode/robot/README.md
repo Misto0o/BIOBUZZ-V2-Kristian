@@ -8,10 +8,10 @@ one copy, which you get through a static field or method instead of `new`.
 | `Drivetrain` | `Drivetrain.getInstance()` | From the old robot. Motor directions unverified on V2. |
 | `Pinpoint` | `Pinpoint.INSTANCE` | From the old robot. Pod offsets and directions unverified on V2. |
 | `Turret` | `Turret.INSTANCE` | **Old-robot scaffolding.** Will be rewritten for V2. |
-| `TurretHardware.TurretServos` | `TurretServos.INSTANCE` (import `robot.TurretHardware.TurretServos`) | **V2 turret hardware.** Compiles; logic unit-tested; **NOT verified on hardware**. Used by `teleop/V2TeleOp`. |
+| `TurretHardware.TurretServos` | `TurretServos.INSTANCE` (import `robot.TurretHardware.TurretServos`) | **V2 turret hardware: 2 Axon servos in continuous-rotation mode** (was 3; 12/2026). Compiles; logic unit-tested; **NOT verified on hardware**. Used by `teleop/V2TeleOp`. |
 | `TurretHardware.AnalogTurretEncoder` | `new AnalogTurretEncoder(analogInput)` (made by `TurretServos`) | Helper, not a singleton. **ASSUMES ANALOG, UNVERIFIED.** |
 | `Intake` | `Intake.INSTANCE` | **Copied unchanged** from the old robot (Stage E Part 2). Name `intake` UNVERIFIED on V2. Used by `teleop/V2TeleOp`. |
-| `IntakeHardware.TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` is NaN). Used by `teleop/V2TeleOp`. |
+| `IntakeHardware.TransferMotor` | `TransferMotor.INSTANCE` | **V2 transfer motor.** Compiles; **NOT verified on hardware.** Can't run yet (`POWER` and `INTAKE_TRANSFER_POWER` are NaN). Commanded only through `apply(controller output)` (gate interlock, 12/2026). Used by `teleop/V2TeleOp`, `tuning/V2ShooterDataCollection`. |
 | `IntakeHardware.BallSensors` | `BallSensors.INSTANCE` | **V2 digital ball sensors** (ball-count rework): entry beam `entryBeam` + 1 to 4 exit sensors `exitSensor1..4`, read as digital channels (no I2C). The four REV Color Sensor V3 are removed. Compiles; pure parts unit-tested (`BallSensorsTest`); **NOT verified on hardware.** Used by `teleop/V2TeleOp`, `tuning/V2BallSensorTuning`, `tuning/V2ConfigCheck`. |
 | `ShooterHardware.Flywheel` | `Flywheel.INSTANCE` | **V2 flywheel (2 motors).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `ShooterHardware.Hood` | `Hood.INSTANCE` | **V2 hood servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (limits are NaN). Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
@@ -135,8 +135,8 @@ nested classes (merged with no behavior change). Import them as
 > targets from `Utils/TurretLogic.TurretAiming.TurretTargetSelector`, and keeps driving if its hardware
 > is missing. Nothing here has run on the robot.
 
-The V2 turret: **3 continuous-rotation servos (CRServos) that all get the same
-power**, and an absolute encoder on a 100T : 16T pulley (6.25 encoder turns per
+The V2 turret: **2 Axon servos in continuous-rotation mode (CRServos) that both get the
+same power** (was 3 super servos, which did not arrive; 12/2026), and an absolute encoder on a 100T : 16T pulley (6.25 encoder turns per
 turret turn). The math lives in `Utils/TurretLogic.java` (`TurretControl`) (`TurretLoop`,
 `TurretEncoderTracker`, `TurretController`). This class only connects it to
 the hardware. See the "V2 turret" sections in
@@ -150,7 +150,7 @@ robot configuration, or be changed here.
 
 | Constant | Placeholder value |
 |---|---|
-| `SERVO_NAMES` | `turretServoA`, `turretServoB`, `turretServoC` (CRServo) |
+| `SERVO_NAMES` | `turretServoA`, `turretServoB` (CRServo; `turretServoC` removed 12/2026) |
 | `ENCODER_NAME` | `turretAbsEncoder` (AnalogInput) |
 
 (The old robot used a DC motor named `turret` and an analog encoder named
@@ -160,7 +160,7 @@ robot configuration, or be changed here.
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `SERVO_DIRECTIONS` | FORWARD, FORWARD, FORWARD | One per servo, so **+ power turns the turret counter-clockwise** (angle increasing). |
+| `SERVO_DIRECTIONS` | FORWARD, FORWARD | One per servo (same order as `SERVO_NAMES`; `init()` throws if the counts differ), so **+ power turns the turret counter-clockwise** (angle increasing). Two servos on one gear may need **opposite** directions (mirror-mounted); find each with **Tune: V2 Turret** DIR TEST. |
 | `RATIO` | 6.25 | Encoder turns per turret turn (100T / 16T). |
 | `ENCODER_SIGN` | +1 | Flip to −1 if the angle goes the wrong way. |
 | `MIN_DEG`, `MAX_DEG` | NaN | Software limits. **NaN = unset = the turret will not move.** |
@@ -171,12 +171,14 @@ robot configuration, or be changed here.
 | `SETTLED_DEADBAND_DEG` | NaN | Review Run 4, **optional**: within this many degrees of the target the stall check is suspended (a turret parked just short of the target, still pushed by the P term, doesn't trip `STALE_NO_MOTION`). NaN = no exemption, the stall check applies everywhere; the turret still moves. A set value must be finite > 0 (else the turret never moves, `TURRET GUARD UNSET`). Keep it small: an encoder that freezes inside it isn't caught by the stall check. UNVERIFIED |
 
 **Key methods**
-- `init(HardwareMap)`: gets the 3 servos (and sets their directions) and the
+- `init(HardwareMap)`: gets every servo in `SERVO_NAMES` (and sets its direction) and the
   encoder, and builds a **fresh, unhomed** turret. **Sets no power** (match rule
   G403). Because it rebuilds everything, the singleton never carries a homed
   state from one OpMode to the next by accident.
 - `periodic()`: call every loop. It reads the encoder, updates the angle,
-  computes power, and sends it to all 3 servos. It measures the loop time
+  computes power, and sends it to every turret servo. Nothing assumes a servo
+  count: the controller and the runaway / stale guard work on the turret angle,
+  not per servo. It measures the loop time
   itself.
 - `home(knownDeg)`: the turret is physically at `knownDeg` right now, e.g.
   `TurretEncoderTracker.HOME_ANGLE_DEG` (0 = facing robot-forward, UNVERIFIED).
@@ -226,7 +228,7 @@ change the one line in `TurretServos.init()` (in `TurretHardware.java`) that cre
 `AnalogTurretEncoder`.
 
 ## Open assumptions for the V2 turret (all UNVERIFIED)
-- The 3 servo names and the encoder name.
+- The 2 servo names and the encoder name.
 - Servo directions (must make + power = angle increasing).
 - Encoder type (assumed analog) and `ENCODER_SIGN`.
 - Software limits `MIN_DEG` / `MAX_DEG`.
@@ -270,14 +272,19 @@ One motor that moves balls from the intake up to the magazine.
 |---|---|---|
 | `NAME` | `transfer` (`DcMotor`) | UNVERIFIED |
 | `DIRECTION` | FORWARD | UNVERIFIED |
-| `POWER` | **NaN** | Power for forward/reverse (0..1). **NaN = unset = the transfer always gets 0.** |
+| `POWER` | **NaN** | **FULL** power (0..1): firing, and reverse (−POWER). **NaN = unset = 0.** |
+| `INTAKE_TRANSFER_POWER` | **NaN** | **LOW** power (0..1) while the gate is closed (INTAKE, and SHOOT after a shot). Low enough that the closed gate holds 4 balls against intake + transfer. **NaN = unset = the transfer stays stopped with the gate closed** (the old behavior). Must be ≤ `POWER`. UNVERIFIED; tune after the gate open position. |
 
 - `init(HardwareMap)`: gets the motor, sets the direction and
   RUN_WITHOUT_ENCODER, and sends **power 0**. **Throws** if the motor is missing.
   It forgets the previous OpMode's motor first (review Run 3, R12), so after a
-  throw `setDir` / `stop` command nothing (tested in `SingletonInitResetTest`).
-- `setDir(-1 | 0 | +1)`: sends `dir × POWER` (0 while `POWER` is NaN).
-  `stop()` = `setDir(0)`. `getLastPower()`, `isPowerSet()`.
+  throw `apply` / `stop` command nothing (tested in `SingletonInitResetTest`,
+  `GateTransferApplyTest`).
+- `apply(IntakeTransferController.Output)`: sends the output's `transferPower`,
+  which the controller already limited (**gate interlock**: above
+  `INTAKE_TRANSFER_POWER` only with the gate commanded open in the same loop).
+  This is the **only public way** to run the transfer; `setDir` is
+  package-private (kept for the R12 test). `stop()` sends 0. `getLastPower()`, `isPowerSet()`.
 - `powerFor(dir, power)` is the pure helper, unit-tested in `TransferMotorTest`.
 
 ### BallSensors (in `IntakeHardware.java`) — digital, ball-count rework
@@ -352,21 +359,34 @@ the tuning OpMode starts from the same values).
   Config Check shows the live pin level; check it with a hand in front.
 
 ### Gate (in `IntakeHardware.java`)
-One servo that blocks balls.
+One **Axon servo in positional mode** that blocks balls. The mechanical team says it
+can't hold 4 balls against the intake and the transfer both pushing, so the
+transfer is limited until the shot (see `IntakeTransferController` in
+[`Utils/README.md`](../Utils/README.md)).
 
 | Constant | Value | Meaning |
 |---|---|---|
 | `NAME` | `gate` (`Servo`) | UNVERIFIED |
-| `OPEN_POS`, `CLOSED_POS` | **NaN** | Servo positions. **If either is NaN, nothing is ever sent.** |
+| `CLOSED_POS` | **0.0** | closed = 0 per team, servos zeroed 12/16. |
+| `OPEN_POS` | **NaN** | UNVERIFIED. **NaN = the gate never opens, so full transfer never happens: firing blocked until the open position is set.** |
 
 - `init(HardwareMap)`: gets the servo and sends **no position command**
   (match rule G403). **Throws** if the servo is missing.
-- `isConfigured()`: servo found **and** both positions set.
-- `command(GateCommand)`: sends the position only when the command changes.
-  The OpMode must not call it in TeleOp init or init_loop, so **the first gate
-  command is sent on Start**.
+- `isConfigured()`: servo found **and** both positions set (the gate can OPEN).
+  `canClose()`: servo found and `CLOSED_POS` set.
+- `apply(IntakeTransferController.Output)`: sends the output's gate command
+  (only when it changes). The **only public way** to move the gate; the
+  OpMode must not call it in TeleOp init or init_loop, so **the first gate
+  command is sent on Start**. With `CLOSED_POS` = 0.0 the gate now **moves to
+  closed on the first loop after Start**.
 - `getLastCommand()`: the last command actually sent (null if none).
-- `positionFor(cmd, open, closed)` is the pure helper, unit-tested in `GateTest`.
+- `positionFor(cmd, open, closed)` is the pure helper, unit-tested in `GateTest`:
+  CLOSED needs only `closed`; OPEN needs both (NaN otherwise).
+- **PWM range: not set in code.** Gate, hood, wedge (and the turret CRServos)
+  use the SDK default, **600–2400 µs** (`PwmControl.PwmRange.defaultRange`,
+  checked in the SDK 12.0.0 jar). Axon servos normally use **500–2500 µs**, so
+  positions found with the SDK default range may not match an Axon programmed
+  for 500–2500. Not changed here (report only).
 - **Autonomous note (later stage):** under rule **R103.B** (as given by the
   team, not checked here), AUTO init may pre-position the gate. Nothing does
   that yet.
@@ -375,10 +395,12 @@ One servo that blocks balls.
 - Names `intake`, `transfer`, `entryBeam`, `exitSensor1` … `exitSensor4`, `gate`.
 - How many exit sensors (1 to 4), their placement and digital wiring; which
   channel is Pin 0; the Brushland Pin 0 polarity.
-- Intake direction (fixed by the copied file), transfer direction and `POWER`.
+- Intake direction (fixed by the copied file), transfer direction, `POWER` and
+  `INTAKE_TRANSFER_POWER`.
 - Every ball-count time (`ENTRY_*`, `EXIT_*`, `DRIFT_FIX_SEC`) and the exit
   sensors' Pin 0 distance threshold (written with Tune: V2 Exit Sensor Setup).
-- Gate `OPEN_POS` / `CLOSED_POS`.
+- Gate `OPEN_POS` (`CLOSED_POS` = 0.0 is the team's value, servos zeroed 12/16; not
+  checked on the robot). PWM range of the Axon servos.
 
 ---
 
@@ -517,7 +539,7 @@ from the last command**. TeleOp starts `UNKNOWN` and sends nothing until the
 first press. An **Autonomous that deploys the wedge** must hand its state to
 TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
 
-**Servo count (R503):** turret 3 CRServos + gate 1 + hood 1 + wedge 2 = **7 of 8**.
+**Servo count (R503):** turret 2 CRServos + gate 1 + hood 1 + wedge 2 = **6 of 8**.
 
 ### Open assumptions (all UNVERIFIED)
 - Names, directions, all four positions and `FIRST_PRESS_STATE`.
