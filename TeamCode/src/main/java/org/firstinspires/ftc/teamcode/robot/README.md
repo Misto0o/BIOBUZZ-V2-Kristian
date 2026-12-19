@@ -103,7 +103,7 @@ at the alliance goal using Pinpoint, and a hood servo.
 
 **Key methods**
 - `initialize(HardwareMap)`: gets hardware, sets flywheel power to 0, and loads
-  the lookup tables from `Utils/ShooterLogic.ShooterTables`.
+  the lookup tables from `Utils/ShooterTables` (own file `Utils/ShooterTables.java`).
 - `periodic()`: runs the flywheel, turret, and hood control every loop.
   **This moves hardware**: it sets the hood servo (default target 1.0) and
   powers the turret motor.

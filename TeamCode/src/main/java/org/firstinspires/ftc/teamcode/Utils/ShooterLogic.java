@@ -11,11 +11,12 @@ import java.util.List;
  *
  * Static nested classes: DistanceTable, ShotTables, FlywheelController, HoodSelector.
  * ShotLog (data-collection tuning OpMode) and ThresholdCapture (ball sensor tuning) are nested
- * at the end of this file, followed by the legacy DECODE Interpolator and ShooterTables (used only
- * by the legacy robot/Turret.java); each was its own file in Utils/ before the Utils merge.
+ * at the end of this file, followed by the legacy DECODE Interpolator (used only by the legacy
+ * robot/Turret.java); each was its own file in Utils/ before the Utils merge. The legacy
+ * ShooterTables that fills the Interpolator is its own file again: Utils/ShooterTables.java.
  * Speeds are encoder ticks per second (as the old robot's Turret used). Distances are inches
  * from the turret pivot to the target (Utils/TurretLogic.TurretAiming.TurretAim.distanceToTargetIn).
- * The legacy Interpolator / ShooterTables (below) and robot/Turret are NOT used by the V2 classes.
+ * The legacy Interpolator (below), ShooterTables and robot/Turret are NOT used by the V2 classes.
  */
 public final class ShooterLogic {
 
@@ -808,38 +809,6 @@ public final class ShooterLogic {
             }
 
             return weightedSum / totalWeight;
-        }
-    }
-
-    // ════════════════════════════════════════════════════════════════════════
-    // SHOOTER TABLES (legacy, DECODE)   (was Utils/ShooterTables.java)
-    // ════════════════════════════════════════════════════════════════════════
-
-    /**
-     * ShooterTables V2 — High Hood Experiment
-     * Hood pushed toward 1.0 based on field-testing showing better accuracy at higher hood positions.
-     * RPM kept the same as V1 — adjust only if shots fall short.
-     */
-    public static class ShooterTables {
-
-        /** Loads the blue alliance flywheel points (empty: to be re-collected for V2). */
-        public static void loadBlueShooter(Interpolator i) {
-            // Points to be re-collected for V2.
-        }
-
-        /** Loads the blue alliance hood points (empty: to be re-collected for V2). */
-        public static void loadBlueHood(Interpolator i) {
-            // Points to be re-collected for V2.
-        }
-
-        /** Loads the red alliance flywheel points (empty: to be re-collected for V2). */
-        public static void loadRedShooter(Interpolator i) {
-            // Points to be re-collected for V2.
-        }
-
-        /** Loads the red alliance hood points (empty: to be re-collected for V2). */
-        public static void loadRedHood(Interpolator i) {
-            // Points to be re-collected for V2.
         }
     }
 }

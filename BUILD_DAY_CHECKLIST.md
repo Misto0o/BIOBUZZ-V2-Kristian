@@ -670,7 +670,7 @@ ready settings → tables. The three Run 4 values are in `robot/ShooterHardware.
 |---|---|---|
 | `Limelight` | `Vision/Limelight.java` | No **match** OpMode calls `initialize`; `V2TeleOp` says it is "intentionally NOT initialized". The tuning OpMode **Tune: V2 Drift Logger** calls it read-only (review run). |
 | Legacy `Turret` | `robot/Turret.java` | Old robot. Names `shoot1`, `shoot2`, `turret`, `hood`, `turretEncoder`. To be retired. |
-| `ShooterTables`, `Interpolator` | `Utils/` | Used only by the legacy `Turret`. |
+| `ShooterTables`, `Interpolator` | `Utils/ShooterTables.java`, `Utils/ShooterLogic.java` (`Interpolator`) | Used only by the legacy `Turret`. |
 | `Drivetrain.setTurnSpeed` / `getTurnSpeed` | `robot/Drivetrain.java` | Not called by any OpMode. |
 | Turret `snapshot()` / `restore()` | `TurretServos`, `TurretLoop`, `TurretEncoderTracker` | Not called anywhere (no Autonomous). See Appendix B. |
 | `BallPassCounter.setCount(n)`, `BallCounter.setCount(n)` | `Utils/IntakeLogic.java` | Exist, but `IntakeTransferController` exposes only `resetCount()` (`BallCounter` via `getBallCounter()`). Not used by any OpMode. |

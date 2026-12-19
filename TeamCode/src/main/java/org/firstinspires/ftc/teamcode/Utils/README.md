@@ -5,7 +5,7 @@ Small helper classes with no hardware of their own (pure logic: no `com.qualcomm
 
 ## File layout (Utils merge)
 
-Utils is consolidated into **7 files**. Each former file's class is kept, with the **same
+Utils is consolidated into **8 files**. Each former file's class is kept, with the **same
 name and unchanged code**, as a `public static` nested class of its group file, so a search
 for a class name still finds it. Inside each group file a banner comment with a TITLE (e.g.
 `TURRET AIMING   (was Utils/TurretAiming.java)`) starts each former file.
@@ -14,9 +14,10 @@ for a class name still finds it. Inside each group file a banner comment with a 
 |---|---|
 | `TurretLogic.java` | `TurretAiming` (`TurretAim`, `HiveTargets`, `TurretTargetSelector`), `TurretControl` (`RawAngleSource`, `PowerOutput`, `TurretEncoderTracker`, `TurretController`, `GuardConfig`, `GuardStatus`, `TurretLoop`), `TurretTuning` (`LimitGuard`, `JogRamp`, `RunawayDetector`, `StallDetector`, `DirectionTest`, `DirectionStatus`, `StepResponse`, `HoldButton`, helpers). [were `TurretAiming.java`, `TurretControl.java`, `TurretTuning.java`] |
 | `IntakeLogic.java` | `BallPassCounter`, `BallCounter`, `GateLogic`, `IntakeTransferController`, `SensorPairCombiner`, `WedgeLogic` [was `WedgeLogic.java`]. |
-| `ShooterLogic.java` | `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `CycleResult` / `cycleStep`, `ShotLog` [was `ShotLog.java`], `ThresholdCapture` [was `ThresholdCapture.java`], legacy DECODE `Interpolator` and `ShooterTables` [were `Interpolator.java`, `ShooterTables.java`; used only by the legacy `robot/Turret.java`]. |
+| `ShooterLogic.java` | `DistanceTable`, `ShotTables`, `FlywheelController`, `HoodSelector`, `CycleResult` / `cycleStep`, `ShotLog` [was `ShotLog.java`], `ThresholdCapture` [was `ThresholdCapture.java`], legacy DECODE `Interpolator` [was `Interpolator.java`; used only by the legacy `robot/Turret.java`]. |
 | `DriveLogic.java` | `DriftFilter`, `MovingShot`, `FieldCentricMath` [were `DriftFilter.java`, `MovingShot.java`, `FieldCentricMath.java`]. |
 | `RobotLogic.java` | `RobotMode`, `LedStatus`, `BringUpLogic` [were `RobotMode.java`, `LedStatus.java`, `BringUpLogic.java`]. |
+| `ShooterTables.java` | Legacy DECODE `ShooterTables` (top-level class, empty tables). Nested in `ShooterLogic` by the Utils merge, then moved back to its own file (no behavior change) because V2 distance/speed points will be added to it. Used only by the legacy `robot/Turret.java`. |
 | `FloorVision.java` | Unchanged (floor camera logic). |
 | `Aliance.java` | Unchanged. Kept as its own file because `Vision/Limelight.java` (not edited in the merge) imports `Utils.Aliance`. |
 
@@ -29,7 +30,7 @@ Code imports the nested class and then uses the short name as before, e.g.
 |---|---|---|
 | `Aliance` | Which alliance we're on: `BLUE` or `RED`. | Ready to use. |
 | `ShooterLogic.Interpolator` | A lookup table that estimates a value at any (x, y) field position. | Ready to use. |
-| `ShooterLogic.ShooterTables` | Fills Turret's lookup tables. | **Empty old-robot scaffolding.** |
+| `ShooterTables` | Fills Turret's lookup tables (own file `ShooterTables.java`). | **Empty old-robot scaffolding.** |
 | `TurretLogic.TurretAiming.TurretAim` | V2 turret aiming math (angle, distance, reachable angle). | Math only, unit-tested. **NOT verified on the robot.** |
 | `TurretLogic.TurretAiming.HiveTargets` | V2 target selector: which HIVE CELL is up, and its target point. | Logic only, unit-tested. **NOT verified on the robot.** |
 | `TurretLogic.TurretControl.RawAngleSource` | Interface: "give me the raw encoder angle (0–360)", any sensor. | Interface only. Implemented by `robot/TurretHardware.AnalogTurretEncoder`. |
@@ -97,12 +98,12 @@ shooter speed works?"
 
 ---
 
-## ShooterTables (legacy; in `ShooterLogic.java`)
+## ShooterTables (legacy; own file `ShooterTables.java`)
 
 > **Status: old-robot scaffolding, currently empty.** The old robot's data points
 > were removed. Points are to be re-collected for V2.
 
-Four static methods each fill one `Interpolator` for `robot/Turret`:
+Four static methods each fill one `Interpolator` (`ShooterLogic.Interpolator`) for `robot/Turret`:
 `loadBlueShooter`, `loadBlueHood`, `loadRedShooter`, `loadRedHood`.
 Each method currently contains only a comment, so they add nothing.
 
