@@ -12,15 +12,15 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.CoastTimer;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.PairResult;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Flywheel;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Hood;
 
 import java.util.Locale;
 
@@ -30,7 +30,7 @@ import java.util.Locale;
  *
  * BYPASSES THE WRAPPERS for intake, transfer, gate and hood (gets the motor / servo by name),
  * because the wrappers can't run at a capped power or send unset positions. The flywheel uses
- * robot/ShooterHardware.Flywheel. Wiring copied: intake = RUN_WITHOUT_ENCODER, no direction (as
+ * Shooter.ShooterHardware.Flywheel. Wiring copied: intake = RUN_WITHOUT_ENCODER, no direction (as
  * robot/Intake); transfer = TransferMotor.DIRECTION + RUN_WITHOUT_ENCODER (as TransferMotor.init).
  *
  * Safety: init sends no motor power except Flywheel.init()'s power 0 (as every OpMode), and no

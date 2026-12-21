@@ -6,13 +6,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.FloorVision.FloorPoint;
-import org.firstinspires.ftc.teamcode.Utils.FloorVision.Target;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision.FloorPoint;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision.Target;
 import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision;
 
 /** FloorVision pure logic. The numbers here are test inputs, not robot values. */
 public class FloorVisionTest {

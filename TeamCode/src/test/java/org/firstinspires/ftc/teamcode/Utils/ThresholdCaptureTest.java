@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ThresholdCapture;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.ThresholdCapture;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

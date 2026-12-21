@@ -7,10 +7,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
 import org.junit.Before;
 import org.junit.Test;
 

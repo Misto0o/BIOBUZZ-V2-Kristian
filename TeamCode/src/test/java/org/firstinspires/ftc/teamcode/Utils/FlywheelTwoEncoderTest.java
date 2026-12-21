@@ -8,15 +8,16 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.function.DoubleUnaryOperator;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.CycleResult;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Config;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Output;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Status;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.CycleResult;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Config;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Output;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Status;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector;
 import org.junit.Test;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2;
 
 /**
  * Review Fix 2: flywheel control with TWO encoder readings. A dead, unplugged or stuck encoder on
@@ -297,12 +298,12 @@ public class FlywheelTwoEncoderTest {
         in.sensor2DistIn = NaN;
         in.gateConfigured = true;
         // Healthy motor at 600 (below target), other encoder dead at 0: mismatch -> power 0.
-        CycleResult r = ShooterLogic.cycleStep(S, 0, D, 600, 0, in, itc, f, hood, hoodTable);
+        CycleResult r = ShooterLogicV2.cycleStep(S, 0, D, 600, 0, in, itc, f, hood, hoodTable);
         assertEquals(Status.ENCODER_MISMATCH, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
         assertFalse(r.shooterReady);
         // Both healthy and low: power 1.
-        r = ShooterLogic.cycleStep(S, 0.02, D, 600, 600, in, itc, f, hood, hoodTable);
+        r = ShooterLogicV2.cycleStep(S, 0.02, D, 600, 600, in, itc, f, hood, hoodTable);
         assertEquals(1, r.flywheelPower, 0.0);
     }
 

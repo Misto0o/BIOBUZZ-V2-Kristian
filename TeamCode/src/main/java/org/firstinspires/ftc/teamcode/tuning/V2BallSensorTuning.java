@@ -6,8 +6,8 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors;
 
 /**
  * TUNING ONLY. V2 ball-sensor tuning, digital sensors (ball-count rework; replaces the four REV

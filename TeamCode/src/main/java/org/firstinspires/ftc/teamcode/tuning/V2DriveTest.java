@@ -13,7 +13,7 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.C
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.CompositeResult;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.DriveCheck.Verdict;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.JogRamp;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 
 import java.util.Locale;

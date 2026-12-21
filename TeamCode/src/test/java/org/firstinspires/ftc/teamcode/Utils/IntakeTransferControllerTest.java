@@ -6,13 +6,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Config;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Inputs;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Output;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Config;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Inputs;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Output;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
 
 // Thresholds, debounces and times below are arbitrary TEST values, not robot values.
 public class IntakeTransferControllerTest {

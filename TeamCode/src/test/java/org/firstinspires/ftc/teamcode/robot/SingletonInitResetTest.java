@@ -12,8 +12,8 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
-import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
 import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;

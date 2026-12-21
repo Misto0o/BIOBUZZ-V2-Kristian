@@ -25,6 +25,10 @@ import java.util.regex.Pattern;
  *   "Competition OpModes must not send Dashboard telemetry or packets" (R704).
  * - Utils/ (pure logic): no com.qualcomm or android code, per CLAUDE.md "Pure logic goes in Utils/
  *   with no hardware imports".
+ * - Mechanism files (Run 2 consolidation: robot/Intake, robot/TurretSystem, robot/Shooter, robot/Leds,
+ *   Vision/Vision): every "SECTION: PURE LOGIC, NO HARDWARE" part uses no SDK hardware type
+ *   (com.qualcomm, HardwareMap, DcMotor, Servo, DigitalChannel, ...). Comments and string literals
+ *   are ignored there. This replaces the Utils/ folder rule for the logic that moved out of Utils/.
  * Comments are ignored; imports AND fully qualified names in code both count. An exception must be
  * added to the EXCEPTIONS set below on purpose (it is empty: none exist).
  */
@@ -108,5 +112,140 @@ public class MatchRuleSourceTest {
         assertEquals(0, violations("X.java", "/* android.graphics.Color\n com.qualcomm.X */ class X {}", HARDWARE).size());
         assertEquals(0, violations("X.java", "import org.firstinspires.ftc.teamcode.Utils.IntakeLogic;\n", HARDWARE).size());
         assertEquals(0, violations("X.java", "int notandroid = 0; double xandroid.y;\n", HARDWARE).size());
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // PURE-LOGIC SECTIONS OF THE MECHANISM FILES (Run 2 consolidation)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** Mechanism files: each has a "SECTION: PURE LOGIC, NO HARDWARE" part and a "SECTION: HARDWARE" part. */
+    static final String[] MECHANISM_FILES = {
+            "robot/Intake.java", "robot/TurretSystem.java", "robot/Shooter.java", "robot/Leds.java", "Vision/Vision.java"};
+
+    /** A section starts on a line holding only this marker comment (the banner text mentioning it does not count). */
+    static final Pattern PURE_MARKER = Pattern.compile("^\\s*// SECTION: PURE LOGIC, NO HARDWARE\\s*$");
+    /** Any section marker line ends the section before it. */
+    static final Pattern ANY_MARKER = Pattern.compile("^\\s*// SECTION: [A-Z ,]+\\s*$");
+
+    /** SDK hardware / vision / OpMode packages and types that pure logic must not use. */
+    static final Pattern HARDWARE_TYPES = Pattern.compile(
+            "\\b(com\\.qualcomm|android|org\\.firstinspires\\.ftc\\.robotcore|org\\.firstinspires\\.ftc\\.vision"
+                    + "|org\\.opencv|org\\.firstinspires\\.ftc\\.teamcode\\.Prism)\\."
+                    + "|\\b(HardwareMap|HardwareDevice|DcMotor\\w*|Servo\\w*|CRServo\\w*|DigitalChannel\\w*|AnalogInput"
+                    + "|ColorSensor|DistanceSensor|NormalizedColorSensor|RevColorSensorV3|TouchSensor|I2cDevice\\w*"
+                    + "|VoltageSensor|IMU|Limelight3A|GoBildaPinpointDriver|GoBildaPrismDriver|PrismAnimations"
+                    + "|WebcamName|VisionPortal|ColorBlobLocatorProcessor|OpMode|LinearOpMode|Gamepad|Telemetry)\\b");
+
+    /** Source with comments and string / char literals blanked (newlines kept, so line numbers stay). */
+    static String codeOnly(String src) {
+        StringBuilder out = new StringBuilder(src.length());
+        int i = 0, n = src.length();
+        while (i < n) {
+            char c = src.charAt(i);
+            char next = i + 1 < n ? src.charAt(i + 1) : '\0';
+            if (c == '/' && next == '/') {
+                while (i < n && src.charAt(i) != '\n') i++;
+            } else if (c == '/' && next == '*') {
+                int end = src.indexOf("*/", i + 2);
+                end = end < 0 ? n : end + 2;
+                for (int k = i; k < end; k++) if (src.charAt(k) == '\n') out.append('\n');
+                i = end;
+            } else if (c == '"' || c == '\'') {
+                int k = i + 1;
+                while (k < n && src.charAt(k) != c) k += src.charAt(k) == '\\' ? 2 : 1;
+                out.append(c).append(c);
+                i = Math.min(k + 1, n);
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
+    /** The raw text of every pure-logic section, in file order (empty list if there is none). */
+    static List<String> pureSections(String src) {
+        List<String> sections = new ArrayList<>();
+        StringBuilder cur = null;
+        for (String line : src.split("\n", -1)) {
+            if (ANY_MARKER.matcher(line).matches()) {
+                if (cur != null) sections.add(cur.toString());
+                cur = PURE_MARKER.matcher(line).matches() ? new StringBuilder() : null;
+                continue;
+            }
+            if (cur != null) cur.append(line).append('\n');
+        }
+        if (cur != null) sections.add(cur.toString());
+        return sections;
+    }
+
+    /** "File.java pure section K line N: text" for each hardware type used in a pure-logic section. */
+    static List<String> pureSectionViolations(String fileName, String src) {
+        List<String> out = new ArrayList<>();
+        List<String> sections = pureSections(src);
+        for (int s = 0; s < sections.size(); s++) {
+            String[] lines = codeOnly(sections.get(s)).split("\n", -1);
+            for (int i = 0; i < lines.length; i++) {
+                Matcher m = HARDWARE_TYPES.matcher(lines[i]);
+                if (m.find()) out.add(fileName + " pure section " + (s + 1) + " line " + (i + 1) + ": "
+                        + m.group() + " in \"" + lines[i].trim() + "\"");
+            }
+        }
+        return out;
+    }
+
+    private static String read(String rel) throws IOException {
+        File f = new File(PKG + rel);                 // Gradle runs unit tests from the TeamCode folder
+        if (!f.isFile()) f = new File("TeamCode/" + PKG + rel);
+        if (!f.isFile()) fail("Cannot find " + rel + " (working dir " + new File(".").getAbsolutePath() + ")");
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    public void pureLogicSectionsHaveNoHardwareTypes() throws IOException {
+        List<String> bad = new ArrayList<>();
+        for (String rel : MECHANISM_FILES) bad.addAll(pureSectionViolations(rel, read(rel)));
+        if (!bad.isEmpty()) fail("A PURE LOGIC section uses an SDK hardware type (keep it unit-testable):\n"
+                + String.join("\n", bad));
+    }
+
+    /** So the check above can't pass because a marker was renamed or a section emptied. */
+    @Test
+    public void everyMechanismFileHasPureAndHardwareSections() throws IOException {
+        for (String rel : MECHANISM_FILES) {
+            String src = read(rel);
+            List<String> pure = pureSections(src);
+            assertEquals(rel + ": expected exactly one PURE LOGIC section", 1, pure.size());
+            assertTrue(rel + ": the PURE LOGIC section holds no class",
+                    Pattern.compile("\\bclass\\s+\\w+").matcher(codeOnly(pure.get(0))).find());
+            assertTrue(rel + ": no \"// SECTION: HARDWARE\" marker line",
+                    Pattern.compile("(?m)^\\s*// SECTION: HARDWARE\\s*$").matcher(src).find());
+        }
+    }
+
+    // The section checker itself can fail, and only for code inside a PURE LOGIC section.
+    @Test
+    public void sectionCheckerCatchesHardwareOnlyInPureSections() {
+        String pureBad = "class X {\n    // SECTION: PURE LOGIC, NO HARDWARE\n    static class A { DcMotor m; }\n"
+                + "    // SECTION: HARDWARE\n    static class B { DcMotor m; HardwareMap h; }\n}\n";
+        assertEquals(1, pureSectionViolations("X.java", pureBad).size());
+
+        String fqn = "// SECTION: PURE LOGIC, NO HARDWARE\nclass A { com.qualcomm.robotcore.hardware.Servo s; }\n";
+        assertEquals(1, pureSectionViolations("X.java", fqn).size());
+        for (String type : new String[]{"HardwareMap", "Servo", "CRServo", "DigitalChannel", "AnalogInput",
+                "DcMotorEx", "WebcamName", "VisionPortal", "GoBildaPrismDriver", "Telemetry"}) {
+            assertEquals(type, 1, pureSectionViolations("X.java",
+                    "// SECTION: PURE LOGIC, NO HARDWARE\nclass A { " + type + " x; }\n").size());
+        }
+
+        String clean = "// SECTION: PURE LOGIC, NO HARDWARE\nclass A {\n"
+                + "    // a HardwareMap in a comment\n    /* DcMotor m; */\n    String s = \"Servo DigitalChannel\";\n"
+                + "    char c = '\"'; int servoCount; TurretServos t; boolean isHardwareMapped;\n}\n"
+                + "// SECTION: HARDWARE\nclass B { DcMotor m; }\n";
+        assertEquals(0, pureSectionViolations("X.java", clean).size());
+
+        // The banner text that mentions a marker inside a sentence is not a marker.
+        String banner = "// Layout: \"SECTION: PURE LOGIC, NO HARDWARE\" first\nclass A { DcMotor m; }\n";
+        assertEquals(0, pureSections(banner).size());
     }
 }

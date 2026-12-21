@@ -5,12 +5,13 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Config;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Inputs;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Output;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Config;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Inputs;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Output;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
 import org.junit.Test;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic;
 
 /**
  * Review Run 4, item 4: the ball count in SHOOT.

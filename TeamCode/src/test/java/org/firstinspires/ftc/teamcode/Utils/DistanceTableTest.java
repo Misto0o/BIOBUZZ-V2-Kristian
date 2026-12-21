@@ -4,8 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotTables;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.ShotTables;
 import org.junit.Test;
 
 // Distances and values below are arbitrary TEST values, not robot values.

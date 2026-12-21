@@ -9,9 +9,9 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors.Pin0Channel;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors.Pin0Channel;
 import org.junit.Test;
 
 import java.io.File;
@@ -213,7 +213,7 @@ public class BallSensorsTest {
 
     @Test
     public void runtimePathHasNoI2cReadForBallSensors() throws IOException {
-        String hw = code(source("robot/IntakeHardware.java"));
+        String hw = code(source("robot/Intake.java"));
         int start = hw.indexOf("class BallSensors");
         assertTrue(start >= 0);
         String ballSensors = hw.substring(start);
@@ -222,7 +222,7 @@ public class BallSensorsTest {
         assertTrue(ballSensors.contains("getState()"));
         assertNoI2c("teleop/V2TeleOp", code(source("teleop/V2TeleOp.java")));
         assertNoI2c("tuning/V2BallSensorTuning", code(source("tuning/V2BallSensorTuning.java")));
-        assertNoI2c("Utils/IntakeLogic", code(source("Utils/IntakeLogic.java")));
+        assertNoI2c("Utils/IntakeLogic", code(source("robot/Intake.java")));
     }
 
     @Test

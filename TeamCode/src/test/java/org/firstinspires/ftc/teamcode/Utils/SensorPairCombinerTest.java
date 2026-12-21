@@ -6,11 +6,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner.Mode;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner.Result;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.SensorPairCombiner.Status;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.SensorPairCombiner;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.SensorPairCombiner.Mode;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.SensorPairCombiner.Result;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.SensorPairCombiner.Status;
 import org.junit.Test;
 
 // Distances, thresholds and times below are arbitrary TEST values, not robot values.

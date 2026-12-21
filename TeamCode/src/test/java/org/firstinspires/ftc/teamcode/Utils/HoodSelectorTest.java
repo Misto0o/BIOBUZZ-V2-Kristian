@@ -5,10 +5,10 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector.Result;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector.Status;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector.Result;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector.Status;
 import org.junit.Test;
 
 // Positions and distances below are arbitrary TEST values, not robot values.

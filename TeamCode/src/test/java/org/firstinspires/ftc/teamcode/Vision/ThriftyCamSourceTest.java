@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 
 /**
  * Source-text guards (an OpMode / camera can't run on a PC), like MatchRuleSourceTest:
- * - Vision/ThriftyCam.java: no FTC Dashboard code (com.acmerobotics), live view defaults to false,
+ * - Vision/Vision.java (ThriftyCam): no FTC Dashboard code (com.acmerobotics), live view defaults to false,
  *   every threshold defaults to NaN, and the portal uses enableLiveView(settings) not a literal true.
  * - V2TeleOp does not use ThriftyCam (not wired in).
  * - tuning/V2CameraTuning.java: camera only (no other mechanism, no drivetrain).
@@ -37,12 +37,12 @@ public class ThriftyCamSourceTest {
     @Test
     public void thriftyCamHasNoDashboard() throws IOException {
         assertFalse("Vision/ThriftyCam.java must not use FTC Dashboard",
-                Pattern.compile("\\bcom\\.acmerobotics\\.").matcher(code("Vision/ThriftyCam.java")).find());
+                Pattern.compile("\\bcom\\.acmerobotics\\.").matcher(code("Vision/Vision.java")).find());
     }
 
     @Test
     public void liveViewDefaultsToFalse() throws IOException {
-        String src = code("Vision/ThriftyCam.java");
+        String src = code("Vision/Vision.java");
         Matcher m = Pattern.compile("public\\s+boolean\\s+liveView\\s*=\\s*(\\w+)\\s*;").matcher(src);
         assertTrue("liveView field not found", m.find());
         assertEquals("false", m.group(1));
@@ -55,7 +55,7 @@ public class ThriftyCamSourceTest {
 
     @Test
     public void thresholdsDefaultToNaN() throws IOException {
-        String src = code("Vision/ThriftyCam.java");
+        String src = code("Vision/Vision.java");
         String[] fields = {"minBrightness", "maxBrightness", "minArea", "maxArea", "minCircularity",
                 "exposureMs", "gain", "roiLeft", "roiTop", "roiRight", "roiBottom",
                 "sizeA", "sizeB", "sizeTolerance", "persistHits", "persistFrames", "persistMaxDistPx"};

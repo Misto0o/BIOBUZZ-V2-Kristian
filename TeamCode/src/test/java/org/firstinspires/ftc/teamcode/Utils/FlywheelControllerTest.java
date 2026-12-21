@@ -6,11 +6,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Config;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Output;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Status;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Config;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Output;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Status;
 import org.junit.Test;
 
 // Speeds, tolerances, distances and times below are arbitrary TEST values, not robot values.

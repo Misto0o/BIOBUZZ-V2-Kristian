@@ -5,13 +5,13 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretTargetSelector.Result;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretTargetSelector.Status;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretTargetSelector.Result;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretTargetSelector.Status;
 import org.junit.Before;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretTargetSelector;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretTargetSelector;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretEncoderTracker;
 
 // Coordinates, offsets and limits below are arbitrary TEST values, not robot or field values.
 public class TurretTargetSelectorTest {

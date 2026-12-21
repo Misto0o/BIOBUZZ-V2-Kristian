@@ -7,33 +7,33 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.LedStatus;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
+import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotTables;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretTargetSelector;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeToggle;
-import org.firstinspires.ftc.teamcode.robot.Wedge;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.ShotTables;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretTargetSelector;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.WedgeToggle;
+import org.firstinspires.ftc.teamcode.robot.Intake.Wedge;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
 import org.firstinspires.ftc.teamcode.robot.Intake;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
-import org.firstinspires.ftc.teamcode.robot.PrismLeds;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
-import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.Leds.PrismLeds;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Flywheel;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Hood;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
 
 /**
  * V2 TeleOp: robot-centric drive + Pinpoint odometry + V2 turret (TurretServos)
@@ -231,7 +231,7 @@ public class V2TeleOp extends OpMode {
         // Without a configured flywheel: FEED_WITHOUT_SHOOTER true keeps the no-shooter behavior (gate
         // doesn't wait); false = fail-closed (shooterReady is never true, so SHOOT never feeds;
         // the fire override still works).
-        c.requireShooterReady = ShooterLogic.requireShooterReady(
+        c.requireShooterReady = ShooterLogicV2.requireShooterReady(
                 REQUIRE_SHOOTER_READY, flywheelConfigured, FEED_WITHOUT_SHOOTER); // unit-tested (Run 3)
         c.transferWaitsForGate = TRANSFER_WAITS_FOR_GATE;
         c.transferStartDelaySec = TRANSFER_START_DELAY_SEC;
@@ -357,7 +357,7 @@ public class V2TeleOp extends OpMode {
         in.transferReverse = gamepad1.circle;
         in.feed = gamepad1.square;
         in.fireOverride = gamepad1.cross; // Stage F5: held manual fire override (SHOOT only)
-        ShooterLogic.CycleResult cycle = ShooterLogic.cycleStep(mode, getRuntime(), shotDistanceIn, tps1, tps2,
+        ShooterLogicV2.CycleResult cycle = ShooterLogicV2.cycleStep(mode, getRuntime(), shotDistanceIn, tps1, tps2,
                 in, itc, shooterOk ? flywheel : null, shooterOk ? hoodSelector : null, shooterOk ? hoodTable : null);
         itcOut = cycle.intake;
         flyOut = cycle.flywheel;

@@ -1,38 +1,37 @@
-# Prism/
+# Prism/ — LED driver from goBILDA (don't edit)
 
-**Vendor code, copied unchanged. Don't edit these files** (update them by copying
-a newer vendor version, and re-run the unit tests).
+> **Plain-English guide.** Where the code came from, its license and vendor notes are in
+> [DETAILS.md](DETAILS.md).
 
-| Class | What it is |
+---
+
+## What is this folder?
+
+Code written by **goBILDA** (not us) that talks to the **goBILDA Prism**, the little
+box that controls our status LED strips. We copied it in **exactly as it was**.
+
+⚠️ **Don't edit these files.** To update them, copy in a newer version from goBILDA
+and re-run the unit tests.
+
+| File | What it is |
 |---|---|
-| `GoBildaPrismDriver` | I2C driver for the goBILDA Prism RGB LED Driver (address `0x38`). An `@I2cDeviceType` with `xmlTag = "goBILDAPrism"`, so it shows up as a device type in the Robot Controller configuration. |
-| `PrismAnimations` | Animations the device plays itself: `Solid`, `Blink`, `Pulse`, `SineWave`, `DroidScan`, `Rainbow`, `Snakes`, `RainbowSnakes`, `Random`, `Sparkle`, `SingleFill`, `PoliceLights` (all extend `AnimationBase`). |
-| `Color` | RGB colour plus named constants (`RED`, `GREEN`, `BLUE`, `ORANGE`, `PURPLE`, `CYAN`, `WHITE`, `TRANSPARENT` = off, ...). |
-| `Direction` | `Forward` / `Backward` (used by some animations). |
+| `GoBildaPrismDriver.java` | Talks to the Prism box over I2C (the same kind of cable as many sensors) |
+| `PrismAnimations.java` | Light effects the Prism can play by itself: solid, blink, rainbow and more |
+| `Color.java` | Colour names like `RED`, `GREEN`, `BLUE` |
+| `Direction.java` | Forward or backward (used by some animations) |
 
-**Source:** `https://github.com/goBILDA-Official/FtcRobotController-Add-Prism`,
-branch **`Add-Prism`** (the default `master` branch has no Prism code), commit
-`2141fd7ebb1e181c2e6aadb436bf6d2139f6fe10`, folder
-`TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Prism/`. The four files are
-**byte-identical** to the vendor's; the package (`org.firstinspires.ftc.teamcode.Prism`)
-already matches this folder, so not even the package line was changed. The
-vendor's example OpModes (`GoBildaPrismExample`, `GoBildaPrismArtboardExample`,
-`GoBildaPrismConfigurator`) were **not** copied.
+---
 
-**License:** each file carries an **MIT License** header, "Copyright (c) [2025]
-[Base 10 Assets, LLC]". Keep it. (The vendor repo's top-level `LICENSE` is the FIRST
-FTC SDK's BSD-style license, which covers the SDK part of that repo.)
+## Who uses it?
 
-**Who uses it:** only `robot/PrismLeds` (and through it `teleop/V2TeleOp` and
-`tuning/V2LedTuning`). Methods used: `getNumberOfLEDs()`, `clearAllAnimations()`,
-`insertAndUpdateAnimation(LayerHeight.LAYER_0, animation)`, and on animations
-`setBrightness`, `setStartIndex`, `setStopIndex`; constructors `Solid(Color)` and
-`Blink(Color, Color, period ms, primary period ms)`.
+Only our `robot/Leds.java` (`PrismLeds`). It picks a colour from what the robot is doing.
+See [`robot/README.md`](../robot/README.md) for what each colour means. We only use two
+effects: **solid** and **slow blink**.
 
-**Vendor notes worth knowing:**
-- `doInitialize()` casts the I2C client to `LynxI2cDeviceSynch` and sets the bus to
-  400 kHz (FAST). Every other device on the same I2C bus then runs at 400 kHz too.
-- `setStripLength(int)` and the artboard methods **save to the device**. Our code
-  never calls them. The device may play a saved **boot artboard** at power-up,
-  before any OpMode runs: check what it shows (R202.J).
-- We only use the `Color` constants (no RGB values typed by hand).
+## Good to know
+
+- In the robot configuration, the Prism shows up as its own device type, named `prism`.
+- The Prism can play a saved start-up light show when the robot powers on, before
+  any of our code runs. Check what it shows.
+- It sets its I2C bus to a faster speed (400 kHz), which also affects other devices on
+  that same bus.

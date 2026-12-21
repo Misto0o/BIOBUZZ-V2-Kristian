@@ -1,12 +1,12 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotLog;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.ShotLog;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
 import org.junit.Test;
 
 import java.util.Arrays;

@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.robot;
 import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
 
 // Tests only the pure power helper; powers are arbitrary TEST values.
 public class TransferMotorTest {

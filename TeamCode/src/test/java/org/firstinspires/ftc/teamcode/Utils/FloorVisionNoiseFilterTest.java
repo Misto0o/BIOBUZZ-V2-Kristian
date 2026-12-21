@@ -6,15 +6,16 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.FloorVision.Persistence;
-import org.firstinspires.ftc.teamcode.Utils.FloorVision.Selection;
-import org.firstinspires.ftc.teamcode.Utils.FloorVision.SizeByRow;
-import org.firstinspires.ftc.teamcode.Utils.FloorVision.Target;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision.Persistence;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision.Selection;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision.SizeByRow;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision.Target;
 import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision;
 
 /** FloorVision size-by-row model, persistence filter and filter chain. Numbers are test inputs, not robot values. */
 public class FloorVisionNoiseFilterTest {

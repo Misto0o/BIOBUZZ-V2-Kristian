@@ -6,9 +6,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic;
 
 // Delays below are arbitrary TEST values, not robot values.
 public class GateLogicTest {

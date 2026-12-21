@@ -4,8 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.RunawayDetector;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.RunawayDetector.Reason;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.RunawayDetector;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.RunawayDetector.Reason;
 import org.junit.Test;
 
 // Thresholds below are arbitrary TEST values, not measured robot values.

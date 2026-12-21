@@ -4,8 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Flywheel;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Hood;
 import org.junit.Test;
 
 // Tests only the pure helpers; all numbers are arbitrary TEST values, not robot values.

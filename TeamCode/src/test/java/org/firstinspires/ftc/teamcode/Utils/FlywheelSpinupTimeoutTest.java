@@ -9,15 +9,16 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.function.DoubleUnaryOperator;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.CycleResult;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Config;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Output;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController.Status;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.CycleResult;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Config;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Output;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Status;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector;
 import org.junit.Test;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2;
 
 /**
  * Review Run 4, item 1: flywheel spin-up timeout. If power 1 is commanded and neither encoder reads
@@ -254,9 +255,9 @@ public class FlywheelSpinupTimeoutTest {
         in.sensor2DistIn = NaN;
         in.gateConfigured = true;
 
-        CycleResult r = ShooterLogic.cycleStep(S, 0, D, 0, 0, in, itc, f, hood, hoodTable);
+        CycleResult r = ShooterLogicV2.cycleStep(S, 0, D, 0, 0, in, itc, f, hood, hoodTable);
         assertEquals(1, r.flywheelPower, 0.0);
-        r = ShooterLogic.cycleStep(S, 0.6, D, 0, 0, in, itc, f, hood, hoodTable);
+        r = ShooterLogicV2.cycleStep(S, 0.6, D, 0, 0, in, itc, f, hood, hoodTable);
         assertEquals(Status.ENCODER_DEAD, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
         assertFalse(r.shooterReady);

@@ -179,8 +179,8 @@ public class HardwareNamesSyncTest {
     @Test
     public void turretHasTwoServosWithOneDirectionEach() {
         org.junit.Assert.assertArrayEquals(new String[]{"turretServoA", "turretServoB"},
-                org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos.SERVO_NAMES);
-        assertEquals(org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos.SERVO_NAMES.length,
-                org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos.SERVO_DIRECTIONS.length);
+                org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos.SERVO_NAMES);
+        assertEquals(org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos.SERVO_NAMES.length,
+                org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos.SERVO_DIRECTIONS.length);
     }
 }

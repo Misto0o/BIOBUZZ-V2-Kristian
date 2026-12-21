@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -10,11 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.PowerOutput;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.RawAngleSource;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretController;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretLoop;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.PowerOutput;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.RawAngleSource;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretController;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretLoop;
 
 // Gains, limits and tolerances below are arbitrary TEST values, not robot values.
 public class TurretLoopTest {

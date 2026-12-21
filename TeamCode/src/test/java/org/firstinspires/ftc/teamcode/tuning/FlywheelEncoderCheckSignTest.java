@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.tuning;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Flywheel;
 import org.junit.Test;
 
 import java.io.File;

@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.BallPassCounter;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallPassCounter;
 
 // Debounce times below are arbitrary TEST values, not robot values.
 public class BallPassCounterTest {

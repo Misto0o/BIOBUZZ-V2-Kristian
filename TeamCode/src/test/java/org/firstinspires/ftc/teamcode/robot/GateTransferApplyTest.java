@@ -9,11 +9,11 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
 import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;

@@ -7,18 +7,20 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Status;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.CycleResult;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.HoodSelector;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.CycleResult;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector;
 import org.junit.Test;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2;
 
 /**
  * Stage F5 cycle test: the real pure classes (IntakeTransferController with its BallPassCounter and
- * GateLogic, FlywheelController, HoodSelector) through one full cycle via ShooterLogic.cycleStep,
+ * GateLogic, FlywheelController, HoodSelector) through one full cycle via ShooterLogicV2.cycleStep,
  * the same method V2TeleOp.loop() calls, so the call order is V2TeleOp's.
  * All numbers (thresholds, delays, speeds, the fake speed ramp, ball timing) are TEST values.
  */
@@ -86,7 +88,7 @@ public class ShooterCycleTest {
         // ── 1. INTAKE: 4 balls pass sensor 1 (7 loops present, 7 absent each) ──
         for (int i = 0; i < 4 * 14 + 5; i++, t += DT) {
             double s1 = (i < 56 && i % 14 < 7) ? BALL : NO_BALL;
-            r = ShooterLogic.cycleStep(mode, t, DIST, speed, inputs(s1, BALL), itc, fly, hood, hoodTable);
+            r = ShooterLogicV2.cycleStep(mode, t, DIST, speed, inputs(s1, BALL), itc, fly, hood, hoodTable);
             mode = r.mode;
             assertEquals(0, r.flywheelPower, 0.0);
             assertEquals(FlywheelController.Status.NOT_SHOOT_MODE, r.flywheel.status);
@@ -114,7 +116,7 @@ public class ShooterCycleTest {
                 firstInBand = Double.NaN; // left the band before READY: hold restarts
             }
 
-            r = ShooterLogic.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, s2), itc, fly, hood, hoodTable);
+            r = ShooterLogicV2.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, s2), itc, fly, hood, hoodTable);
             mode = r.mode;
 
             if (firstShootLoop) {
@@ -172,7 +174,7 @@ public class ShooterCycleTest {
         assertTrue("empty debounce respected", tEmptied - tSensor2Empty >= EMPTY_DEB - EPS);
 
         // ── 3. Next loop: INTAKE, flywheel off, gate closed ──
-        r = ShooterLogic.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, NO_BALL), itc, fly, hood, hoodTable);
+        r = ShooterLogicV2.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, NO_BALL), itc, fly, hood, hoodTable);
         assertEquals(FlywheelController.Status.NOT_SHOOT_MODE, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
         assertEquals(GateCommand.CLOSED, r.intake.gate);
@@ -185,7 +187,7 @@ public class ShooterCycleTest {
         build();
         IntakeTransferController.Inputs in = inputs(NO_BALL, BALL);
         in.fireOverride = true;
-        CycleResult r = ShooterLogic.cycleStep(RobotMode.SHOOT, 0, DIST, 0, in, itc, fly, hood, hoodTable);
+        CycleResult r = ShooterLogicV2.cycleStep(RobotMode.SHOOT, 0, DIST, 0, in, itc, fly, hood, hoodTable);
         assertFalse(r.shooterReady);
         assertEquals(Status.FIRE_OVERRIDE, r.intake.status);
         assertEquals(GateCommand.OPEN, r.intake.gate);
@@ -196,7 +198,7 @@ public class ShooterCycleTest {
     @Test
     public void noShooterPassesNulls() {
         build();
-        CycleResult r = ShooterLogic.cycleStep(RobotMode.SHOOT, 0, Double.NaN, Double.NaN,
+        CycleResult r = ShooterLogicV2.cycleStep(RobotMode.SHOOT, 0, Double.NaN, Double.NaN,
                 inputs(NO_BALL, BALL), itc, null, null, null);
         assertNull(r.flywheel);
         assertNull(r.hood);
@@ -207,7 +209,7 @@ public class ShooterCycleTest {
     @Test(expected = IllegalArgumentException.class)
     public void mixedShooterPartsThrow() {
         build();
-        ShooterLogic.cycleStep(RobotMode.SHOOT, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, null, hoodTable);
+        ShooterLogicV2.cycleStep(RobotMode.SHOOT, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, null, hoodTable);
     }
 
     // ── Run 3 item 8: cycleStep cases listed as missing in REVIEW_REPORT.md Stream 0 ──
@@ -216,7 +218,7 @@ public class ShooterCycleTest {
     private double t8 = 0;
 
     private CycleResult cyc(RobotMode mode, double distanceIn, double tps1, double tps2, double s1, double s2) {
-        CycleResult r = ShooterLogic.cycleStep(mode, t8, distanceIn, tps1, tps2, inputs(s1, s2),
+        CycleResult r = ShooterLogicV2.cycleStep(mode, t8, distanceIn, tps1, tps2, inputs(s1, s2),
                 itc, fly, hood, hoodTable);
         t8 += DT;
         return r;
@@ -370,20 +372,20 @@ public class ShooterCycleTest {
     @Test
     public void requireShooterReadyTruthTable() {
         // REQUIRE_SHOOTER_READY true (V2TeleOp today): the 4 rows.
-        assertTrue("configured, feed-without-shooter on", ShooterLogic.requireShooterReady(true, true, true));
-        assertTrue("configured, feed-without-shooter off", ShooterLogic.requireShooterReady(true, true, false));
-        assertFalse("not configured, feed without shooter: don't wait", ShooterLogic.requireShooterReady(true, false, true));
-        assertTrue("not configured, fail-closed: wait (never ready)", ShooterLogic.requireShooterReady(true, false, false));
+        assertTrue("configured, feed-without-shooter on", ShooterLogicV2.requireShooterReady(true, true, true));
+        assertTrue("configured, feed-without-shooter off", ShooterLogicV2.requireShooterReady(true, true, false));
+        assertFalse("not configured, feed without shooter: don't wait", ShooterLogicV2.requireShooterReady(true, false, true));
+        assertTrue("not configured, fail-closed: wait (never ready)", ShooterLogicV2.requireShooterReady(true, false, false));
         // REQUIRE_SHOOTER_READY false: never wait.
-        assertFalse(ShooterLogic.requireShooterReady(false, true, true));
-        assertFalse(ShooterLogic.requireShooterReady(false, true, false));
-        assertFalse(ShooterLogic.requireShooterReady(false, false, true));
-        assertFalse(ShooterLogic.requireShooterReady(false, false, false));
+        assertFalse(ShooterLogicV2.requireShooterReady(false, true, true));
+        assertFalse(ShooterLogicV2.requireShooterReady(false, true, false));
+        assertFalse(ShooterLogicV2.requireShooterReady(false, false, true));
+        assertFalse(ShooterLogicV2.requireShooterReady(false, false, false));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void nullModeThrows() {
         build();
-        ShooterLogic.cycleStep(null, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, hood, hoodTable);
+        ShooterLogicV2.cycleStep(null, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, hood, hoodTable);
     }
 }

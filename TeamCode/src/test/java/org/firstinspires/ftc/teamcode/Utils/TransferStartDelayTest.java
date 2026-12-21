@@ -4,11 +4,11 @@ import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Config;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Inputs;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Output;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Config;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Inputs;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Output;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
 import org.junit.Test;
 
 // Stage F Part 1(c): transfer start delay. Thresholds, delays and times are arbitrary TEST values.
@@ -122,7 +122,7 @@ public class TransferStartDelayTest {
         Output o = c.update(x);
         assertTransfer(o, 1, Status.WAITING_FOR_GATE);
         assertEquals(IntakeTransferController.TransferLevel.LOW, o.transferLevel);
-        assertEquals(org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand.CLOSED, o.gate);
+        assertEquals(org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand.CLOSED, o.gate);
         x = shoot(0.61);
         x.shooterReady = true;                                     // ready back: no new delay
         assertTransfer(c.update(x), 1, Status.WAITING_FOR_EMPTY);

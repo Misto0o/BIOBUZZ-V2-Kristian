@@ -38,8 +38,8 @@ C:\Users\cryst\StudioProjects\FTC6183-Offseason-Kristian
 ## Protected files (ask before editing)
 
 - `robot/Pinpoint.java`, `Vision/Limelight.java`, `robot/Drivetrain.java`
-- `robot/Intake.java` (a byte-for-byte copy of the old repo)
-- Legacy, to be retired: the old `robot/Turret.java` and `Utils/ShooterTables.java`
+- `robot/Intake.java`: its top-level `Intake` body (`INSTANCE`, `init`, `on`, `idle`, `reverse`, the power constants) is the old repo's code, unchanged. Since Run 2 the same file also holds the nested V2 classes `IntakeLogic`, `IntakeHardware` and `Wedge` (not protected before the merge; the team lead decides if they are now)
+- Legacy, to be retired: the old `robot/Turret.java` and `Utils/ShooterTables.java` (`Utils/ShooterLogic.java` now holds only the legacy `Interpolator` they use)
 
 ## Match rules
 

@@ -9,19 +9,19 @@ import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretController;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.DirectionStatus;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.DirectionTest;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.HoldButton;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.JogRamp;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.LimitGuard;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.Result;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.RunawayDetector;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretTuning.StepResponse;
-import org.firstinspires.ftc.teamcode.robot.TurretHardware.AnalogTurretEncoder;
-import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretController;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.DirectionStatus;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.DirectionTest;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.HoldButton;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.LimitGuard;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.Result;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.RunawayDetector;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.StepResponse;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.AnalogTurretEncoder;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -31,7 +31,7 @@ import java.util.Locale;
  *
  * Measures the turret limits by hand, checks the encoder ratio, the encoder sign and the servo
  * directions, jogs the turret slowly, and tunes the PD gains with the real TurretController.
- * Prints lines to paste into robot/TurretHardware.TurretServos and TurretEncoderTracker.
+ * Prints lines to paste into TurretSystem.TurretHardware.TurretServos and TurretEncoderTracker.
  *
  * WIRING IS DUPLICATED from TurretServos.init() (servo names, directions, encoder, ratio, sign),
  * because TurretServos has no raw-power or raw-encoder access. If TurretServos.init() changes,

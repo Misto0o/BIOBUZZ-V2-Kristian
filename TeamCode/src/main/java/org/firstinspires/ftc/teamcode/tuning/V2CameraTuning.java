@@ -6,8 +6,8 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.Utils.FloorVision;
-import org.firstinspires.ftc.teamcode.Vision.ThriftyCam;
+import org.firstinspires.ftc.teamcode.Vision.Vision.FloorVision;
+import org.firstinspires.ftc.teamcode.Vision.Vision.ThriftyCam;
 
 import java.util.ArrayList;
 import java.util.List;

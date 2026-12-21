@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.I2cDeviceSynchSimple;
 
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.BallSensors;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors;
 
 import java.util.Locale;
 

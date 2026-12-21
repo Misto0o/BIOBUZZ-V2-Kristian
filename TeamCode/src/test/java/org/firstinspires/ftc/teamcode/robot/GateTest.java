@@ -3,9 +3,9 @@ package org.firstinspires.ftc.teamcode.robot;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
 
 // Tests only the pure position helper; positions are arbitrary TEST values.
 public class GateTest {

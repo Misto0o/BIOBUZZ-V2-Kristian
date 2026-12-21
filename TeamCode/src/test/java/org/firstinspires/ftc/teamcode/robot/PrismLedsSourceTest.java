@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 
 /**
  * Source-text guards for the Prism LEDs (like MatchRuleSourceTest):
- * - robot/PrismLeds.java: no FTC Dashboard, and show() returns before any device call when the state
+ * - robot/Leds.java (PrismLeds): no FTC Dashboard, and show() returns before any device call when the state
  *   equals the last one sent.
  * - teleop/V2TeleOp.java: every LED call is guarded (Prism missing = no change).
  * - tuning/V2LedTuning.java: no Dashboard, LEDs only.
@@ -38,12 +38,12 @@ public class PrismLedsSourceTest {
 
     @Test
     public void prismLedsHasNoDashboard() throws IOException {
-        assertFalse(Pattern.compile("\\bcom\\.acmerobotics\\.").matcher(code("robot/PrismLeds.java")).find());
+        assertFalse(Pattern.compile("\\bcom\\.acmerobotics\\.").matcher(code("robot/Leds.java")).find());
     }
 
     @Test
     public void prismLedsSendsOnlyOnChange() throws IOException {
-        String src = code("robot/PrismLeds.java");
+        String src = code("robot/Leds.java");
         int show = src.indexOf("public boolean show(");
         assertTrue("show() not found", show >= 0);
         int guard = src.indexOf("if (state.equals(lastSent)) return false;", show);

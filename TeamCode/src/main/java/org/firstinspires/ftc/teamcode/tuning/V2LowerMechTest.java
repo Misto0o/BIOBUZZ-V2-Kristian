@@ -6,10 +6,10 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeState;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
-import org.firstinspires.ftc.teamcode.robot.Wedge;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.Intake.Wedge;
 
 import java.util.Locale;
 
@@ -29,7 +29,7 @@ import java.util.Locale;
  *   Hold RB = intake forward, hold LB = intake reverse   (release = stop, both = stop)
  *   Hold RT = transfer forward, hold LT = transfer reverse
  *   Dpad up / down = both wedge servos +/- SERVO_STEP (one step per press)
- *   Dpad left / right = wedge to the SAVED UP / DOWN positions (robot/Wedge, checked by WedgeLogic),
+ *   Dpad left / right = wedge to the SAVED UP / DOWN positions (Intake.Wedge, checked by WedgeLogic),
  *                       only if they are saved (not NaN); otherwise nothing is sent.
  *
  * G403: init and init_loop send no motor power and no servo position. Wedge stepping starts from
@@ -159,7 +159,7 @@ public class V2LowerMechTest extends OpMode {
         return next;
     }
 
-    /** Sends the saved position for the state only if robot/Wedge has it saved (WedgeLogic says OK). */
+    /** Sends the saved position for the state only if Intake.Wedge has it saved (WedgeLogic says OK). */
     private void goToSaved(WedgeState state) {
         WedgeLogic.Output out = Wedge.outputFor(state);
         if (!out.shouldSend()) {

@@ -7,21 +7,21 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.FlywheelController;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.ShotLog;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.ShotLog;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretAim;
 import org.firstinspires.ftc.teamcode.robot.Drivetrain;
 import org.firstinspires.ftc.teamcode.robot.Intake;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.Gate;
-import org.firstinspires.ftc.teamcode.robot.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
 import org.firstinspires.ftc.teamcode.robot.Pinpoint;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Flywheel;
-import org.firstinspires.ftc.teamcode.robot.ShooterHardware.Hood;
-import org.firstinspires.ftc.teamcode.robot.TurretHardware.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Flywheel;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Hood;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -38,11 +38,11 @@ import java.util.Locale;
  * Distance (Stage F5): the odometry distance uses the SAME helper, pivot offset and target as
  * V2TeleOp (TurretAim.distanceToUpCellIn with TurretServos.PIVOT_* and HiveTargets.createV2()).
  * Logged distance = tape if set, else odometry; the source is written to the file.
- * Logged points are printed as lines to paste into Utils/ShooterLogic.ShotTables, and appended
+ * Logged points are printed as lines to paste into Shooter.ShooterLogicV2.ShotTables, and appended
  * to FILE_PATH on the robot.
  *
  * Every Dashboard value starts at NaN, so nothing spins until values are typed in.
- * The hood only moves once robot/ShooterHardware.Hood.MIN_POS / MAX_POS are set (hard-stop safety).
+ * The hood only moves once Shooter.ShooterHardware.Hood.MIN_POS / MAX_POS are set (hard-stop safety).
  * The turret is NOT used (not initialized, no power): aim with the robot heading.
  * Init sends power 0 only and no servo position (G403). FTC Dashboard is used here only.
  *

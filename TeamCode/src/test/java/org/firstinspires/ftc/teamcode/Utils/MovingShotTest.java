@@ -12,9 +12,9 @@ import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.Result;
 import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.Status;
 import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.TurretFeasibility;
 import org.firstinspires.ftc.teamcode.Utils.DriveLogic.MovingShot.VelocityEstimator;
-import org.firstinspires.ftc.teamcode.Utils.ShooterLogic.DistanceTable;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.Utils.TurretLogic.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.HiveTargets;
+import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretAim;
 import org.junit.Test;
 
 // All numbers (poses, speeds, travel times, latency, limits) are arbitrary TEST values, not robot values.

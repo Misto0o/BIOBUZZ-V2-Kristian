@@ -3,8 +3,8 @@ package org.firstinspires.ftc.teamcode.tuning;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.LedStatus;
-import org.firstinspires.ftc.teamcode.robot.PrismLeds;
+import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus;
+import org.firstinspires.ftc.teamcode.robot.Leds.PrismLeds;
 
 import java.util.List;
 import java.util.Locale;

@@ -8,13 +8,14 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.I2cDeviceSynchSimple;
 
 import org.firstinspires.ftc.teamcode.Prism.GoBildaPrismDriver;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.LedStatus;
+import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus;
 import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import org.firstinspires.ftc.teamcode.robot.Leds.PrismLeds;
 
 /**
  * PrismLeds with the real vendor driver on a fake I2C client (java.lang.reflect.Proxy), on a PC.

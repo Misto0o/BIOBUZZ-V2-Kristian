@@ -6,9 +6,10 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.Status;
-import org.firstinspires.ftc.teamcode.Utils.IntakeLogic.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.Status;
+import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.WedgeState;
 import org.junit.Test;
+import org.firstinspires.ftc.teamcode.robot.Intake.Wedge;
 
 // Tests only the pure helpers and the placeholder constants (no hardware).
 public class WedgeTest {
