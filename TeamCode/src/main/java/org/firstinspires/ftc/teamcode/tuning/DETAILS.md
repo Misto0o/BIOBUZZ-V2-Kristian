@@ -31,6 +31,7 @@
 | **Tune: V2 Camera** (group `Tuning`) | `V2CameraTuning` | ThriftyCam POLLEN-by-brightness tuning. Camera only, no actuator. Compiles; source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Field Centric** (group `Tuning`) | `V2FieldCentricTest` | Field-centric vs robot-centric drive comparison. Drivetrain only (+ Pinpoint or IMU heading), no Dashboard, NOT wired into V2TeleOp. Compiles; rotation math unit-tested (`Utils/DriveLogic.FieldCentricMath`), source-text tested; **NOT verified on hardware.** |
 | **Tune: V2 Lower Mechanisms** (group `Tuning`) | `V2LowerMechTest` | **DELETABLE.** Intake, transfer and the two wedge servos only: hold-to-run motors at a low cap, wedge stepped. No Dashboard. Compiles; source-text tested; **NOT verified on hardware.** |
+| **Tune: V2 Full Robot Test** (group `Tuning`) | `V2FullRobotTest` | Drive + intake + transfer + gate + wedge together, no flywheels. Real `IntakeTransferController` (fire override = gate open + transfer FULL), wrappers only, no Dashboard; controls in `README.md`. Compiles; source-text tested; **NOT verified on hardware.** |
 
 ---
 

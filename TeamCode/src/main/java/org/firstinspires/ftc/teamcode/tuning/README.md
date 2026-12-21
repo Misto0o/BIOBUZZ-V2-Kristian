@@ -44,6 +44,7 @@ the robot's Wi-Fi during a match (rule R704.C).
 | Tune the black-and-white floor camera | **Tune: V2 Camera** | `V2CameraTuning.java` |
 | Measure how much the odometry drifts | **Tune: V2 Drift Logger** | `V2DriftLogger.java` |
 | Try field-centric driving (just to compare) | **Tune: V2 Field Centric** | `V2FieldCentricTest.java` |
+| Drive and run intake + transfer + gate + wedge together (no flywheels) | **Tune: V2 Full Robot Test** | `V2FullRobotTest.java` |
 
 **Build day order:** Config Check → Pinpoint Check → Mechanism Test (flywheel hand-spin
 check) → Drive Test → Mechanism Test (the rest). The full order, with every value to
@@ -88,6 +89,30 @@ hood limits, motor directions and the transfer's low power. For the flywheel you
 
 **Tune: V2 Lower Mechanisms.** A quick hand test: hold bumpers for the intake,
 triggers for the transfer, and Dpad up/down to step the wedge. Nothing else.
+
+**Tune: V2 Full Robot Test.** Drive the robot and run the intake, transfer, gate and wedge
+together on the field, **without the flywheels**. It uses the real robot classes (the same
+intake/transfer/gate controller and interlock as V2 TeleOp), so it never opens the gate or runs
+the transfer any other way. No Dashboard. Nothing moves in Init; the gate goes to closed on the
+first loop after Start.
+
+| Button (gamepad 1) | What it does |
+|---|---|
+| Left stick | Drive / strafe (robot-centric) |
+| Right stick X | Turn |
+| Right bumper (hold) | Full drive speed (otherwise capped at `DRIVE_SPEED_CAP` = 0.5) |
+| Right trigger (hold) | INTAKE: intake full, transfer at `INTAKE_TRANSFER_POWER`, gate closed. Release = stop |
+| Left bumper (hold) | SHOOT: gate closed (transfer stays stopped, or LOW after a shot) |
+| Left bumper + Cross (hold) | FIRE (the controller's fire override): gate open **and** transfer full in the same loop. Release Cross = gate closed, transfer back to LOW |
+| Dpad up | Wedge to **DOWN** (deployed) |
+| Dpad down | Wedge to **UP** (stowed / raised for the start) |
+| Share (Back) | **Safety stop** on/off: every motor 0, gate closed, drive 0, wedge frozen |
+
+With the gate open position unset (NaN, today) firing stays blocked and the screen says
+`FIRING BLOCKED: set gate open position`. With the wedge positions unset the wedge never moves
+and the screen says `WEDGE POSITIONS NOT SET (use Tune: V2 Wedge)`. "Full" transfer is
+`TransferMotor.POWER`: NaN today, so it sends 0 until that is set. Run it **after** setting the
+gate open position and `INTAKE_TRANSFER_POWER` (Mechanism Test, SEQUENCE).
 
 **Tune: V2 Exit Sensor Setup.** Run it once per exit sensor. The sensor is plugged
 into an **I2C port** for this. Hold a ball in front, read the distance, set the

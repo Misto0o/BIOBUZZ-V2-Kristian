@@ -560,6 +560,16 @@ is never above LOW unless the gate is commanded open in that loop (one interlock
 4. [ ] In V2TeleOp: SHOOT, Square with READY (or ✕) fires; release closes the gate. Telemetry
        `Fire condition / gate / transfer` matches.
 
+**Whole-robot check without flywheels: Tune: V2 Full Robot Test** (`tuning/V2FullRobotTest`, TUNING
+ONLY, no Dashboard, NOT verified on hardware). **Order:** set gate `OPEN_POS` (step 2), tune
+`INTAKE_TRANSFER_POWER` (step 3), then run this test. Drive with the sticks (capped 0.5, hold RB
+= full); hold RT = intake; hold LB = SHOOT, LB + ✕ = fire (gate open + transfer FULL through the
+real controller); Dpad up = wedge DOWN (deployed), Dpad down = wedge UP (stowed); Share (Back) =
+safety stop on/off. Full control list: `tuning/README.md`.
+- [ ] Nothing moves in INIT; the gate goes closed on the first loop after Start.
+- [ ] Driving still works with any mechanism unplugged.
+- [ ] With `OPEN_POS` NaN the screen says `FIRING BLOCKED: set gate open position` and the gate stays closed.
+
 ### B.5 Wedge (`robot/Intake.java`)
 Config names: `wedgeLeft`, `wedgeRight`.
 
