@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import org.firstinspires.ftc.teamcode.tuning.V2FullRobotTest.TestState;
 import org.junit.Test;
 
 import java.io.File;
@@ -27,9 +28,13 @@ import java.util.regex.Pattern;
  * - the gate and the transfer are commanded ONLY through the controller output (apply) or the
  *   zero-power stop(): no setPower / setPosition / setDir / Gate command / GateCommand.OPEN, no raw
  *   hardwareMap.get (wrappers only, so no new config names);
- * - fire = the real controller's fire override, powers from the TransferMotor constants;
- * - drive is guarded and runs before the mechanisms, which are each guarded;
- * - every gamepad control the code reads is in the on-screen LEGEND.
+ * - fire = the real controller rule (fire button AND shooter ready), where "ready" is the FAKE rev
+ *   timer; no fire override; powers from the TransferMotor constants;
+ * - Circle (IDLE) uses only the existing zero-power calls; the gate stays on the controller output;
+ * - drive is guarded, full range (no speed limiter), runs before the mechanisms and does not depend
+ *   on the button state;
+ * - every gamepad control the code reads is in the on-screen LEGEND, and the removed ones are gone.
+ * Plus PURE unit tests of the nested button state machine V2FullRobotTest.ShootTestLogic.
  */
 public class FullRobotTestSourceTest {
 
@@ -92,6 +97,8 @@ public class FullRobotTestSourceTest {
         for (String method : new String[]{"init", "init_loop"}) {
             Matcher m = INIT_MOTION.matcher(FieldCentricAndLowerMechSourceTest.methodBody(c, method));
             if (m.find()) fail(method + "() commands motion or runs a loop step (G403): " + m.group());
+            assertFalse(method + "() must not update the button state machine",
+                    FieldCentricAndLowerMechSourceTest.methodBody(c, method).contains("logic.update("));
         }
     }
 
@@ -110,15 +117,36 @@ public class FullRobotTestSourceTest {
     }
 
     @Test
-    public void fireIsTheRealControllerOverride() throws IOException {
+    public void fireIsTheRealControllerRule() throws IOException {
         String c = code();
         assertTrue(c.contains("itcOut = itc.update(in)"));
-        assertTrue(c.contains("in.fireOverride = run && lb && gamepad1.cross"));
+        assertTrue("the real rule needs ready", c.contains("c.requireShooterReady = true;"));
+        assertFalse("requireShooterReady must not be turned off", c.contains("requireShooterReady = false"));
+        assertTrue("ready = the fake rev finished", c.contains("in.shooterReady = logic.isRevDone();"));
+        assertTrue("fire button = Square held once READY", c.contains("in.feed = state == TestState.FIRING;"));
+        assertFalse("no fire override: the rule (fire AND ready) opens the gate", c.contains("fireOverride"));
+        assertFalse("emptyDebounceSec unset keeps the manual (fire button) path: no automatic firing",
+                c.contains("emptyDebounceSec"));
+        assertFalse("no gate open delay override", c.contains("gateOpenDelaySec"));
         assertTrue(c.contains("in.gateConfigured = gateOk && Gate.INSTANCE.isConfigured()"));
         assertTrue(c.contains("c.transferFullPower = TransferMotor.POWER"));
         assertTrue(c.contains("c.transferLowPower = TransferMotor.INTAKE_TRANSFER_POWER"));
         assertTrue(c.contains("c.digitalCounter = BallSensors.counterConfig()"));
-        assertTrue("SHOOT only while LB is held", c.contains("in.mode = run && lb ? RobotMode.SHOOT : RobotMode.INTAKE"));
+        assertTrue("SHOOT only in the shoot states", c.contains("in.mode = logic.isShootMode() ? RobotMode.SHOOT : RobotMode.INTAKE"));
+        assertTrue("latched intake", c.contains("in.manualIntake = run;"));
+    }
+
+    @Test
+    public void circleKillUsesTheExistingZeroPowerCalls() throws IOException {
+        String i = body(code(), "intakeStep");
+        assertTrue(i.contains("boolean run = state != TestState.IDLE;"));
+        Matcher m = Pattern.compile("\\}\\s*else\\s*\\{(.*?)\\}\\s*if \\(gateOk\\) Gate\\.INSTANCE\\.apply\\(itcOut\\);",
+                Pattern.DOTALL).matcher(i);
+        assertTrue("IDLE branch followed by the controller gate command", m.find());
+        String idle = m.group(1);
+        assertTrue(idle.contains("if (intakeOk) Intake.INSTANCE.idle();"));
+        assertTrue(idle.contains("if (transferOk) TransferMotor.INSTANCE.stop();"));
+        assertFalse("IDLE sends nothing else", Pattern.compile("\\.(on|reverse|apply)\\s*\\(").matcher(idle).find());
     }
 
     @Test
@@ -135,7 +163,9 @@ public class FullRobotTestSourceTest {
         assertTrue(Pattern.compile("try\\s*\\{\\s*Drivetrain\\.getInstance\\(\\)\\.drive\\(").matcher(d).find());
         assertTrue("robot-centric through the existing helper", d.contains("FieldCentricMath.robotCentricCommand("));
         assertFalse("robot-centric only", c.contains("fieldCentricCommand"));
-        assertTrue("safety stop zeroes the drive", d.contains("stopped ? new double[]{0.0, 0.0, 0.0}"));
+        assertTrue("full stick range", d.contains("FULL_STICK_SCALE)"));
+        assertFalse("drive independent of the button state", d.contains("state") || d.contains("logic") || d.contains("stopped"));
+        assertTrue("drive before the state machine", loop.indexOf("driveStep()") < loop.indexOf("logic.update("));
     }
 
     @Test
@@ -156,7 +186,40 @@ public class FullRobotTestSourceTest {
         assertTrue(show.contains("telemetry.addLine(FIRING_BLOCKED)"));
         assertTrue(show.contains("telemetry.addLine(WEDGE_NOT_SET)"));
         assertTrue(show.contains("for (String line : LEGEND) telemetry.addLine(line)"));
-        assertTrue("default speed cap is a safe small value", V2FullRobotTest.DRIVE_SPEED_CAP > 0 && V2FullRobotTest.DRIVE_SPEED_CAP <= 0.5);
+        assertTrue(V2FullRobotTest.TRANSFER_FULL_NOT_SET.contains("TransferMotor.POWER"));
+        assertTrue(V2FullRobotTest.TRANSFER_FULL_NOT_SET.contains("0 while firing"));
+        assertTrue(show.contains("if (!TransferMotor.isPowerSet()) telemetry.addLine(TRANSFER_FULL_NOT_SET)"));
+    }
+
+    @Test
+    public void noSpeedLimiter() throws IOException {
+        String c = code();
+        assertEquals(1.0, V2FullRobotTest.FULL_STICK_SCALE, 0.0);
+        assertFalse(c.contains("DRIVE_SPEED_CAP"));
+        assertFalse(c.contains("DRIVE_SPEED_FULL"));
+        assertFalse(c.contains("driveScale"));
+    }
+
+    @Test
+    public void fakeRevConstant() throws IOException {
+        assertEquals(2.0, V2FullRobotTest.FAKE_REV_SECONDS, 0.0);
+        assertTrue(code().contains("new ShootTestLogic(FAKE_REV_SECONDS)"));
+        assertTrue("legend shows the rev time", String.join("\n", V2FullRobotTest.LEGEND).contains("fake rev"));
+    }
+
+    @Test
+    public void removedButtonsAreGone() throws IOException {
+        String c = code();
+        String legend = String.join("\n", V2FullRobotTest.LEGEND);
+        for (String f : new String[]{"right_trigger", "left_trigger", "left_bumper", "right_bumper", "cross", "back",
+                "share", "options", "dpad_left", "dpad_right"}) {
+            assertFalse("gamepad1." + f + " must not be read", Pattern.compile("\\bgamepad1\\." + f + "\\b").matcher(c).find());
+        }
+        assertFalse(c.contains("gamepad2"));
+        for (String word : new String[]{"Right trigger", "Left bumper", "Right bumper", "Cross", "Share", "Back", "SAFETY STOP"}) {
+            assertFalse("legend still mentions " + word, legend.contains(word));
+        }
+        assertEquals("one legend line per control group", 5, V2FullRobotTest.LEGEND.length);
     }
 
     @Test
@@ -165,13 +228,11 @@ public class FullRobotTestSourceTest {
         legendFor.put("left_stick_y", "Left stick");
         legendFor.put("left_stick_x", "Left stick");
         legendFor.put("right_stick_x", "Right stick X");
-        legendFor.put("right_bumper", "Right bumper");
-        legendFor.put("right_trigger", "Right trigger");
-        legendFor.put("left_bumper", "Left bumper");
-        legendFor.put("cross", "Cross");
+        legendFor.put("triangle", "Triangle");
+        legendFor.put("circle", "Circle");
+        legendFor.put("square", "Square");
         legendFor.put("dpad_up", "Dpad up");
         legendFor.put("dpad_down", "Dpad down");
-        legendFor.put("back", "Share (Back)");
         String legend = String.join("\n", V2FullRobotTest.LEGEND);
         Matcher m = GAMEPAD_FIELD.matcher(code());
         Set<String> seen = new HashSet<>();
@@ -202,6 +263,164 @@ public class FullRobotTestSourceTest {
             return;
         }
         fail("assertOnlyCalls must reject an unlisted call");
+    }
+
+    // ── PURE unit tests of the button state machine (V2FullRobotTest.ShootTestLogic) ──
+
+    private static final double REV = V2FullRobotTest.FAKE_REV_SECONDS;
+
+    private static V2FullRobotTest.ShootTestLogic logic() {
+        return new V2FullRobotTest.ShootTestLogic(REV);
+    }
+
+    // update(now, trianglePress, circlePress, squarePress, squareHeld)
+    private static TestState none(V2FullRobotTest.ShootTestLogic l, double t) { return l.update(t, false, false, false, false); }
+    private static TestState triangle(V2FullRobotTest.ShootTestLogic l, double t) { return l.update(t, true, false, false, false); }
+    private static TestState circle(V2FullRobotTest.ShootTestLogic l, double t) { return l.update(t, false, true, false, false); }
+    private static TestState squarePress(V2FullRobotTest.ShootTestLogic l, double t) { return l.update(t, false, false, true, true); }
+    private static TestState squareHold(V2FullRobotTest.ShootTestLogic l, double t) { return l.update(t, false, false, false, true); }
+
+    /** A logic in READY: Square at t=0, rev done at t=REV. */
+    private static V2FullRobotTest.ShootTestLogic ready() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        squarePress(l, 0.0);
+        assertEquals(TestState.READY, none(l, REV));
+        return l;
+    }
+
+    @Test
+    public void startsIdleAndNothingChangesWithoutButtons() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        assertEquals(TestState.IDLE, l.getState());
+        assertEquals(TestState.IDLE, none(l, 10.0));
+        assertFalse(l.isShootMode());
+        assertFalse(l.isRevDone());
+    }
+
+    @Test
+    public void idleToIntakeAndIntakeIsLatched() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        assertEquals(TestState.INTAKE, triangle(l, 0.0));
+        assertEquals("stays on after release", TestState.INTAKE, none(l, 5.0));
+        assertEquals(TestState.INTAKE, triangle(l, 6.0));
+        assertFalse(l.isShootMode());
+    }
+
+    @Test
+    public void intakeToRevvingOnSquareThenReadyAfterTheTimer() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        triangle(l, 0.0);
+        assertEquals(TestState.REVVING, squarePress(l, 1.0));
+        assertTrue(l.isShootMode());
+        assertFalse("not ready while revving", l.isRevDone());
+        assertEquals(REV, l.revRemainingSec(1.0), 1e-9);
+        assertEquals(TestState.REVVING, none(l, 1.0 + REV - 0.01));
+        assertEquals(0.01, l.revRemainingSec(1.0 + REV - 0.01), 1e-9);
+        assertEquals(TestState.READY, none(l, 1.0 + REV));
+        assertTrue(l.isRevDone());
+        assertTrue(Double.isNaN(l.revRemainingSec(1.0 + REV)));
+    }
+
+    @Test
+    public void idleToRevvingOnSquare() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        assertEquals(TestState.REVVING, squarePress(l, 0.0));
+    }
+
+    @Test
+    public void squareIgnoredWhileRevving() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        squarePress(l, 0.0);
+        none(l, 0.5);
+        assertEquals("a new press does not restart or skip the timer", TestState.REVVING, squarePress(l, 1.0));
+        assertEquals("timer still counts from the first press", TestState.READY, none(l, REV));
+    }
+
+    @Test
+    public void squareHeldSinceRevvingDoesNotFire() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        squarePress(l, 0.0);
+        assertEquals(TestState.REVVING, squareHold(l, 1.0));
+        assertEquals("held through the timer = READY, not FIRING", TestState.READY, squareHold(l, REV));
+        assertEquals(TestState.READY, squareHold(l, REV + 1.0));
+        none(l, REV + 1.1);
+        assertEquals("a new press fires", TestState.FIRING, squarePress(l, REV + 1.2));
+    }
+
+    @Test
+    public void readyToFiringWhileHeldAndBackToReadyOnRelease() {
+        V2FullRobotTest.ShootTestLogic l = ready();
+        assertEquals(TestState.FIRING, squarePress(l, 3.0));
+        assertTrue(l.isRevDone());
+        assertEquals(TestState.FIRING, squareHold(l, 3.5));
+        assertEquals(TestState.FIRING, squareHold(l, 9.0));
+        assertEquals("release = READY, shoot mode stays on", TestState.READY, none(l, 9.1));
+        assertTrue(l.isShootMode());
+        assertEquals("fire again", TestState.FIRING, squarePress(l, 9.5));
+    }
+
+    @Test
+    public void circleFromEveryStateGoesIdle() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        assertEquals("IDLE", TestState.IDLE, circle(l, 0.0));
+        triangle(l, 0.0);
+        assertEquals("INTAKE", TestState.IDLE, circle(l, 0.1));
+        squarePress(l, 1.0);
+        assertEquals("REVVING", TestState.IDLE, circle(l, 1.5));
+        l = ready();
+        assertEquals("READY", TestState.IDLE, circle(l, 5.0));
+        l = ready();
+        squarePress(l, 5.0);
+        assertEquals(TestState.FIRING, l.getState());
+        assertEquals("FIRING (Square still held)", TestState.IDLE, l.update(5.1, false, true, false, true));
+        assertFalse(l.isShootMode());
+        assertFalse(l.isRevDone());
+        assertEquals("stays IDLE with Square still held", TestState.IDLE, squareHold(l, 6.0));
+    }
+
+    @Test
+    public void circleCancelsTheFakeRev() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        squarePress(l, 0.0);
+        circle(l, 1.0);
+        assertEquals("a new Square starts a full new rev", TestState.REVVING, squarePress(l, 1.5));
+        assertEquals(TestState.REVVING, none(l, REV + 0.1));
+        assertEquals(TestState.READY, none(l, 1.5 + REV));
+    }
+
+    @Test
+    public void circleWinsOverTriangleAndSquareInTheSameLoop() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        triangle(l, 0.0);
+        assertEquals(TestState.IDLE, l.update(1.0, true, true, true, true));
+    }
+
+    @Test
+    public void triangleFromShootStatesGoesToIntake() {
+        V2FullRobotTest.ShootTestLogic l = logic();
+        squarePress(l, 0.0);
+        assertEquals("REVVING", TestState.INTAKE, triangle(l, 0.5));
+        assertFalse(l.isShootMode());
+        l = ready();
+        assertEquals("READY", TestState.INTAKE, triangle(l, 5.0));
+        l = ready();
+        squarePress(l, 5.0);
+        assertEquals("FIRING", TestState.INTAKE, l.update(5.1, true, false, false, true));
+        assertFalse(l.isRevDone());
+    }
+
+    @Test
+    public void invalidRevTimeNeverGetsReady() {
+        for (double bad : new double[]{Double.NaN, Double.POSITIVE_INFINITY, -1.0}) {
+            V2FullRobotTest.ShootTestLogic l = new V2FullRobotTest.ShootTestLogic(bad);
+            assertFalse(l.validRev());
+            squarePress(l, 0.0);
+            assertEquals("rev " + bad, TestState.REVVING, none(l, 1e6));
+            assertTrue(Double.isNaN(l.revRemainingSec(1.0)));
+        }
+        V2FullRobotTest.ShootTestLogic l = logic();
+        squarePress(l, Double.NaN);
+        assertEquals("unusable time = never READY", TestState.REVVING, none(l, 100.0));
     }
 
     private static void assertOnlyCalls(String c, String receiver, Set<String> allowed) {

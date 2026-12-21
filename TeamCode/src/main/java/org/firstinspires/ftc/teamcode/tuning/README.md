@@ -94,24 +94,30 @@ triggers for the transfer, and Dpad up/down to step the wedge. Nothing else.
 together on the field, **without the flywheels**. It uses the real robot classes (the same
 intake/transfer/gate controller and interlock as V2 TeleOp), so it never opens the gate or runs
 the transfer any other way. No Dashboard. Nothing moves in Init; the gate goes to closed on the
-first loop after Start.
+first loop after Start. The flywheels never run: a **fake rev** timer (`FAKE_REV_SECONDS` = 2.0)
+stands in for "flywheels at speed", and it feeds the same controller input V2 TeleOp uses, so the
+real rule (fire button **and** ready) opens the gate. Screen states: IDLE / INTAKE / REVVING /
+READY / FIRING.
 
 | Button (gamepad 1) | What it does |
 |---|---|
-| Left stick | Drive / strafe (robot-centric) |
-| Right stick X | Turn |
-| Right bumper (hold) | Full drive speed (otherwise capped at `DRIVE_SPEED_CAP` = 0.5) |
-| Right trigger (hold) | INTAKE: intake full, transfer at `INTAKE_TRANSFER_POWER`, gate closed. Release = stop |
-| Left bumper (hold) | SHOOT: gate closed (transfer stays stopped, or LOW after a shot) |
-| Left bumper + Cross (hold) | FIRE (the controller's fire override): gate open **and** transfer full in the same loop. Release Cross = gate closed, transfer back to LOW |
+| Left stick | Drive / strafe (robot-centric, full speed, no limiter). Works at all times after Start |
+| Right stick X | Turn (full speed) |
+| Triangle | INTAKE **on and stays on** until Circle: intake full, transfer at `INTAKE_TRANSFER_POWER`, gate closed. From a shoot state it leaves SHOOT and goes back to INTAKE |
+| Circle | **KILL**: intake 0, transfer 0, gate closed, shoot mode off, fake rev cancelled, IDLE. Driving still works |
+| Square (1st press) | SHOOT mode, gate closed, fake rev starts: REVVING for `FAKE_REV_SECONDS`, then READY. Presses while REVVING are ignored |
+| Square (press and hold, in READY) | FIRE: gate open **and** transfer full in the same loop, intake full. Release = gate closed, transfer back to LOW, READY again (a Square held since REVVING does not fire: press again) |
 | Dpad up | Wedge to **DOWN** (deployed) |
 | Dpad down | Wedge to **UP** (stowed / raised for the start) |
-| Share (Back) | **Safety stop** on/off: every motor 0, gate closed, drive 0, wedge frozen |
+
+No other button does anything. In REVVING and READY the intake keeps running; the transfer is
+stopped until the first shot of that SHOOT session and at LOW after it (the controller's rule).
 
 With the gate open position unset (NaN, today) firing stays blocked and the screen says
 `FIRING BLOCKED: set gate open position`. With the wedge positions unset the wedge never moves
 and the screen says `WEDGE POSITIONS NOT SET (use Tune: V2 Wedge)`. "Full" transfer is
-`TransferMotor.POWER`: NaN today, so it sends 0 until that is set. Run it **after** setting the
+`TransferMotor.POWER`: NaN today, so it sends 0 while firing until that is set (the screen says
+`FULL TRANSFER POWER NOT SET`). Run it **after** setting the
 gate open position and `INTAKE_TRANSFER_POWER` (Mechanism Test, SEQUENCE).
 
 **Tune: V2 Exit Sensor Setup.** Run it once per exit sensor. The sensor is plugged
