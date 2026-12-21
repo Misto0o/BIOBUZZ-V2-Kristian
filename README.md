@@ -290,8 +290,8 @@ Nothing in this repo has been tested on the V2 robot yet.
   UNKNOWN) and a position per servo. `Intake.Wedge` has the 2 mirrored servos,
   `wedgeLeft` / `wedgeRight` (names UNVERIFIED, no command in init). In `V2TeleOp`,
   **Dpad right** toggles it in both modes. Nothing is sent until the first press,
-  which goes to `FIRST_PRESS_STATE` (DOWN = deployed, UNVERIFIED). All four
-  positions are NaN, so telemetry shows `WEDGE POSITIONS UNSET`. Tuning: **Tune:
+  which goes to `FIRST_PRESS_STATE` (DOWN = deployed, UNVERIFIED). UP / DOWN were
+  measured on the robot 12/20 (raw: left 0.200 / 0.700, right 0.600 / 0.100; re-measure after a servo or horn change). Tuning: **Tune:
   V2 Wedge** (`tuning/`), with the servos treated as linked. There is no feedback:
   the state is assumed from the last command, and an Autonomous that deploys the
   wedge must hand its state to TeleOp (Autonomous stage). Servo count: **6 of 8** (R503: turret 2, gate, hood, wedge 2).

@@ -861,7 +861,7 @@ Controls (gamepad 1, after Start):
 - Hold **RT** = transfer forward, hold **LT** = transfer reverse.
 - **Dpad up / down** = both wedge servos ± `SERVO_STEP` (one step per press, position on telemetry).
 - **Dpad left / right** = wedge to the **saved** UP / DOWN positions in `Intake.Wedge` (checked with
-  `WedgeLogic.outputFor`), only if saved; all four are NaN today, so nothing is sent.
+  `WedgeLogic.outputFor`), only if saved (all four measured on the robot 12/20).
 
 What to check: each motor runs only while its button is held and stops on release; + moves balls
 in / toward the shooter (else note it, see `BUILD_DAY_CHECKLIST.md` B.2 / B.3); the wedge moves a

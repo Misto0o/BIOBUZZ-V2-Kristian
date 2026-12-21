@@ -151,8 +151,13 @@ until its numbers are filled in. Today:
 | Gate | It closes on Start, but its open position isn't set, so **firing is blocked** |
 | Flywheel | Speed table is empty, and its safety numbers aren't set |
 | Hood | Its min and max positions aren't set |
-| Wedge | Its up and down positions aren't set |
 | Intake motor | **This one works**: it runs while you hold a trigger |
+
+**Wedge: positions set.** UP / DOWN were measured on the robot 12/20 (raw servo values, both servos FORWARD):
+`wedgeLeft` UP 0.200, DOWN 0.700; `wedgeRight` UP 0.600, DOWN 0.100. UP = stowed (inside the
+starting size), DOWN = deployed. `RIGHT_DIRECTION` is REVERSE, so `RIGHT_UP` / `RIGHT_DOWN` hold
+1 − raw (0.400 / 0.900); `WedgeTest` checks the servos receive the measured raw values.
+**A servo or horn change means they must be re-measured.** Still nothing is sent before Start.
 
 Each tuning OpMode in [`tuning/`](../tuning/README.md) measures some of these numbers.
 

@@ -19,7 +19,7 @@ one copy, which you get through a static field or method instead of `new`.
 | `Shooter.ShooterHardware.Flywheel` | `Flywheel.INSTANCE` | **V2 flywheel (2 motors).** Compiles; **NOT verified on hardware.** Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `Shooter.ShooterHardware.Hood` | `Hood.INSTANCE` | **V2 hood servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (limits are NaN). Used by `teleop/V2TeleOp` and `tuning/V2ShooterDataCollection`. |
 | `Intake.IntakeHardware.Gate` | `Gate.INSTANCE` | **V2 ball gate servo.** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp`. |
-| `Intake.Wedge` | `Wedge.INSTANCE` | **V2 flower wedge (2 servos, mirrored).** Compiles; **NOT verified on hardware.** Sends nothing yet (positions are NaN). Used by `teleop/V2TeleOp` and `tuning/V2WedgeTuning`. |
+| `Intake.Wedge` | `Wedge.INSTANCE` | **V2 flower wedge (2 servos, mirrored).** Compiles; **NOT verified on hardware.** UP / DOWN measured on the robot 12/20; nothing sent before the first command after Start. Used by `teleop/V2TeleOp` and `tuning/V2WedgeTuning`. |
 | `Leds.PrismLeds` | `new PrismLeds()` (**not** a singleton) | **Status LEDs (goBILDA Prism, I2C).** Compiles; tested with the real vendor driver on a fake I2C client; **NOT verified on hardware.** Used by `teleop/V2TeleOp` (optional) and `tuning/V2LedTuning`. |
 
 ## File layout (Run 2: one file per mechanism)
@@ -1438,8 +1438,8 @@ mech team says otherwise.
 |---|---|---|
 | `LEFT_NAME`, `RIGHT_NAME` | `wedgeLeft`, `wedgeRight` (`Servo`) | UNVERIFIED placeholders |
 | `LEFT_DIRECTION`, `RIGHT_DIRECTION` | FORWARD, REVERSE | Mirrored. UNVERIFIED |
-| `LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`, `RIGHT_DOWN` | **NaN** | Logical positions 0–1 (after the direction). **Any NaN for a state = nothing sent for that state.** Find them with **Tune: V2 Wedge**. |
-| `FIRST_PRESS_STATE` | `DOWN` (deployed) | The first press after Start goes here. UNVERIFIED: assumes the wedge starts raised to fit R102. |
+| `LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`, `RIGHT_DOWN` | **0.200, 0.700, 0.400, 0.900** | Logical positions 0–1 (after the direction), measured on the robot 12/20 as raw values (both FORWARD): left UP 0.200 / DOWN 0.700, right UP 0.600 / DOWN 0.100. RIGHT is REVERSE and the SDK sends 1 − position, so its constants are 1 − raw. **Any NaN for a state = nothing sent for that state.** A servo or horn change means re-measuring. |
+| `FIRST_PRESS_STATE` | `DOWN` (deployed) | The first press after Start goes here. The wedge starts UP (stowed, inside the starting size, R102; team 12/20). |
 
 - `init(HardwareMap)`: gets **both** servos and sets their directions. It sends
   **no position** (G403) and **throws** if either servo is missing (callers use
@@ -1496,7 +1496,7 @@ from the last command**. TeleOp starts `UNKNOWN` and sends nothing until the
 first press. An **Autonomous that deploys the wedge** must hand its state to
 TeleOp later (Autonomous stage); until then TeleOp still starts `UNKNOWN`.
 
-Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the placeholders.
+Tests: `WedgeLogicTest`, and `robot/WedgeTest` for the constants and the raw values each servo receives (through `Wedge.init` / `command` and the SDK's `ServoImpl`).
 
 ---
 

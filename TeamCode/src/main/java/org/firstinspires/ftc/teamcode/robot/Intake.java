@@ -1225,7 +1225,9 @@ public class Intake {
          * TeleOp, and nothing is sent until the first toggle after Start.
          *
          * Positions are LOGICAL servo positions (0-1) after each servo's direction is applied (the
-         * hardware wrapper mirrors one servo with REVERSE), so LEFT_x and RIGHT_x should be close.
+         * hardware wrapper mirrors one servo with REVERSE), so LEFT and RIGHT move the same way for
+         * the same change (measured 12/20: both +0.500 from UP to DOWN; a horn offset can make the
+         * values themselves differ).
          */
         public static final class WedgeLogic {
 
@@ -1779,7 +1781,8 @@ public class Intake {
      *
      * - init() sends NO position (G403). It throws if either servo is missing; callers wrap it in
      *   try/catch. Both servos or neither: one side alone could twist or stall the mechanism.
-     * - All positions are NaN until tuned ("Tune: V2 Wedge"), so nothing is ever sent yet.
+     * - UP / DOWN positions measured on the robot 12/20 (see the constants). Nothing is sent until
+     *   the first command after Start; a NaN position would still mean "send nothing".
      * - No feedback: the state is assumed from the last command (see Intake.IntakeLogic.WedgeLogic).
      * - TREATED AS LINKED (both servos move one part) until the mech team says otherwise.
      */
@@ -1792,15 +1795,21 @@ public class Intake {
         public static final Servo.Direction LEFT_DIRECTION = Servo.Direction.FORWARD;
         public static final Servo.Direction RIGHT_DIRECTION = Servo.Direction.REVERSE;
 
-        // ── Logical positions 0-1, after DIRECTION (UNVERIFIED; NaN = unset = send nothing) ──
-        public static final double LEFT_UP = Double.NaN;
-        public static final double LEFT_DOWN = Double.NaN;
-        public static final double RIGHT_UP = Double.NaN;
-        public static final double RIGHT_DOWN = Double.NaN;
+        // ── Logical positions 0-1, after DIRECTION (NaN = unset = send nothing) ──
+        // MEASURED on the robot 12/20 as RAW servo values (bare test OpMode, both servos FORWARD):
+        //   wedgeLeft  UP 0.200, DOWN 0.700      wedgeRight UP 0.600, DOWN 0.100
+        // UP = stowed (inside the starting size), DOWN = deployed.
+        // LEFT is FORWARD, so logical = raw. RIGHT is REVERSE, and the SDK's ServoImpl sends
+        // 1 - logical for a REVERSE servo, so logical = 1 - raw (1 - 0.600 = 0.400, 1 - 0.100 = 0.900).
+        // A servo or horn change means these must be re-measured. Checked by WedgeTest.
+        public static final double LEFT_UP = 0.200;
+        public static final double LEFT_DOWN = 0.700;
+        public static final double RIGHT_UP = 0.400;
+        public static final double RIGHT_DOWN = 0.900;
 
         /**
-         * State the first toggle after Start goes to: DOWN = deployed. UNVERIFIED: assumes the wedge
-         * starts the match raised (UP) to fit the starting size limit (R102).
+         * State the first toggle after Start goes to: DOWN = deployed. The wedge starts the match
+         * UP (stowed, inside the starting size limit, R102; team 12/20).
          */
         public static final WedgeState FIRST_PRESS_STATE = WedgeState.DOWN;
 

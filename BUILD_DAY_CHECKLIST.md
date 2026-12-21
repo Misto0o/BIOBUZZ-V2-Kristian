@@ -273,7 +273,7 @@ webcam path (`WebcamName` + `VisionPortal`).
 - [ ] Driver Station runs **V2 TeleOp** (not a `Tune:` OpMode).
 - [ ] Driver Station **Camera Stream** not open (R704.D).
 - [ ] INIT pressed with the robot still: nothing twitches (A.0). Turret homed if needed (hold Cross in init).
-- [ ] Robot starts inside the size limit, with the wedge raised (assumption, see Wedge group).
+- [ ] Robot starts inside the size limit, with the wedge UP (stowed; UP position measured on the robot 12/20, see Wedge group).
 
 ---
 
@@ -521,7 +521,7 @@ Quick hand test for B.2, B.3 and B.5 together: **Tune: V2 Lower Mechanisms** (`t
 DELETABLE, no Dashboard). Hold RB / LB = intake fwd / rev, RT / LT = transfer fwd / rev, at
 `POWER_CAP = 0.3` (UNVERIFIED); Dpad up / down steps both wedge servos 0.01 from
 `LEFT_START_POS` / `RIGHT_START_POS` (NaN = locked: type the physical position first); Dpad left / right
-goes to the saved `Intake.Wedge` UP / DOWN only if they are saved (NaN today = nothing sent).
+goes to the saved `Intake.Wedge` UP / DOWN (saved: measured on the robot 12/20).
 - [ ] Nothing moves in INIT. Each motor runs only while held and stops on release.
 - [ ] A missing device shows `not configured, skipped`; the others still work.
 
@@ -578,8 +578,8 @@ Config names: `wedgeLeft`, `wedgeRight`.
 
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
-| `LEFT_DIRECTION`, `RIGHT_DIRECTION` | FORWARD, REVERSE (mirrored) | Both move the wedge the same way for the same logical position | **Tune: V2 Wedge** (linkage free / one horn off first) | A.0 |
-| `LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`, `RIGHT_DOWN` | NaN (nothing sent) | Positions short of the stops, sides not fighting | **Tune: V2 Wedge** (set `startPos` = physical position) | directions |
+| `LEFT_DIRECTION`, `RIGHT_DIRECTION` | FORWARD, REVERSE (mirrored) | Both move the wedge the same way for the same logical position (consistent with the 12/20 measurement: both logical +0.500 UP to DOWN) | **Tune: V2 Wedge** (linkage free / one horn off first) | A.0 |
+| `LEFT_UP`, `LEFT_DOWN`, `RIGHT_UP`, `RIGHT_DOWN` | **0.200, 0.700, 0.400, 0.900** (logical), measured on the robot 12/20 | Raw servo values measured with both servos FORWARD: left UP 0.200 / DOWN 0.700, right UP 0.600 / DOWN 0.100. RIGHT is REVERSE, so its constants are 1 − raw. **A servo or horn change means re-measuring.** [x] measured 12/20 | **Tune: V2 Lower Mechanisms** or **Tune: V2 Wedge** (set the start position = physical position) | directions |
 | Linked servos | treated as LINKED | Mech team confirms linked or independent | — (if independent, the tuning OpMode changes) | — |
 | `FIRST_PRESS_STATE` | DOWN (deployed) | The wedge starts raised to fit R102 | No tool (rules / mech check) | — |
 | TeleOp button | Dpad right (`wedgeButton()`) | The drivers agree | — | — |

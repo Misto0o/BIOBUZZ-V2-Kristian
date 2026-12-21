@@ -114,8 +114,9 @@ No other button does anything. In REVVING and READY the intake keeps running; th
 stopped until the first shot of that SHOOT session and at LOW after it (the controller's rule).
 
 With the gate open position unset (NaN, today) firing stays blocked and the screen says
-`FIRING BLOCKED: set gate open position`. With the wedge positions unset the wedge never moves
-and the screen says `WEDGE POSITIONS NOT SET (use Tune: V2 Wedge)`. "Full" transfer is
+`FIRING BLOCKED: set gate open position`. The wedge positions were measured on the robot 12/20 (left UP 0.200 / DOWN 0.700,
+right UP 0.600 / DOWN 0.100, raw servo values), so `WEDGE POSITIONS NOT SET (use Tune: V2 Wedge)`
+no longer shows; it would come back only if a position were set to NaN again. "Full" transfer is
 `TransferMotor.POWER`: NaN today, so it sends 0 while firing until that is set (the screen says
 `FULL TRANSFER POWER NOT SET`). Run it **after** setting the
 gate open position and `INTAKE_TRANSFER_POWER` (Mechanism Test, SEQUENCE).
@@ -136,7 +137,10 @@ and right limits, run the **direction test**, then tune the gains. The turret
 
 **Tune: V2 Wedge.** Type where the servos are now, step them with the Dpad, then press
 Triangle to save UP and Cross to save DOWN. Do the first try **with the linkage
-disconnected**.
+disconnected**. The UP / DOWN positions are already set (measured on the robot 12/20); use this again only
+after a servo or horn change, which means they must be re-measured. Note: its two servos share one
+base with at most ±`MAX_TRIM` (0.05) trim, but the measured left and right logical positions differ
+by 0.200, so re-measuring may be easier with **Tune: V2 Lower Mechanisms** (separate start positions).
 
 **Tune: V2 Shooter Data.** Drive to a spot, measure the distance with a tape measure,
 spin up (Right bumper), feed a ball (hold Square), and adjust the speed and hood
