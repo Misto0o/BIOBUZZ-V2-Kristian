@@ -523,6 +523,8 @@ After `OPEN_POS` and both transfer powers are set. Buttons: `teleop/README.md`. 
 - [ ] Triangle: intake on and stays on, transfer LOW, gate closed.
 - [ ] Square: REVVING, then READY. Hold Square: gate opens and transfer goes FULL. Release: gate closed, transfer LOW.
 - [ ] Circle from any state: intake and transfer stop, gate closed. Driving still works.
+- [ ] Hold Left trigger: intake and transfer reverse (transfer at 0.2), gate stays closed, screen says UNJAM. Release: back to
+      what was running. Try it while intaking, while firing and after Circle. Circle while held stops both motors.
 - [ ] Dpad up = wedge DOWN, Dpad down = wedge UP.
 - [ ] With `OPEN_POS` still NaN the screen says firing is blocked, and the gate stays closed.
 - [ ] No ball count yet = the intake does **not** stop at 4 (G407). Watch it.

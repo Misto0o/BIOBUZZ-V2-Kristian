@@ -8,7 +8,8 @@ C:\Users\cryst\StudioProjects\FTC6183-Offseason-Kristian
 
 ## Current situation
 
-- We are preprogramming: the V2 robot does not exist yet. Nothing here has run on a robot.
+- The V2 robot exists. The lower half (drive, intake, transfer, gate, wedge, ball sensors) is wired; the shooter and
+  turret are not. The wedge positions were measured on it, but this version of the code has not been run on it.
 - Hardware names, directions, limits, gains, thresholds and positions are placeholders
   marked UNVERIFIED. Never invent values; use NaN or a clearly labelled placeholder.
 - For what is built and its status, read the root README.md and the README in each folder.

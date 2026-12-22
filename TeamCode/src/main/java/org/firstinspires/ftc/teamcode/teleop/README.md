@@ -19,6 +19,7 @@
 | Right bumper | Shoot mode on / off |
 | Left bumper | Switch which CELL is up |
 | Cross (hold) | Fire override, shoot mode only |
+| Left trigger (hold) | **UNJAM**: intake reverses (full power), transfer reverses at 0.2, gate closed, nothing fires. Release = back to what was running |
 | Options | Set the position to our corner |
 | Share | Ball count to 0 |
 
@@ -27,8 +28,10 @@ During Init: Dpad up / down = BLUE / RED, hold Cross = home the turret. Nothing 
 - Without flywheels in the config, READY comes from a **fake** 2.0 s spin-up (`FAKE_REV_SECONDS`). With
   flywheels it is the real speed check.
 - Releasing Square closes the gate. A Square held since the spin-up does not fire: press it again.
-- There is **no reverse** for the intake or transfer in V2 TeleOp now. The old trigger and Circle
-  controls gave way to the lower-half controls.
+- **UNJAM** works in every state, also after Circle, and wins over Square and Cross. Shoot mode and the flywheel
+  keep going. If Square (once READY) or Cross is still held when you release it, firing starts again.
+- Circle also stops an unjam: release Left trigger and hold it again to restart. One held through Start does not count.
+- The 0.2 is `UNJAM_TRANSFER_POWER` in `Utils/Automation.java`. It works while `Transfer.POWER` is still unset.
 - `EMPTY_DEBOUNCE_SEC` must stay NaN: a number would fire without Square.
 - Screen messages in capitals say what is unset, for example `FIRING BLOCKED: set gate open position`.
 

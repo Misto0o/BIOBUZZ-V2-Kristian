@@ -87,6 +87,19 @@ public class V2TeleOpSourceTest {
     }
 
     @Test
+    public void unjamGoesThroughTheController() throws IOException {
+        String c = code(), b = SourceText.body(c, "mechanismStep");
+        assertTrue("Circle stops it", SourceText.body(c, "loop")
+                .contains("unjam = unjamHold.update(gamepad1.left_trigger > TRIGGER_PRESSED, e[1]);"));
+        assertTrue(b.contains("in.unjam = unjam;"));
+        assertTrue("also works in IDLE", b.contains("if (run || unjam) {"));
+        assertTrue("the motors only follow the controller", b.contains("else if (itcOut.intakePower < 0) Intake.INSTANCE.reverse();"));
+        assertEquals("reverse is called in one place", 1, count(c, "Intake.INSTANCE.reverse()"));
+        assertEquals("the trigger is read in one place", 1, count(c, "gamepad1.left_trigger"));
+        assertTrue("shown on the screen", SourceText.body(c, "showIntakePath").contains("Status.UNJAM"));
+    }
+
+    @Test
     public void driveIsFirstGuardedAndFullRange() throws IOException {
         String c = code(), loop = SourceText.body(c, "loop");
         assertTrue("drive is the first thing in loop()", loop.trim().startsWith("driveStep();"));
@@ -124,6 +137,7 @@ public class V2TeleOpSourceTest {
         label.put("left_bumper", "Left bumper");
         label.put("options", "Options");
         label.put("share", "Share");
+        label.put("left_trigger", "Left trigger");
         String c = code(), screen = String.join("\n", V2TeleOp.BUTTONS);
         Set<String> seen = new HashSet<>();
         Matcher m = Pattern.compile("\\bgamepad1\\.(\\w+)").matcher(c);

@@ -441,7 +441,7 @@ public class GateTransferSequenceTest {
     public void interlockHoldsForEveryInputCombination() {
         for (Config base : new Config[]{manual(), auto()}) {
             for (double low : new double[]{Double.NaN, 0.0, LOW}) {
-                for (int bits = 0; bits < (1 << 9); bits++) {
+                for (int bits = 0; bits < (1 << 10); bits++) {
                     Config cf = copy(base);
                     cf.transferLowPower = low;
                     IntakeTransferController c = new IntakeTransferController(cf);
@@ -464,7 +464,7 @@ public class GateTransferSequenceTest {
             cf.transferStartDelaySec = 0.03;
             IntakeTransferController c = new IntakeTransferController(cf);
             for (int k = 0; k < 20000; k++) {
-                Inputs x = inputsFor(r.nextInt(1 << 9));
+                Inputs x = inputsFor(r.nextInt(1 << 10));
                 x.sensor1DistIn = r.nextBoolean() ? BALL : NO_BALL;
                 x.sensor2DistIn = r.nextInt(4) == 0 ? NO_BALL : BALL;
                 Output o = step(c, x);
@@ -483,6 +483,7 @@ public class GateTransferSequenceTest {
         x.intakeReverse = (bits & 64) != 0;
         x.transferReverse = (bits & 128) != 0;
         x.sensor2DistIn = (bits & 256) != 0 ? BALL : NO_BALL;
+        x.unjam = (bits & 512) != 0;
         return x;
     }
 

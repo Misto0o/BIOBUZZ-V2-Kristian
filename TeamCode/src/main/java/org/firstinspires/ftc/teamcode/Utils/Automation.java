@@ -413,11 +413,17 @@ public final class Automation {
      * - INTAKE: gate closed, transfer LOW.
      * - SHOOT and firing: gate open and transfer FULL in the same loop.
      * - SHOOT, not firing: gate closed, transfer stopped (LOW after a shot).
+     * - Unjam held (either mode): gate closed, intake and transfer reversed, nothing fires.
      * Firing = override held, or (Square + READY + gate delay). With EMPTY debounce set it fires without Square.
      * The caller must use Output.requestedMode as its mode for the next loop.
      */
     public static final class IntakeTransferController {
+        /** Transfer reverse power while unjamming, 0..1. From the team, UNVERIFIED. Used even while the other powers are unset. */
+        public static final double UNJAM_TRANSFER_POWER = 0.2;
+
         public enum Status {
+            /** Unjam held: intake and transfer reversed, gate closed. */
+            UNJAM,
             /** Reverse held. The gate still follows the fire condition. */
             MANUAL_REVERSE,
             SENSOR_UNCONFIGURED,
@@ -435,7 +441,7 @@ public final class Automation {
         }
 
         public enum TransferLevel {
-            /** Unjam; never limited. */
+            /** Not limited by the gate. Unjam uses UNJAM_TRANSFER_POWER. */
             REVERSE,
             STOP,
             /** Allowed with the gate closed. */
@@ -481,6 +487,8 @@ public final class Automation {
             public boolean manualIntake = false;
             public boolean intakeReverse = false;
             public boolean transferReverse = false;
+            /** Reverses both and keeps the gate closed. Wins over every other input. */
+            public boolean unjam = false;
             public boolean feed = false;
             /** Fires in SHOOT without waiting for READY or the delays. Still needs a gate that can open. */
             public boolean fireOverride = false;
@@ -625,10 +633,11 @@ public final class Automation {
 
         /** The one counting step per loop. Exits count only while the gate is open. */
         private void stepCounter(Inputs in, double now, RobotMode mode, GateCommand gate) {
-            boolean reverse = in.intakeReverse || in.transferReverse;
+            boolean intakeReverse = in.intakeReverse || in.unjam;
+            boolean reverse = intakeReverse || in.transferReverse;
             if (ballCounter != null) {
                 boolean exitEnabled = mode == RobotMode.SHOOT && gate == GateCommand.OPEN;
-                ballCounter.update(now, in.digital, in.intakeReverse, in.transferReverse && !in.intakeReverse,
+                ballCounter.update(now, in.digital, intakeReverse, in.transferReverse && !intakeReverse,
                         exitEnabled);
                 entryOk = ballCounter.isCountAvailable();
                 topValid = ballCounter.isAnyExitAvailable();
@@ -636,7 +645,7 @@ public final class Automation {
                 return;
             }
             entryOk = counter.isConfigured() && isFinite(t1) && isFinite(in.sensor1DistIn);
-            if (reverse ? in.intakeReverse && entryOk : entryOk) {
+            if (reverse ? intakeReverse && entryOk : entryOk) {
                 if (reverse) counter.updateReverse(in.sensor1DistIn <= t1, now);
                 else         counter.update(in.sensor1DistIn <= t1, now);
             } else {
@@ -677,13 +686,21 @@ public final class Automation {
             boolean readyOk = !requireShooterReady || in.shooterReady;
             boolean override = mode == RobotMode.SHOOT && in.fireOverride;
             // Reverse wins for the motors but does not change the gate.
-            boolean fire = mode == RobotMode.SHOOT
+            boolean fire = mode == RobotMode.SHOOT && !in.unjam
                     && (override || ((autoPath || in.feed) && readyOk && delayDone));
             GateCommand gate = (fire && in.gateConfigured) ? GateCommand.OPEN : GateCommand.CLOSED;
             if (gate == GateCommand.OPEN && Double.isNaN(gateOpenSince)) gateOpenSince = now;
 
             stepCounter(in, now, mode, gate); // the only counting step per loop
             if (mode == RobotMode.SHOOT && topPresent) topBallSeen = true;
+
+            if (in.unjam) {
+                fullSince = Double.NaN;
+                emptySince = Double.NaN;
+                resetStartDelay(); // the gate closed, so the transfer waits for it again
+                topBallSeen = false; // balls moved down: not seeing one at the top is not "empty"
+                return out(-1, TransferLevel.REVERSE, GateCommand.CLOSED, mode, Status.UNJAM, false);
+            }
 
             // Never forward while a reverse is held.
             if (reverse) {
@@ -783,7 +800,8 @@ public final class Automation {
                     ? GateCommand.OPEN : GateCommand.CLOSED;
             TransferLevel level = (requested == TransferLevel.FULL && g != GateCommand.OPEN)
                     ? TransferLevel.LOW : requested;
-            double power = interlockedTransferPower(levelPower(level), g, transferLowPower);
+            double wanted = s == Status.UNJAM ? -UNJAM_TRANSFER_POWER : levelPower(level);
+            double power = interlockedTransferPower(wanted, g, transferLowPower);
             if (level == TransferLevel.FULL) firedThisSession = true;
             return new Output(intake, level, power, g, outMode, s, getCount(), isCountAvailable(), fire);
         }
@@ -926,6 +944,17 @@ public final class Automation {
 
         private static boolean finite(double v) {
             return !Double.isNaN(v) && !Double.isInfinite(v);
+        }
+    }
+
+    /** The unjam button: on while held. A kill press stops it until it is released and held again. */
+    public static final class UnjamHold {
+        private boolean blocked = true; // one held through Start does not count
+
+        public boolean update(boolean held, boolean killPress) {
+            if (!held) blocked = false;
+            else if (killPress) blocked = true;
+            return held && !blocked;
         }
     }
 

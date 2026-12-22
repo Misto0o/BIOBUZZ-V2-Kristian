@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.Utils.Automation.BallCounter;
 import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
 import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 import org.firstinspires.ftc.teamcode.Utils.Automation.ShootSequence;
+import org.firstinspires.ftc.teamcode.Utils.Automation.UnjamHold;
 import org.firstinspires.ftc.teamcode.Utils.BrushlandColorSensor;
 import org.firstinspires.ftc.teamcode.Utils.DistanceSensor;
 import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus;
@@ -60,6 +61,7 @@ public class V2TeleOp extends OpMode {
             "Dpad up = wedge DOWN (deployed)   Dpad down = wedge UP (stowed)",
             "Right bumper = shoot mode on / off   Left bumper = switch up CELL",
             "Hold Cross = fire override (shoot mode only)",
+            "Hold Left trigger = UNJAM: intake + transfer reverse, gate closed (release = back to before)",
             "Options = reset position at our corner   Share = ball count to 0",
     };
     public static final String[] INIT_BUTTONS = {
@@ -70,6 +72,8 @@ public class V2TeleOp extends OpMode {
     // From the old robot; confirm on the BIOBUZZ field.
     private static final Pose2D BLUE_CORNER = new Pose2D(DistanceUnit.INCH, 135.5, 9, AngleUnit.DEGREES, 0);
     private static final Pose2D RED_CORNER  = new Pose2D(DistanceUnit.INCH, 8.5,   9, AngleUnit.DEGREES, 180);
+
+    private static final double TRIGGER_PRESSED = 0.3;
 
     /** Seconds, used only without flywheels. */
     public static final double FAKE_REV_SECONDS = 2.0;
@@ -113,6 +117,8 @@ public class V2TeleOp extends OpMode {
     private IntakeTransferController itc;
     private IntakeTransferController.Output itcOut = null;
     private final ShootSequence sequence = new ShootSequence(FAKE_REV_SECONDS);
+    private final UnjamHold unjamHold = new UnjamHold();
+    private boolean unjam = false;
     private RobotMode mode = RobotMode.INTAKE;
 
     private boolean shooterOk = false, flywheelFitted = false;
@@ -300,6 +306,7 @@ public class V2TeleOp extends OpMode {
         if (e[8]) itc.resetCount();
         if (e[5]) sequence.toggleShootMode(now);
         sequence.update(now, e[0], e[1], e[2], gamepad1.square, flywheelFitted ? shooterReady : null);
+        unjam = unjamHold.update(gamepad1.left_trigger > TRIGGER_PRESSED, e[1]);
 
         // Each guarded, so one fault does not stop the others.
         try {
@@ -355,6 +362,7 @@ public class V2TeleOp extends OpMode {
         in.manualIntake = run;                                             // latched on until Circle
         in.feed = sequence.getState() == ShootSequence.State.FIRING;       // Square held once READY
         in.fireOverride = gamepad1.cross;                                  // SHOOT only
+        in.unjam = unjam;                                                  // the sequence state is kept
         Automation.CycleResult cycle = Automation.cycleStep(mode, now, shotDistanceIn, tps1, tps2, in, itc,
                 shooterOk ? flywheel : null, shooterOk ? hoodSelector : null, shooterOk ? hoodTable : null);
         itcOut = cycle.intake;
@@ -365,7 +373,7 @@ public class V2TeleOp extends OpMode {
         if (cycle.shooterReady && !shooterReady) gamepad1.rumbleBlips(1);
         shooterReady = cycle.shooterReady;
 
-        if (run) {
+        if (run || unjam) {
             if (intakeOk) {
                 if (itcOut.intakePower > 0)      Intake.INSTANCE.on();
                 else if (itcOut.intakePower < 0) Intake.INSTANCE.reverse();
@@ -556,6 +564,9 @@ public class V2TeleOp extends OpMode {
             telemetry.addData("Intake status", itcOut.status);
             telemetry.addData("Gate / transfer", "%s / %s %.2f", itcOut.gate, itcOut.transferLevel,
                     transferOk ? Transfer.INSTANCE.getLastPower() : 0.0);
+        }
+        if (itcOut != null && itcOut.status == IntakeTransferController.Status.UNJAM) {
+            telemetry.addLine("*** UNJAM: intake and transfer in reverse, gate closed ***");
         }
         if (itc.isCountAvailable()) {
             telemetry.addData("Balls", "%d / %d", ballCount(), BallCounter.MAX_BALLS);
