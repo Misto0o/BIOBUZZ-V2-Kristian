@@ -12,8 +12,8 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.Transfer;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretServos;
 import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;
@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Review R12 (REVIEW_REPORT.md, Run 3). The singletons TransferMotor and TurretServos must not keep
+ * Review R12 (REVIEW_REPORT.md, Run 3). The singletons Transfer and TurretServos must not keep
  * the PREVIOUS OpMode's hardware objects when init() throws part-way (a device missing from the new
  * configuration). Gate, Wedge and Flywheel already null their fields first.
  *
@@ -83,20 +83,20 @@ public class SingletonInitResetTest {
     @Test
     public void transferMotorForgetsTheOldMotorWhenInitThrows() {
         FakeHardwareMap good = map();
-        good.add(TransferMotor.NAME, fake(DcMotor.class, "oldTransfer"));
-        TransferMotor.INSTANCE.init(good);
+        good.add(Transfer.NAME, fake(DcMotor.class, "oldTransfer"));
+        Transfer.INSTANCE.init(good);
 
         try {
-            TransferMotor.INSTANCE.init(map()); // "transfer" missing in the new configuration
+            Transfer.INSTANCE.init(map()); // "transfer" missing in the new configuration
             fail("init() should throw for a missing motor");
         } catch (IllegalArgumentException expected) {
             // HardwareMap.get() throws for a missing name
         }
         calls.clear();
-        TransferMotor.INSTANCE.setDir(1);
-        TransferMotor.INSTANCE.stop();
+        Transfer.INSTANCE.setDir(1);
+        Transfer.INSTANCE.stop();
         assertEquals("the previous OpMode's motor must not be commanded: " + calls, 0, calls.size());
-        assertEquals(0.0, TransferMotor.INSTANCE.getLastPower(), 0.0);
+        assertEquals(0.0, Transfer.INSTANCE.getLastPower(), 0.0);
     }
 
     @Test

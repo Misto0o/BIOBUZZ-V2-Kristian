@@ -9,11 +9,11 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
+import org.firstinspires.ftc.teamcode.robot.Gate;
+import org.firstinspires.ftc.teamcode.robot.Transfer;
 import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;
@@ -88,7 +88,7 @@ public class GateTransferApplyTest {
     public void closedIsZeroAndOpenIsStillUnset() {
         assertEquals(0.0, Gate.CLOSED_POS, 0.0);
         assertTrue(Double.isNaN(Gate.OPEN_POS));
-        assertTrue(Double.isNaN(TransferMotor.INTAKE_TRANSFER_POWER));
+        assertTrue(Double.isNaN(Transfer.INTAKE_TRANSFER_POWER));
     }
 
     @Test
@@ -133,17 +133,17 @@ public class GateTransferApplyTest {
     @Test
     public void transferSendsTheInterlockedPower() {
         FakeHardwareMap map = new FakeHardwareMap();
-        map.add(TransferMotor.NAME, fake(DcMotor.class, "transfer"));
-        TransferMotor.INSTANCE.init(map);
+        map.add(Transfer.NAME, fake(DcMotor.class, "transfer"));
+        Transfer.INSTANCE.init(map);
         calls.clear();
         IntakeTransferController.Output o = output(RobotMode.SHOOT, true, false); // gate cannot open
-        TransferMotor.INSTANCE.apply(o);
-        assertEquals(0.2, TransferMotor.INSTANCE.getLastPower(), 0.0);
+        Transfer.INSTANCE.apply(o);
+        assertEquals(0.2, Transfer.INSTANCE.getLastPower(), 0.0);
         assertEquals(Arrays.asList("transfer.setPower[0.2]"), calls);
-        TransferMotor.INSTANCE.apply(output(RobotMode.SHOOT, true, true));          // gate open
-        assertEquals(0.9, TransferMotor.INSTANCE.getLastPower(), 0.0);
-        TransferMotor.INSTANCE.stop();
-        assertEquals(0.0, TransferMotor.INSTANCE.getLastPower(), 0.0);
+        Transfer.INSTANCE.apply(output(RobotMode.SHOOT, true, true));          // gate open
+        assertEquals(0.9, Transfer.INSTANCE.getLastPower(), 0.0);
+        Transfer.INSTANCE.stop();
+        assertEquals(0.0, Transfer.INSTANCE.getLastPower(), 0.0);
     }
 
     @Test
@@ -151,13 +151,13 @@ public class GateTransferApplyTest {
         FakeHardwareMap map = new FakeHardwareMap();
         map.add(Gate.NAME, fake(Servo.class, "gate"));
         try {
-            TransferMotor.INSTANCE.init(map); // transfer missing: init throws, as V2TeleOp catches
+            Transfer.INSTANCE.init(map); // transfer missing: init throws, as V2TeleOp catches
             throw new AssertionError("init should throw for a missing motor");
         } catch (IllegalArgumentException expected) {
             // ok
         }
-        TransferMotor.INSTANCE.apply(output(RobotMode.SHOOT, true, true)); // nothing to command, no throw
-        assertEquals(0.0, TransferMotor.INSTANCE.getLastPower(), 0.0);
+        Transfer.INSTANCE.apply(output(RobotMode.SHOOT, true, true)); // nothing to command, no throw
+        assertEquals(0.0, Transfer.INSTANCE.getLastPower(), 0.0);
         Gate.INSTANCE.init(map);
         calls.clear();
         Gate.INSTANCE.apply(output(RobotMode.INTAKE, false, false));
@@ -166,9 +166,9 @@ public class GateTransferApplyTest {
 
     @Test
     public void wrappersHaveNoPublicWayAroundTheController() throws Exception {
-        for (Method m : TransferMotor.class.getDeclaredMethods()) {
+        for (Method m : Transfer.class.getDeclaredMethods()) {
             if (!Modifier.isPublic(m.getModifiers()) || Modifier.isStatic(m.getModifiers())) continue;
-            assertFalse("public TransferMotor." + m.getName() + " would bypass the interlock",
+            assertFalse("public Transfer." + m.getName() + " would bypass the interlock",
                     m.getName().equals("setDir") || m.getName().equals("setPower") || m.getName().equals("send"));
         }
         for (Method m : Gate.class.getDeclaredMethods()) {

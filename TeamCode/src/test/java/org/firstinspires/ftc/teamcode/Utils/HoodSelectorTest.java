@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;

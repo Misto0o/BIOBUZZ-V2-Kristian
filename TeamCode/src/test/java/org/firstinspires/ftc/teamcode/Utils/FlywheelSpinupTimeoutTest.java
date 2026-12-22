@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -9,8 +9,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.function.DoubleUnaryOperator;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.CycleResult;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.CycleResult;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController.Config;
@@ -255,9 +255,9 @@ public class FlywheelSpinupTimeoutTest {
         in.sensor2DistIn = NaN;
         in.gateConfigured = true;
 
-        CycleResult r = ShooterLogicV2.cycleStep(S, 0, D, 0, 0, in, itc, f, hood, hoodTable);
+        CycleResult r = Automation.cycleStep(S, 0, D, 0, 0, in, itc, f, hood, hoodTable);
         assertEquals(1, r.flywheelPower, 0.0);
-        r = ShooterLogicV2.cycleStep(S, 0.6, D, 0, 0, in, itc, f, hood, hoodTable);
+        r = Automation.cycleStep(S, 0.6, D, 0, 0, in, itc, f, hood, hoodTable);
         assertEquals(Status.ENCODER_DEAD, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
         assertFalse(r.shooterReady);

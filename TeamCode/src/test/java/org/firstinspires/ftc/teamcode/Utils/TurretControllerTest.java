@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretController;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretController;
 
 // Gains below are arbitrary TEST values, not tuned robot values.
 public class TurretControllerTest {

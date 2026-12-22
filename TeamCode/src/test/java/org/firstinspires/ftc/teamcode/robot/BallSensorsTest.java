@@ -8,10 +8,11 @@ import static org.junit.Assert.fail;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors.Pin0Channel;
+import org.firstinspires.ftc.teamcode.Utils.Automation;
+import org.firstinspires.ftc.teamcode.Utils.BrushlandColorSensor;
+import org.firstinspires.ftc.teamcode.Utils.BrushlandColorSensor.Pin0Channel;
+import org.firstinspires.ftc.teamcode.Utils.DistanceSensor;
+import org.firstinspires.ftc.teamcode.Utils.Automation.BallCounter;
 import org.junit.Test;
 
 import java.io.File;
@@ -24,7 +25,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Ball-count rework: IntakeHardware.BallSensors (digital channels) with fake DigitalChannels
+ * Ball-count rework: DistanceSensor and BrushlandColorSensor (digital channels) with fake DigitalChannels
  * (java.lang.reflect.Proxy) on a PC, plus SOURCE-TEXT checks that the runtime path never reads the
  * exit sensors over I2C and that the setup OpMode writes only on a button press.
  * Nothing here proves anything about the real sensors.
@@ -81,37 +82,41 @@ public class BallSensorsTest {
 
     @Test
     public void namesAndDefaults() {
-        assertEquals("entryBeam", BallSensors.ENTRY_NAME);
-        assertEquals(4, BallSensors.EXIT_COUNT);
-        for (int i = 0; i < 4; i++) assertEquals("exitSensor" + (i + 1), BallSensors.EXIT_NAMES[i]);
-        assertTrue("Pololu 5460 is active-low", BallSensors.ENTRY_ACTIVE_LOW);
-        assertEquals(Pin0Channel.UNVERIFIED, BallSensors.EXIT_PIN0_CHANNEL);
+        assertEquals("entryBeam", DistanceSensor.NAME);
+        assertEquals(4, BrushlandColorSensor.COUNT);
+        for (int i = 0; i < 4; i++) assertEquals("exitSensor" + (i + 1), BrushlandColorSensor.NAMES[i]);
+        assertTrue("Pololu 5460 is active-low", DistanceSensor.ACTIVE_LOW);
+        assertEquals(Pin0Channel.UNVERIFIED, BrushlandColorSensor.PIN0_CHANNEL);
         // Every counting time is UNVERIFIED: NaN until tuned.
-        assertTrue(Double.isNaN(BallSensors.ENTRY_DEBOUNCE_SEC));
-        assertTrue(Double.isNaN(BallSensors.ENTRY_MIN_CLEAR_SEC));
-        assertTrue(Double.isNaN(BallSensors.ENTRY_STUCK_SEC));
-        assertTrue(Double.isNaN(BallSensors.EXIT_DEBOUNCE_SEC));
-        assertTrue(Double.isNaN(BallSensors.EXIT_MERGE_WINDOW_SEC));
-        assertTrue(Double.isNaN(BallSensors.DRIFT_FIX_SEC));
-        BallCounter c = new BallCounter(BallSensors.counterConfig());
+        assertTrue(Double.isNaN(Automation.ENTRY_DEBOUNCE_SEC));
+        assertTrue(Double.isNaN(Automation.ENTRY_MIN_CLEAR_SEC));
+        assertTrue(Double.isNaN(Automation.ENTRY_STUCK_SEC));
+        assertTrue(Double.isNaN(Automation.EXIT_DEBOUNCE_SEC));
+        assertTrue(Double.isNaN(Automation.EXIT_MERGE_WINDOW_SEC));
+        assertTrue(Double.isNaN(Automation.DRIFT_FIX_SEC));
+        BallCounter c = new BallCounter(Automation.counterConfig());
         assertFalse("robot defaults: counting unavailable until tuned", c.isEntryConfigured());
         assertFalse(c.isExitConfigured());
     }
 
     @Test
     public void allMissingNeverThrowsAndIsUnavailable() {
-        BallSensors b = BallSensors.INSTANCE;
-        b.init(new FakeHardwareMap());
-        b.update();
+        DistanceSensor en = DistanceSensor.INSTANCE;
+        BrushlandColorSensor ex = BrushlandColorSensor.INSTANCE;
+        en.init(new FakeHardwareMap());
+        ex.init(new FakeHardwareMap());
+        en.update();
+        ex.update();
         BallCounter.Readings r = new BallCounter.Readings();
         r.entryAvailable = true;
         r.exitAvailable[2] = true;
-        b.fill(r);
+        en.fill(r);
+        ex.fill(r);
         assertFalse(r.entryAvailable);
         for (int i = 0; i < 4; i++) assertFalse(r.exitAvailable[i]);
-        assertFalse(b.isEntryPresent());
-        assertEquals(0, b.exitsFound());
-        assertFalse(b.getEntryError().isEmpty());
+        assertFalse(en.isPresent());
+        assertEquals(0, ex.found());
+        assertFalse(en.getError().isEmpty());
     }
 
     @Test
@@ -120,17 +125,21 @@ public class BallSensorsTest {
         Pin entry = new Pin(), exit2 = new Pin();
         map.devices.put("entryBeam", fake(entry, "hub; digital port 0"));
         map.devices.put("exitSensor2", fake(exit2, "hub; digital port 3"));
-        BallSensors b = BallSensors.INSTANCE;
-        b.init(map);
+        DistanceSensor en = DistanceSensor.INSTANCE;
+        BrushlandColorSensor ex = BrushlandColorSensor.INSTANCE;
+        en.init(map);
+        ex.init(map);
         assertEquals("INPUT mode set", DigitalChannel.Mode.INPUT, entry.mode);
         assertEquals(DigitalChannel.Mode.INPUT, exit2.mode);
-        assertEquals(1, b.exitsFound());
+        assertEquals(1, ex.found());
 
         BallCounter.Readings r = new BallCounter.Readings();
         entry.high = true;
-        exit2.high = BallSensors.EXIT_ACTIVE_LOW; // "no ball" level
-        b.update();
-        b.fill(r);
+        exit2.high = BrushlandColorSensor.ACTIVE_LOW; // "no ball" level
+        en.update();
+        ex.update();
+        en.fill(r);
+        ex.fill(r);
         assertTrue(r.entryAvailable);
         assertFalse("pin high = clear", r.entryBlocked);
         assertFalse(r.exitAvailable[0]);
@@ -138,9 +147,11 @@ public class BallSensorsTest {
         assertFalse(r.exitSeen[1]);
 
         entry.high = false;
-        exit2.high = !BallSensors.EXIT_ACTIVE_LOW; // "ball" level
-        b.update();
-        b.fill(r);
+        exit2.high = !BrushlandColorSensor.ACTIVE_LOW; // "ball" level
+        en.update();
+        ex.update();
+        en.fill(r);
+        ex.fill(r);
         assertTrue("pin low = object within 5 cm", r.entryBlocked);
         assertTrue(r.exitSeen[1]);
         assertEquals("one digital read per present device per update", 2, entry.reads);
@@ -151,34 +162,38 @@ public class BallSensorsTest {
         FakeHardwareMap map = new FakeHardwareMap();
         Pin entry = new Pin();
         map.devices.put("entryBeam", fake(entry, "x"));
-        BallSensors b = BallSensors.INSTANCE;
-        b.init(map);
+        DistanceSensor en = DistanceSensor.INSTANCE;
+        BrushlandColorSensor ex = BrushlandColorSensor.INSTANCE;
+        en.init(map);
+        ex.init(map);
         entry.failRead = true;
-        b.update();
-        assertFalse(b.isEntryPresent());
-        assertTrue(b.getEntryError().startsWith("read failed"));
+        en.update();
+        ex.update();
+        assertFalse(en.isPresent());
+        assertTrue(en.getError().startsWith("read failed"));
         BallCounter.Readings r = new BallCounter.Readings();
-        b.fill(r);
+        en.fill(r);
+        ex.fill(r);
         assertFalse(r.entryAvailable);
     }
 
     @Test
     public void pin0ChannelCheck() {
-        assertEquals(1, BringUpLogic.digitalChannel("Control Hub Portal; Control Hub; digital port 1"));
-        assertEquals(6, BringUpLogic.digitalChannel("x; digital port 6"));
-        assertEquals(-1, BringUpLogic.digitalChannel("x; analog port 1"));
-        assertEquals(-1, BringUpLogic.digitalChannel(null));
-        assertEquals("channel unknown", BallSensors.pin0ChannelCheck("?", Pin0Channel.ODD));
-        assertTrue(BallSensors.pin0ChannelCheck("x; digital port 3", Pin0Channel.UNVERIFIED).contains("UNVERIFIED"));
-        assertTrue(BallSensors.pin0ChannelCheck("x; digital port 3", Pin0Channel.ODD).contains("= Pin 0"));
-        assertTrue(BallSensors.pin0ChannelCheck("x; digital port 3", Pin0Channel.EVEN).contains("NOT Pin 0"));
-        assertTrue(BallSensors.pin0ChannelCheck("x; digital port 2", Pin0Channel.EVEN).contains("= Pin 0"));
+        assertEquals(1, BrushlandColorSensor.digitalChannel("Control Hub Portal; Control Hub; digital port 1"));
+        assertEquals(6, BrushlandColorSensor.digitalChannel("x; digital port 6"));
+        assertEquals(-1, BrushlandColorSensor.digitalChannel("x; analog port 1"));
+        assertEquals(-1, BrushlandColorSensor.digitalChannel(null));
+        assertEquals("channel unknown", BrushlandColorSensor.pin0ChannelCheck("?", Pin0Channel.ODD));
+        assertTrue(BrushlandColorSensor.pin0ChannelCheck("x; digital port 3", Pin0Channel.UNVERIFIED).contains("UNVERIFIED"));
+        assertTrue(BrushlandColorSensor.pin0ChannelCheck("x; digital port 3", Pin0Channel.ODD).contains("= Pin 0"));
+        assertTrue(BrushlandColorSensor.pin0ChannelCheck("x; digital port 3", Pin0Channel.EVEN).contains("NOT Pin 0"));
+        assertTrue(BrushlandColorSensor.pin0ChannelCheck("x; digital port 2", Pin0Channel.EVEN).contains("= Pin 0"));
     }
 
     @Test
     public void badIndexThrows() {
         try {
-            BallSensors.INSTANCE.isExitPresent(4);
+            BrushlandColorSensor.INSTANCE.isPresent(4);
             fail();
         } catch (IllegalArgumentException expected) { /* ok */ }
     }
@@ -200,7 +215,7 @@ public class BallSensorsTest {
     }
 
     private static final String[] I2C_READS = {
-            "RevColorSensorV3", "ColorRangefinder", "I2cDeviceSynch", "readDistance", "getDistance",
+            "RevColorSensorV3", "I2cDeviceSynch", "readDistance", "getDistance",
             "getNormalizedColors"
     };
 
@@ -213,24 +228,28 @@ public class BallSensorsTest {
 
     @Test
     public void runtimePathHasNoI2cReadForBallSensors() throws IOException {
-        String hw = code(source("robot/Intake.java"));
-        int start = hw.indexOf("class BallSensors");
-        assertTrue(start >= 0);
-        String ballSensors = hw.substring(start);
-        assertNoI2c("IntakeHardware.BallSensors", ballSensors);
-        assertTrue(ballSensors.contains("DigitalChannel.class"));
-        assertTrue(ballSensors.contains("getState()"));
-        assertNoI2c("teleop/V2TeleOp", code(source("teleop/V2TeleOp.java")));
-        assertNoI2c("tuning/V2BallSensorTuning", code(source("tuning/V2BallSensorTuning.java")));
-        assertNoI2c("Utils/IntakeLogic", code(source("robot/Intake.java")));
+        assertNoI2c("Utils/DistanceSensor", code(source("Utils/DistanceSensor.java")));
+        // The running half of BrushlandColorSensor ends where the one-time I2C Setup class starts.
+        String b = code(source("Utils/BrushlandColorSensor.java"));
+        int start = b.indexOf("public final class BrushlandColorSensor"), setup = b.indexOf("class Setup");
+        assertTrue(start >= 0 && setup > start);
+        String running = b.substring(start, setup);
+        assertNoI2c("BrushlandColorSensor running half", running);
+        assertTrue(running.contains("DigitalChannel.class"));
+        assertTrue(running.contains("getState()"));
+        for (String rel : new String[]{"teleop/V2TeleOp.java", "tuning/V2BallSensorTuning.java", "Utils/Automation.java",
+                "robot/Intake.java", "tuning/V2LowerBodyTest.java"}) {
+            assertNoI2c(rel, code(source(rel)));
+            assertFalse(rel + " must not use the I2C setup", code(source(rel)).contains("Setup("));
+        }
     }
 
     @Test
     public void tuningOpModesDriveNoMechanisms() throws IOException {
-        for (String rel : new String[]{"tuning/V2BallSensorTuning.java", "tuning/V2ExitSensorSetup.java"}) {
+        for (String rel : new String[]{"tuning/V2BallSensorTuning.java", "tuning/V2ColorSensorTuning.java"}) {
             String c = code(source(rel));
             for (String bad : new String[]{"DcMotor", "CRServo", "hardware.Servo", "Drivetrain", "Intake.INSTANCE",
-                    "TransferMotor", "Gate.INSTANCE", "setPower", "setPosition"}) {
+                    "Transfer.INSTANCE", "Gate.INSTANCE", "setPower", "setPosition"}) {
                 assertFalse(rel + " must drive no mechanism (" + bad + ")", c.contains(bad));
             }
         }
@@ -238,25 +257,22 @@ public class BallSensorsTest {
 
     @Test
     public void exitSetupWritesOnlyOnAButtonPress() throws IOException {
-        String raw = source("tuning/V2ExitSensorSetup.java");
-        assertTrue("credit link kept", raw.contains("https://docs.brushlandlabs.com"));
-        assertTrue(raw.contains("@TeleOp(name = \"Tune: V2 Exit Sensor Setup\", group = \"Tuning\")"));
-        String c = code(raw);
-        assertTrue("threshold defaults to NaN", c.contains("public static double PIN0_MAX_DISTANCE_MM = Double.NaN;"));
-        assertTrue(c.contains("if (Double.isNaN(maxMm)) return \"REFUSED"));
-        String op = c.substring(0, c.indexOf("class ColorRangefinder"));
+        assertTrue("credit link kept", source("Utils/BrushlandColorSensor.java").contains("https://docs.brushlandlabs.com"));
+        String op = code(source("tuning/V2ColorSensorTuning.java"));
+        assertTrue(op.contains("@TeleOp(name = \"Tune: V2 Color Sensor\", group = \"Tuning\")"));
+        assertTrue("threshold defaults to NaN", op.contains("public static double PIN0_MAX_DISTANCE_MM = Double.NaN;"));
+        assertTrue(op.contains("if (Double.isNaN(maxMm)) return \"REFUSED"));
         // The only call that writes is write(...), and it is only reached from the Cross press edge.
-        assertEquals("setPin0Digital called once, inside write()", 1, count(op, ".setPin0Digital("));
-        assertEquals(0, count(op, ".setPin1"));
-        assertEquals(0, count(op, ".setPin0Analog("));
-        assertEquals(0, count(op, ".setLedBrightness("));
-        assertEquals(0, count(op, ".setI2cAddress("));
-        assertEquals(0, count(op, ".setPin0InvertHue("));
+        assertEquals("setPin0Distance called once, inside write()", 1, count(op, ".setPin0Distance("));
         assertEquals(1, count(op, "lastWrite = write("));
         int press = op.indexOf("if (cross && !lastCross) {");
         int call = op.indexOf("lastWrite = write(");
         assertTrue("write only inside the Cross press edge", press >= 0 && call > press && call - press < 200);
         assertTrue("prints what was written", op.contains("getLastWrite()"));
+        // The setup class itself writes in exactly one place, and nothing calls the raw bus elsewhere.
+        String setup = code(source("Utils/BrushlandColorSensor.java"));
+        assertEquals("one register write in the whole class", 1, count(setup, "i2c.write"));
+        assertEquals(0, count(op, "i2c"));
     }
 
     private static int count(String s, String what) {

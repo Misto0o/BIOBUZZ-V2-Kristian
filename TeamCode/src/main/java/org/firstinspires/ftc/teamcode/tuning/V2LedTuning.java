@@ -3,35 +3,27 @@ package org.firstinspires.ftc.teamcode.tuning;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus;
-import org.firstinspires.ftc.teamcode.robot.Leds.PrismLeds;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus;
+import org.firstinspires.ftc.teamcode.Utils.Leds.PrismLeds;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * TUNING ONLY. goBILDA Prism status LEDs. LEDs only: no drivetrain, no mechanism, no Dashboard.
- * Compiles; NOT verified on hardware. Runs in INIT and after Start (LEDs are not an actuator).
- *
- * Controls (gamepad 1):
- *   Dpad right / left   next / previous LedStatus state (every state, both alliances, every fill)
- *   Dpad up / down      brightness +/- 10 (0 .. PrismLeds.BRIGHTNESS cap)
- *   Square              start / stop the ONE-minute loop-time test: the state changes every
- *                       AUTO_CYCLE_SEC, and loop and send times are recorded
+ * TUNING ONLY. Shows every LED status. LEDs only, nothing moves.
+ * Dpad left / right = state, Dpad up / down = brightness, Square = 1-minute loop-time test.
  */
 @TeleOp(name = "Tune: V2 LEDs", group = "Tuning")
 public class V2LedTuning extends LinearOpMode {
-
-    /** Loop-time test length. */
     private static final double TEST_SEC = 60.0;
-    /** State change interval during the test. UI choice (1 Hz, under the 5 Hz limit). */
+    /** Seconds; stays under the 5 Hz blink limit. */
     private static final double AUTO_CYCLE_SEC = 1.0;
     private static final int BRIGHTNESS_STEP = 10;
 
     @Override
     public void runOpMode() {
         PrismLeds leds = new PrismLeds();
-        leds.init(hardwareMap);   // never throws
+        leds.init(hardwareMap);
         List<LedStatus.State> states = LedStatus.examples();
         int index = 0;
         String lastResult = "nothing sent yet";
@@ -74,7 +66,7 @@ public class V2LedTuning extends LinearOpMode {
                     lastCycle = now;
                 }
 
-                boolean sent = leds.show(states.get(index));   // sends only when the state changed
+                boolean sent = leds.show(states.get(index));
                 if (sent) {
                     lastResult = (leds.isLastSendOk() ? "OK" : "FAILED (" + leds.getError() + ")")
                             + String.format(Locale.US, ", %.1f ms", leds.getLastSendMs());

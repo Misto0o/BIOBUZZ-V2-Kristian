@@ -14,43 +14,30 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * TUNING ONLY. ThriftyCam POLLEN-by-brightness tuning. Camera ONLY: no drivetrain, no mechanism,
- * no actuator commands at all. Compiles; NOT verified on hardware. Uses FTC Dashboard (pit only).
- *
- * Runs in INIT and after Start. The Driver Station Camera Stream (three-dot menu, Camera Stream)
- * only works in INIT, so do the brightness tuning there. Live view is ON here (never in match code).
- *
- * Settings are re-read every loop. Area, circularity, size-by-row, persistence, exposure and gain
- * apply at once. Brightness, ROI, blur and morph sizes need the portal rebuilt: telemetry says
- * "REBUILD NEEDED", press Cross.
- *
- * Controls (gamepad 1, INIT or running):
- *   Cross     rebuild the camera with the current settings (closes and reopens it, takes a moment)
- *   Square    size calibration: record (y, radius) of the closest blob that passed area + circularity
- *   Triangle  fit radius = a + b*y from the samples, print paste lines, and use the fit (SIZE_A / SIZE_B)
- *   Share     clear the samples
+ * TUNING ONLY. ThriftyCam brightness tuning. Camera only, nothing moves.
+ * Do it in INIT: the Driver Station camera stream works only there. Brightness, ROI and blur need a rebuild (Cross).
+ * Cross = rebuild, Square = record a size sample, Triangle = fit the samples, Share = clear them.
  */
 @TeleOp(name = "Tune: V2 Camera", group = "Tuning")
 public class V2CameraTuning extends LinearOpMode {
-
-    /** Dashboard-editable settings. The defaults are a tuning starting guess, NOT a measured value. */
+    /** Starting guesses, NOT measured values. */
     @Config("V2 Camera Tuning")
     public static class CameraTune {
-        /** Y (brightness) window 0..255. Tuning starting guess, NOT a measured value. */
+        /** 0..255. */
         public static double MIN_BRIGHTNESS = 170, MAX_BRIGHTNESS = 255;
-        /** Contour area window, px at 640x480. Tuning starting guess, NOT a measured value. */
+        /** Pixels at 640x480. */
         public static double MIN_AREA = 120, MAX_AREA = 30000;
-        /** Minimum circularity 0..1. Tuning starting guess, NOT a measured value. */
+        /** 0..1. */
         public static double MIN_CIRCULARITY = 0.60;
-        /** ROI in pixels. Any NaN = whole frame. */
+        /** Pixels. Any NaN = whole frame. */
         public static double ROI_LEFT = Double.NaN, ROI_TOP = Double.NaN, ROI_RIGHT = Double.NaN, ROI_BOTTOM = Double.NaN;
-        /** Manual exposure (ms) and gain. NaN = camera auto (not touched). */
+        /** Milliseconds. NaN = camera auto. */
         public static double EXPOSURE_MS = Double.NaN, GAIN = Double.NaN;
-        /** Size-by-row model radius = SIZE_A + SIZE_B * y. NaN = not calibrated (Triangle fills them in). */
+        /** radius = SIZE_A + SIZE_B * y. Triangle fills these in. */
         public static double SIZE_A = Double.NaN, SIZE_B = Double.NaN;
-        /** Relative radius tolerance (0.2 = 20%). NaN = size filter off. YOU choose it (see the largest deviation). */
+        /** 0.2 = 20%. NaN = size filter off. */
         public static double SIZE_TOLERANCE = Double.NaN;
-        /** Persistence: seen in PERSIST_HITS of the last PERSIST_FRAMES frames within PERSIST_MAX_DIST_PX. Any NaN = off. */
+        /** Any NaN = off. */
         public static double PERSIST_HITS = Double.NaN, PERSIST_FRAMES = Double.NaN, PERSIST_MAX_DIST_PX = Double.NaN;
     }
 
@@ -97,7 +84,6 @@ public class V2CameraTuning extends LinearOpMode {
         }
     }
 
-    /** Copies the Dashboard values into the Settings object (called every loop). */
     private void readSettings() {
         settings.minBrightness = CameraTune.MIN_BRIGHTNESS;
         settings.maxBrightness = CameraTune.MAX_BRIGHTNESS;
@@ -117,10 +103,10 @@ public class V2CameraTuning extends LinearOpMode {
         settings.persistFrames = CameraTune.PERSIST_FRAMES;
         settings.persistMaxDistPx = CameraTune.PERSIST_MAX_DIST_PX;
         settings.liveView = true;      // TUNING ONLY
-        settings.drawContours = true;  // outlines on the stream
+        settings.drawContours = true;
     }
 
-    /** Records the closest blob that passed area + circularity (not size / persistence, so an old model can't block it). */
+    /** Skips the size filter, so an old model can't block new samples. */
     private void recordSample(ThriftyCam cam) {
         FloorVision.Target t = cam.getSelection().bestShape;
         if (t == null) {
@@ -148,7 +134,7 @@ public class V2CameraTuning extends LinearOpMode {
             return;
         }
         double worst = fit.largestDeviation(ys, rs);
-        CameraTune.SIZE_A = fit.a;   // used at once in this session; SIZE_TOLERANCE stays your choice
+        CameraTune.SIZE_A = fit.a;
         CameraTune.SIZE_B = fit.b;
         calibMessage = String.format(Locale.US, "Fit from %d samples, rows %.0f..%.0f (in use now)", samples.size(), yMin, yMax);
         pasteLines.add(String.format(Locale.US, "sizeA = %.4f;", fit.a));
@@ -159,6 +145,7 @@ public class V2CameraTuning extends LinearOpMode {
 
     private void show(ThriftyCam cam) {
         telemetry.addLine("TUNING ONLY. Camera only. Camera Stream works in INIT only.");
+        telemetry.addLine("Cross = rebuild camera   Square = add size sample   Triangle = fit samples   Share = clear samples");
         telemetry.addData("Status", cam.getStatus() + (cam.getDetail().isEmpty() ? "" : " (" + cam.getDetail() + ")"));
         if (cam.needsRebuild()) telemetry.addLine("REBUILD NEEDED (brightness / ROI changed): press Cross");
         telemetry.addData("FPS", String.format(Locale.US, "%.1f", cam.getFps()));

@@ -1,13 +1,13 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.HoldButton;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.StepResponse;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.HoldButton;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.StepResponse;
 import org.junit.Test;
 
 import java.util.List;
@@ -59,27 +59,27 @@ public class TurretTuningMiscTest {
 
     @Test
     public void measuredRatio() {
-        assertEquals(6.25, TurretTuning.measuredRatio(562.5, 90, 0), EPS);
-        assertEquals(6.25, TurretTuning.measuredRatio(-562.5, -90, 0), EPS);
-        assertEquals(6.25, TurretTuning.measuredRatio(562.5, 100, 10), EPS);
-        assertTrue(Double.isNaN(TurretTuning.measuredRatio(5, 0.5, 0)));   // < 1 deg moved
-        assertTrue(Double.isNaN(TurretTuning.measuredRatio(NAN, 90, 0)));
-        assertTrue(Double.isNaN(TurretTuning.measuredRatio(562.5, NAN, 0)));
+        assertEquals(6.25, TurretTools.measuredRatio(562.5, 90, 0), EPS);
+        assertEquals(6.25, TurretTools.measuredRatio(-562.5, -90, 0), EPS);
+        assertEquals(6.25, TurretTools.measuredRatio(562.5, 100, 10), EPS);
+        assertTrue(Double.isNaN(TurretTools.measuredRatio(5, 0.5, 0)));   // < 1 deg moved
+        assertTrue(Double.isNaN(TurretTools.measuredRatio(NAN, 90, 0)));
+        assertTrue(Double.isNaN(TurretTools.measuredRatio(562.5, NAN, 0)));
     }
 
     // ── adjust ──────────────────────────────────────────────────────────────
 
     @Test
     public void adjustStepsAndClamps() {
-        assertEquals(0.03, TurretTuning.adjust(0.02, 0.01, 1, 0, 1), EPS);
-        assertEquals(0.0, TurretTuning.adjust(0.005, 0.01, -1, 0, 1), EPS);
-        assertEquals(1.0, TurretTuning.adjust(0.95, 0.1, 1, 0, 1), EPS);
-        assertEquals(0.02, TurretTuning.adjust(0.02, NAN, 1, 0, 1), EPS);   // no step = unchanged
-        assertEquals(0.02, TurretTuning.adjust(0.02, 0.01, 0, 0, 1), EPS);
-        assertTrue(Double.isNaN(TurretTuning.adjust(NAN, 0.01, 1, 0, 1)));
+        assertEquals(0.03, TurretTools.adjust(0.02, 0.01, 1, 0, 1), EPS);
+        assertEquals(0.0, TurretTools.adjust(0.005, 0.01, -1, 0, 1), EPS);
+        assertEquals(1.0, TurretTools.adjust(0.95, 0.1, 1, 0, 1), EPS);
+        assertEquals(0.02, TurretTools.adjust(0.02, NAN, 1, 0, 1), EPS);   // no step = unchanged
+        assertEquals(0.02, TurretTools.adjust(0.02, 0.01, 0, 0, 1), EPS);
+        assertTrue(Double.isNaN(TurretTools.adjust(NAN, 0.01, 1, 0, 1)));
         double v = 0;
-        for (int i = 0; i < 10; i++) v = TurretTuning.adjust(v, 0.1, 1, 0, 10);
-        assertEquals("1.0", TurretTuning.javaNumber(v));                    // no float noise
+        for (int i = 0; i < 10; i++) v = TurretTools.adjust(v, 0.1, 1, 0, 10);
+        assertEquals("1.0", TurretTools.javaNumber(v));                    // no float noise
     }
 
     // ── HoldButton ──────────────────────────────────────────────────────────
@@ -116,19 +116,19 @@ public class TurretTuningMiscTest {
 
     @Test
     public void javaNumberFormatting() {
-        assertEquals("Double.NaN", TurretTuning.javaNumber(NAN));
-        assertEquals("Double.NaN", TurretTuning.javaNumber(Double.POSITIVE_INFINITY));
-        assertEquals("0.0", TurretTuning.javaNumber(0));
-        assertEquals("0.0", TurretTuning.javaNumber(-0.0));
-        assertEquals("0.0", TurretTuning.javaNumber(-0.0000001));
-        assertEquals("5.0", TurretTuning.javaNumber(5));
-        assertEquals("0.0123", TurretTuning.javaNumber(0.0123));
-        assertEquals("-75.5", TurretTuning.javaNumber(-75.5));
+        assertEquals("Double.NaN", TurretTools.javaNumber(NAN));
+        assertEquals("Double.NaN", TurretTools.javaNumber(Double.POSITIVE_INFINITY));
+        assertEquals("0.0", TurretTools.javaNumber(0));
+        assertEquals("0.0", TurretTools.javaNumber(-0.0));
+        assertEquals("0.0", TurretTools.javaNumber(-0.0000001));
+        assertEquals("5.0", TurretTools.javaNumber(5));
+        assertEquals("0.0123", TurretTools.javaNumber(0.0123));
+        assertEquals("-75.5", TurretTools.javaNumber(-75.5));
     }
 
     @Test
     public void pasteLinesContent() {
-        List<String> l = TurretTuning.pasteLines(-75, 95.25, 0, -1,
+        List<String> l = TurretTools.pasteLines(-75, 95.25, 0, -1,
                 new boolean[] { true, false, true }, 0.02, NAN, 0.3);
         assertTrue(l.contains("public static final double MIN_DEG = -75.0;"));
         assertTrue(l.contains("public static final double MAX_DEG = 95.25;"));
@@ -149,7 +149,7 @@ public class TurretTuningMiscTest {
 
     @Test
     public void untunedGainsPrintACommentNeverNaN() {
-        List<String> l = TurretTuning.pasteLines(-75, 95.25, 0, 1,
+        List<String> l = TurretTools.pasteLines(-75, 95.25, 0, 1,
                 new boolean[] { true, true, true }, NAN, Double.POSITIVE_INFINITY, NAN);
         assertTrue(l.contains("// KP: not tuned, leave the current value"));
         assertTrue(l.contains("// KD: not tuned, leave the current value"));
@@ -163,7 +163,7 @@ public class TurretTuningMiscTest {
 
     @Test
     public void tunedGainsStillPrintPasteLines() {
-        List<String> l = TurretTuning.pasteLines(-75, 95.25, 0, 1,
+        List<String> l = TurretTools.pasteLines(-75, 95.25, 0, 1,
                 new boolean[] { true, true, true }, 0.02, 0.001, 0.3);
         assertTrue(l.contains("public static final double KP = 0.02;"));
         assertTrue(l.contains("public static final double KD = 0.001;"));
@@ -173,7 +173,7 @@ public class TurretTuningMiscTest {
 
     @Test
     public void unsetLimitsAndHomeStillPrintNaN() {
-        List<String> l = TurretTuning.pasteLines(NAN, NAN, NAN, 1,
+        List<String> l = TurretTools.pasteLines(NAN, NAN, NAN, 1,
                 new boolean[] { true, true, true }, 0.02, 0, 0.3);
         assertTrue(l.contains("public static final double MIN_DEG = Double.NaN;"));
         assertTrue(l.contains("public static final double MAX_DEG = Double.NaN;"));

@@ -29,7 +29,8 @@ Code for the robot's **two cameras**:
 - ⚠️ If the camera isn't plugged in, it **doesn't crash**. It just acts like it sees no
   tags. If it "never sees anything", check the configuration first.
 - **Protected file: ask before editing.**
-- **Used by:** only **Tune: V2 Drift Logger** (read-only). Not in V2 TeleOp.
+- **Used by:** **Tune: V2 Drift Logger** (read-only). Config Check also checks if it is connected. Not in V2 TeleOp.
+- It needs the old `robot/Turret.java` to compile, which needs `Utils/ShooterTables.java`.
 
 ---
 

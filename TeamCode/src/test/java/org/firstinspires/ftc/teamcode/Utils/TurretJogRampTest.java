@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.JogRamp;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.JogRamp;
 import org.junit.Test;
 
 // Powers, rates and deadbands below are arbitrary TEST values, not tuned robot values.

@@ -1,127 +1,41 @@
-# teleop/ — driving the robot
+# teleop/: driving the robot
 
-> **Plain-English guide.** Every status, telemetry line and placeholder is in
-> [DETAILS.md](DETAILS.md). Read this page first.
+**Compiles and unit-tested; not run on the robot.** No Dashboard code in this folder.
 
-**Nothing here has run on the real V2 robot yet.**
-
----
-
-## What is this folder?
-
-The programs a driver picks on the Driver Hub to drive the robot by hand.
-
-| Name on the Driver Hub | File | Use it for |
+| Driver Station name | File | Use |
 |---|---|---|
-| **V2 Drive Only** | `V2DriveOnly.java` | The **very first** drive test. Only the wheels, at 30% speed. |
-| **V2 TeleOp** | `V2TeleOp.java` | The real match program: driving, intake, shooter, turret, wedge, LEDs. |
+| **V2 TeleOp** | `V2TeleOp.java` | The match program |
+| **V2 Drive Only** | `V2DriveOnly.java` | Wheels only. `FIRST_TEST_SCALE` is 1 = **full speed**; lower it for a first test |
 
----
-
-## V2 Drive Only
-
-- Starts **only the 4 drive wheels**. No other part can get in the way.
-- Every stick is multiplied by `FIRST_TEST_SCALE` to slow it down. ⚠️ **Right now it's set
-  to `1`, which means FULL speed.** The code comment says to keep it low (for example `0.3`)
-  for the first test. Lower it before the first drive.
-- Left stick = drive and strafe. Right stick left/right = turn.
-- If a wheel motor is missing, it shows `DRIVETRAIN NOT CONFIGURED` and does nothing.
-
----
-
-## V2 TeleOp
-
-### The two modes
-The robot is always in one of two modes. **Right bumper** switches between them.
-
-| Mode | What the robot does |
-|---|---|
-| **INTAKE** | Collects balls. The intake and transfer run, and the gate stays closed. Stops collecting at 4 balls. The turret faces forward. |
-| **SHOOT** | Gets ready to shoot. The flywheel spins up and the turret aims. Press fire to shoot. When the robot is empty, it goes back to INTAKE by itself. |
-
-### Buttons (gamepad 1)
-
-**Before Start (during Init):**
+## V2 TeleOp buttons (gamepad 1, also on the screen)
 
 | Button | Does |
 |---|---|
-| Dpad up | Pick **BLUE** alliance (the default) |
-| Dpad down | Pick **RED** alliance |
-| **Hold Cross** | **Home the turret.** First turn the turret by hand to face forward. This only tells the code "it's facing forward now". Nothing moves. |
+| Left stick / right stick X | Drive and strafe / turn, full speed, always |
+| Triangle | INTAKE on, stays on (leaves shoot mode) |
+| Circle | **KILL**: intake, transfer and flywheel 0, gate closed, turret power 0. Driving still works |
+| Square | Shoot mode: spin up, wait for READY, then **hold Square to fire** |
+| Dpad up / Dpad down | Wedge DOWN (deployed) / UP (stowed) |
+| Right bumper | Shoot mode on / off |
+| Left bumper | Switch which CELL is up |
+| Cross (hold) | Fire override, shoot mode only |
+| Options | Set the position to our corner |
+| Share | Ball count to 0 |
 
-**After Start:**
+During Init: Dpad up / down = BLUE / RED, hold Cross = home the turret. Nothing moves.
 
-| Button | Does |
-|---|---|
-| Left stick | Drive forward, back and sideways |
-| Right stick (left/right) | Turn |
-| **Right bumper** | Switch INTAKE ↔ SHOOT |
-| Left bumper | Switch which target CELL we aim at |
-| **Square (hold)** | **Fire**: opens the gate and feeds the balls, but only when the flywheel is READY |
-| Cross (hold) | **Fire override**: fires even if the flywheel isn't READY (SHOOT mode only) |
-| Right trigger (hold) | Run the intake by hand |
-| Left trigger (hold) | Run the intake backwards (spit balls out) |
-| Circle (hold) | Run the transfer backwards |
-| Triangle | Reset the ball count to 0 |
-| Dpad right | Flip the flower wedge up/down |
-| Dpad up | **Corner reset**: fixes the robot's position (see below) |
+- Without flywheels in the config, READY comes from a **fake** 2.0 s spin-up (`FAKE_REV_SECONDS`). With
+  flywheels it is the real speed check.
+- Releasing Square closes the gate. A Square held since the spin-up does not fire: press it again.
+- There is **no reverse** for the intake or transfer in V2 TeleOp now. The old trigger and Circle
+  controls gave way to the lower-half controls.
+- `EMPTY_DEBOUNCE_SEC` must stay NaN: a number would fire without Square.
+- Screen messages in capitals say what is unset, for example `FIRING BLOCKED: set gate open position`.
 
-You feel **one rumble** when the flywheel is READY.
+## V2 Drive Only buttons
 
-### Corner reset (Dpad up)
-Use this if the robot "thinks" it's somewhere it isn't.
-1. Back the robot's **intake** into **your alliance's corner**. Face 0° on Blue, or 180° on Red.
-2. Press **Dpad up**. The robot's position is set to the corner.
+Left stick = drive / strafe, right stick X = turn. Nothing else.
 
-The corner numbers worked on the old robot. **Check them on the BIOBUZZ field.**
+## Before the first run
 
-### What happens when you press...
-
-| Button on the Driver Hub | What the code does |
-|---|---|
-| **Init** | Finds every motor, servo and sensor and resets the position to 0, 0, 0. **Nothing moves** (rule G403). **Keep the robot still.** |
-| **Start** | Everything runs. On the first loop the gate is sent to closed. |
-| **Stop** | All motors go to 0. Servos stay where they are. |
-
-### Reading the screen
-The Driver Hub shows lines like `Turret status`, `Intake status`, `Flywheel status` and
-`Balls 2 / 4`. Words in CAPITALS usually explain **why something isn't moving**, for example:
-
-| You see | It means |
-|---|---|
-| `TURRET: not configured (...)` | A turret part is missing from the robot configuration. Driving still works. |
-| `NOT_HOMED` | You didn't hold Cross during Init |
-| `LIMITS_UNSET`, `PIVOT_UNSET`, `TURRET GUARD UNSET` | Turret numbers aren't measured yet |
-| `Balls UNAVAILABLE` | The entry sensor is missing or not tuned, so you can only run the intake by hand |
-| `ENTRY BEAM STUCK BLOCKED` | Something is sitting in front of the entry sensor |
-| `closed only: OPEN_POS unset, firing blocked` | The gate's open position isn't measured yet |
-| `FLYWHEEL ENCODERS DEAD` | The flywheel isn't reading any speed. Power is off until you leave SHOOT. |
-| `WEDGE POSITIONS UNSET` | The wedge's up and down positions aren't measured yet |
-| `TURRET RUNAWAY_...` / `STALE_...` | The turret safety guard tripped. Restart the OpMode and home again. |
-
----
-
-## ⚠️ Watch out on the first tests (robot on blocks, hand on STOP)
-
-1. **Once the ball sensors are tuned, the intake runs by itself** in INTAKE mode, from
-   the moment you press Start, with no button held. That's the design, but it surprises people.
-2. **The turret servos get "power 0" every loop.** If a servo's center point is slightly
-   off, the turret can **creep** even at 0. If it does, the servo needs trimming
-   (see Tune: V2 Turret).
-3. Holding a button while you press Start doesn't count. Let go and press it again.
-
----
-
-## What works today, and what doesn't
-
-With today's placeholder values (nothing measured yet):
-
-- ✅ Driving
-- ✅ Intake motor (only while you hold a trigger)
-- ✅ Gate goes to closed on Start
-- ❌ Turret, transfer, flywheel, hood and wedge can't move. Their numbers aren't measured yet.
-- ❌ Firing is blocked (the gate's open position isn't set)
-- ❌ No Autonomous yet. Shoot-on-the-move isn't wired in.
-
-The numbers get filled in with the tools in [`tuning/`](../tuning/README.md), in the order
-in `BUILD_DAY_CHECKLIST.md`.
+Robot on blocks, hand on STOP. After Start the gate goes to closed (0.0) by itself.

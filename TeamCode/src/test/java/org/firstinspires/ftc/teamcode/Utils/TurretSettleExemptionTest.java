@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl;
+import org.firstinspires.ftc.teamcode.robot.V2Turret;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -9,13 +9,13 @@ import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.GuardConfig;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.GuardStatus;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.RawAngleSource;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretController;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretLoop;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.GuardConfig;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.GuardStatus;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.RawAngleSource;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretController;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretLoop;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretServos;
 import org.junit.Test;
 
 /**
@@ -38,7 +38,7 @@ public class TurretSettleExemptionTest {
     }
 
     /** Fake turret + geared encoder; it can't pass stopDeg (stiction / an obstacle); frozen = stale. */
-    private static final class FakeTurret implements RawAngleSource, TurretControl.PowerOutput {
+    private static final class FakeTurret implements RawAngleSource, V2Turret.PowerOutput {
         double physicalDeg = 0;
         double stopDeg = Double.POSITIVE_INFINITY;
         boolean frozen = false;

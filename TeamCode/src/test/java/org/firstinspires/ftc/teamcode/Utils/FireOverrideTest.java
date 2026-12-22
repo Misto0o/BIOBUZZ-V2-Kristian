@@ -1,18 +1,18 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Config;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Inputs;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Output;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Config;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Inputs;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Output;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Status;
 import org.junit.Test;
 
 // Stage F5: manual fire override. Thresholds, delays and times are arbitrary TEST values.

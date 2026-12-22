@@ -1,26 +1,26 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
-import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.CycleResult;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.Utils.Automation.CycleResult;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.DistanceTable;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.HoodSelector;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic;
+import org.firstinspires.ftc.teamcode.Utils.Automation;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2;
 
 /**
  * Stage F5 cycle test: the real pure classes (IntakeTransferController with its BallPassCounter and
- * GateLogic, FlywheelController, HoodSelector) through one full cycle via ShooterLogicV2.cycleStep,
+ * GateLogic, FlywheelController, HoodSelector) through one full cycle via Automation.cycleStep,
  * the same method V2TeleOp.loop() calls, so the call order is V2TeleOp's.
  * All numbers (thresholds, delays, speeds, the fake speed ramp, ball timing) are TEST values.
  */
@@ -88,7 +88,7 @@ public class ShooterCycleTest {
         // ── 1. INTAKE: 4 balls pass sensor 1 (7 loops present, 7 absent each) ──
         for (int i = 0; i < 4 * 14 + 5; i++, t += DT) {
             double s1 = (i < 56 && i % 14 < 7) ? BALL : NO_BALL;
-            r = ShooterLogicV2.cycleStep(mode, t, DIST, speed, inputs(s1, BALL), itc, fly, hood, hoodTable);
+            r = Automation.cycleStep(mode, t, DIST, speed, inputs(s1, BALL), itc, fly, hood, hoodTable);
             mode = r.mode;
             assertEquals(0, r.flywheelPower, 0.0);
             assertEquals(FlywheelController.Status.NOT_SHOOT_MODE, r.flywheel.status);
@@ -116,7 +116,7 @@ public class ShooterCycleTest {
                 firstInBand = Double.NaN; // left the band before READY: hold restarts
             }
 
-            r = ShooterLogicV2.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, s2), itc, fly, hood, hoodTable);
+            r = Automation.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, s2), itc, fly, hood, hoodTable);
             mode = r.mode;
 
             if (firstShootLoop) {
@@ -174,7 +174,7 @@ public class ShooterCycleTest {
         assertTrue("empty debounce respected", tEmptied - tSensor2Empty >= EMPTY_DEB - EPS);
 
         // ── 3. Next loop: INTAKE, flywheel off, gate closed ──
-        r = ShooterLogicV2.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, NO_BALL), itc, fly, hood, hoodTable);
+        r = Automation.cycleStep(mode, t, DIST, speed, inputs(NO_BALL, NO_BALL), itc, fly, hood, hoodTable);
         assertEquals(FlywheelController.Status.NOT_SHOOT_MODE, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
         assertEquals(GateCommand.CLOSED, r.intake.gate);
@@ -187,7 +187,7 @@ public class ShooterCycleTest {
         build();
         IntakeTransferController.Inputs in = inputs(NO_BALL, BALL);
         in.fireOverride = true;
-        CycleResult r = ShooterLogicV2.cycleStep(RobotMode.SHOOT, 0, DIST, 0, in, itc, fly, hood, hoodTable);
+        CycleResult r = Automation.cycleStep(RobotMode.SHOOT, 0, DIST, 0, in, itc, fly, hood, hoodTable);
         assertFalse(r.shooterReady);
         assertEquals(Status.FIRE_OVERRIDE, r.intake.status);
         assertEquals(GateCommand.OPEN, r.intake.gate);
@@ -198,7 +198,7 @@ public class ShooterCycleTest {
     @Test
     public void noShooterPassesNulls() {
         build();
-        CycleResult r = ShooterLogicV2.cycleStep(RobotMode.SHOOT, 0, Double.NaN, Double.NaN,
+        CycleResult r = Automation.cycleStep(RobotMode.SHOOT, 0, Double.NaN, Double.NaN,
                 inputs(NO_BALL, BALL), itc, null, null, null);
         assertNull(r.flywheel);
         assertNull(r.hood);
@@ -209,7 +209,7 @@ public class ShooterCycleTest {
     @Test(expected = IllegalArgumentException.class)
     public void mixedShooterPartsThrow() {
         build();
-        ShooterLogicV2.cycleStep(RobotMode.SHOOT, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, null, hoodTable);
+        Automation.cycleStep(RobotMode.SHOOT, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, null, hoodTable);
     }
 
     // ── Run 3 item 8: cycleStep cases listed as missing in REVIEW_REPORT.md Stream 0 ──
@@ -218,7 +218,7 @@ public class ShooterCycleTest {
     private double t8 = 0;
 
     private CycleResult cyc(RobotMode mode, double distanceIn, double tps1, double tps2, double s1, double s2) {
-        CycleResult r = ShooterLogicV2.cycleStep(mode, t8, distanceIn, tps1, tps2, inputs(s1, s2),
+        CycleResult r = Automation.cycleStep(mode, t8, distanceIn, tps1, tps2, inputs(s1, s2),
                 itc, fly, hood, hoodTable);
         t8 += DT;
         return r;
@@ -244,7 +244,7 @@ public class ShooterCycleTest {
         assertEquals(Status.WAITING_FOR_GATE, r.intake.status);
         // 12/2026 sequence (intentional): READY drop = fire condition ends: the transfer drops
         // from FULL back to LOW (was "pauses" at 0) and the gate CLOSES (was latched open), same loop.
-        assertEquals("transfer back to low", IntakeLogic.IntakeTransferController.TransferLevel.LOW,
+        assertEquals("transfer back to low", Automation.IntakeTransferController.TransferLevel.LOW,
                 r.intake.transferLevel);
         assertEquals("gate closes with the transfer", GateCommand.CLOSED, r.intake.gate);
         assertEquals(RobotMode.SHOOT, r.mode);
@@ -257,12 +257,12 @@ public class ShooterCycleTest {
             if (r.shooterReady) {
                 assertEquals("resumes on the READY loop", 1, r.intake.transferDir);
                 // 12/2026: gate re-opens and the transfer goes FULL in the same loop.
-                assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.FULL, r.intake.transferLevel);
+                assertEquals(Automation.IntakeTransferController.TransferLevel.FULL, r.intake.transferLevel);
                 assertEquals(GateCommand.OPEN, r.intake.gate);
                 resumed = true;
             } else {
                 // 12/2026 sequence (intentional): waiting at LOW with the gate closed (was transfer 0).
-                assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
+                assertEquals(Automation.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
                 assertEquals(GateCommand.CLOSED, r.intake.gate);
             }
         }
@@ -279,12 +279,12 @@ public class ShooterCycleTest {
         assertFalse(r.shooterReady);
         // 12/2026 sequence (intentional): not READY = fire condition ends: transfer back to LOW
         // (was 0) and the gate CLOSES (was latched OPEN). Never FULL without READY.
-        assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
+        assertEquals(Automation.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
         assertEquals(GateCommand.CLOSED, r.intake.gate);
         r = cyc(RobotMode.SHOOT, DIST, TARGET, Double.NaN, NO_BALL, BALL);   // one encoder lost
         assertEquals(FlywheelController.Status.ENCODER_MISMATCH, r.flywheel.status);
         assertEquals(0, r.flywheelPower, 0.0);
-        assertEquals(IntakeLogic.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
+        assertEquals(Automation.IntakeTransferController.TransferLevel.LOW, r.intake.transferLevel);
         assertEquals(GateCommand.CLOSED, r.intake.gate);
     }
 
@@ -372,20 +372,20 @@ public class ShooterCycleTest {
     @Test
     public void requireShooterReadyTruthTable() {
         // REQUIRE_SHOOTER_READY true (V2TeleOp today): the 4 rows.
-        assertTrue("configured, feed-without-shooter on", ShooterLogicV2.requireShooterReady(true, true, true));
-        assertTrue("configured, feed-without-shooter off", ShooterLogicV2.requireShooterReady(true, true, false));
-        assertFalse("not configured, feed without shooter: don't wait", ShooterLogicV2.requireShooterReady(true, false, true));
-        assertTrue("not configured, fail-closed: wait (never ready)", ShooterLogicV2.requireShooterReady(true, false, false));
+        assertTrue("configured, feed-without-shooter on", Automation.requireShooterReady(true, true, true));
+        assertTrue("configured, feed-without-shooter off", Automation.requireShooterReady(true, true, false));
+        assertFalse("not configured, feed without shooter: don't wait", Automation.requireShooterReady(true, false, true));
+        assertTrue("not configured, fail-closed: wait (never ready)", Automation.requireShooterReady(true, false, false));
         // REQUIRE_SHOOTER_READY false: never wait.
-        assertFalse(ShooterLogicV2.requireShooterReady(false, true, true));
-        assertFalse(ShooterLogicV2.requireShooterReady(false, true, false));
-        assertFalse(ShooterLogicV2.requireShooterReady(false, false, true));
-        assertFalse(ShooterLogicV2.requireShooterReady(false, false, false));
+        assertFalse(Automation.requireShooterReady(false, true, true));
+        assertFalse(Automation.requireShooterReady(false, true, false));
+        assertFalse(Automation.requireShooterReady(false, false, true));
+        assertFalse(Automation.requireShooterReady(false, false, false));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void nullModeThrows() {
         build();
-        ShooterLogicV2.cycleStep(null, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, hood, hoodTable);
+        Automation.cycleStep(null, 0, DIST, 0, inputs(NO_BALL, BALL), itc, fly, hood, hoodTable);
     }
 }

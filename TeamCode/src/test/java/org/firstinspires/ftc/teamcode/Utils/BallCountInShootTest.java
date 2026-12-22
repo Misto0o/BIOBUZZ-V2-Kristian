@@ -1,17 +1,17 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Config;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Inputs;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Output;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Config;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Inputs;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Output;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Status;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic;
+import org.firstinspires.ftc.teamcode.Utils.Automation;
 
 /**
  * Review Run 4, item 4: the ball count in SHOOT.
@@ -112,7 +112,7 @@ public class BallCountInShootTest {
         IntakeTransferController c = withCount(3);
         Inputs x = in(S);
         for (int b = 0; b < 3; b++) pass(c, x);
-        assertEquals(IntakeLogic.BallPassCounter.MAX_BALLS, c.getCount());
+        assertEquals(Automation.BallPassCounter.MAX_BALLS, c.getCount());
     }
 
     @Test

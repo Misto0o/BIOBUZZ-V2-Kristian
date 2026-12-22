@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.AnalogTurretEncoder;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.AnalogTurretEncoder;
 
 // Tests only the pure conversion; no hardware.
 public class AnalogTurretEncoderTest {

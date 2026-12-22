@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -9,13 +9,13 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus.Inputs;
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus.Look;
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus.Pattern;
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus.Selector;
-import org.firstinspires.ftc.teamcode.robot.Leds.LedStatus.State;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus.Inputs;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus.Look;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus.Pattern;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus.Selector;
+import org.firstinspires.ftc.teamcode.Utils.Leds.LedStatus.State;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.FlywheelController;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.GuardStatus;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.GuardStatus;
 import org.junit.Test;
 
 import java.util.EnumSet;

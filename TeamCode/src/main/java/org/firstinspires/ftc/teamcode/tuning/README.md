@@ -1,175 +1,64 @@
-# tuning/ — tools for measuring the robot
+# tuning/: pit tools, not match programs
 
-> **Plain-English guide.** Every control, Dashboard value, safety rule and step is in
-> [DETAILS.md](DETAILS.md). Read that before you tune a part for real.
+**All compile; none has been run on the robot in this version.** Nothing moves in Init. Every screen shows its
+buttons. Robot on blocks for the first try, hand on STOP. Dashboard is for the pit only (R704).
 
-**These are NOT match programs.** They're pit tools for measuring the numbers the
-robot code needs (most of those numbers are "NaN = not measured yet" today).
-**Nothing here has run on the real V2 robot yet.**
-
----
-
-## The basic idea
-
-1. You run a tuning tool on the robot.
-2. It shows readings on the screen, or lets you move one part carefully.
-3. You find the right number.
-4. Many tools **print a line of code** for you. You paste it into the right file in
-   `robot/` and redeploy.
-
-Values you change on Dashboard **only last until the robot app restarts**. Only
-pasted code is permanent.
-
-**FTC Dashboard** is a web page on a laptop connected to the robot's Wi-Fi. It lets
-you change numbers while a tool runs. Some tools use it. **Pit only:** no laptop on
-the robot's Wi-Fi during a match (rule R704.C).
-
----
-
-## Which tool do I use?
-
-| I want to... | Driver Hub name | File |
+| Driver Station name | File | Use |
 |---|---|---|
-| Check every motor, servo and sensor is plugged in and named right | **Tune: V2 Config Check** | `V2ConfigCheck.java` |
-| Check the odometry (Pinpoint) counts the right way | **Tune: V2 Pinpoint Check** | `V2PinpointCheck.java` |
-| Check each drive wheel spins the right way | **Tune: V2 Drive Test** | `V2DriveTest.java` |
-| Check the intake, transfer, gate, hood and flywheel one by one | **Tune: V2 Mechanism Test** | `V2MechanismTest.java` |
-| Quickly hand-test the intake, transfer and wedge | **Tune: V2 Lower Mechanisms** | `V2LowerMechTest.java` (can be deleted later) |
-| Set up the exit sensors (once per sensor) | **Tune: V2 Exit Sensor Setup** | `V2ExitSensorSetup.java` |
-| Tune the ball counting | **Tune: V2 Ball Sensors** | `V2BallSensorTuning.java` |
-| Set up the turret (limits, direction, gains) | **Tune: V2 Turret** | `V2TurretTuning.java` |
-| Find the flower wedge's up and down positions | **Tune: V2 Wedge** | `V2WedgeTuning.java` |
-| Fill the shooter's speed and hood table | **Tune: V2 Shooter Data** | `V2ShooterDataCollection.java` |
-| Check the status LED colours | **Tune: V2 LEDs** | `V2LedTuning.java` |
-| Tune the black-and-white floor camera | **Tune: V2 Camera** | `V2CameraTuning.java` |
-| Measure how much the odometry drifts | **Tune: V2 Drift Logger** | `V2DriftLogger.java` |
-| Try field-centric driving (just to compare) | **Tune: V2 Field Centric** | `V2FieldCentricTest.java` |
-| Drive and run intake + transfer + gate + wedge together (no flywheels) | **Tune: V2 Full Robot Test** | `V2FullRobotTest.java` |
+| **Tune: V2 Config Check** | `V2ConfigCheck` | Run first. What is in the config and what really answers |
+| **Tune: V2 Lower Body** | `V2LowerBodyTest` | Drive + move each lower mechanism by hand. Finds the gate open position |
+| **Tune: V2 Servo Zero** | `V2ServoZero` | Drive + step any servo and read the value to paste |
+| **Tune: V2 Ball Sensors** | `V2BallSensorTuning` | Ball counting times (Dashboard) |
+| **Tune: V2 Color Sensor** | `V2ColorSensorTuning` | One-time I2C setup of each exit sensor |
+| **Tune: V2 Turret Test** | `V2TurretTest` | Drive + turret limits, directions, gains (Dashboard) |
+| **Tune: V2 Shooter Data** | `V2ShooterDataCollection` | Drive + turret aim + speed / hood table (Dashboard) |
+| **Tune: V2 LEDs** | `V2LedTuning` | LED colors |
+| **Tune: V2 Camera** | `V2CameraTuning` | ThriftyCam (Dashboard) |
 
-**Build day order:** Config Check → Pinpoint Check → Mechanism Test (flywheel hand-spin
-check) → Drive Test → Mechanism Test (the rest). The full order, with every value to
-fill in, is in `BUILD_DAY_CHECKLIST.md` at the top of the project.
+`TurretTools.java` is not an OpMode: it holds the turret logic only pit tools use (limit guard, jog ramp, direction
+test, step response, paste lines). Turret Test uses it; Drive Test uses its jog ramp.
 
----
+`throwaway/` (delete when no longer needed): **Drive Test**, **Pinpoint Check**, **Drift Logger**, **Field Centric**.
 
-## Safety rules that apply to every tool
+## Buttons (sticks always drive, unless the tool moves nothing)
 
-- **Robot on blocks** for the first test of anything that moves. **Hand on STOP.**
-- **Nothing moves during Init** (rule G403).
-- Every power limit and threshold starts as **NaN = off**. You have to type a value
-  before anything moves.
-- Motors only run **while you hold** the button, and stop when you let go.
-  Holding two buttons = nothing runs.
-- Servos don't move until you type in where they **physically are right now**, so
-  they don't jump.
-- **Never drive a servo into a hard stop.** It stalls and can burn out (rule R502).
+**Lower Body:** hold RB / LB intake forward / reverse. Hold right / left trigger transfer forward / reverse. Dpad left / right
+transfer power. Triangle gate open, Cross gate closed, Dpad up / down gate open position (shown to paste).
+Options "I can see the gate is open". Square left wedge servo, Circle right wedge servo.
+The transfer is limited to 0.2 (UNVERIFIED) both ways until the gate is open **and** that position is known:
+`Gate.OPEN_POS`, or confirmed by eye with Options. Moving or closing the gate cancels the confirmation.
+If one part joins both wedge servos, do not leave them in different positions.
 
----
+**Servo Zero:** Dpad left / right pick servo, Dpad up / down value, Circle step size, **Square sends it (first move)**. A servo
+jumps to its first value, so set the number near where it is. The hood starts at 0.5, a guess. Turret servos are
+continuous: hold RB / LB to spin only, they cannot be zeroed.
 
-## Each tool in one paragraph
+**Turret Test:** Options next mode, right stick button = power 0. HAND: hold Cross home, Dpad left / right record limits, Share clear.
+JOG: hold left / right trigger. DIR TEST: Triangle both, Square one, Dpad select, Circle abort. GAINS: Dpad target,
+Triangle / Cross kP, Circle / Square kD, RB / LB max power. No power until the direction test passes.
 
-**Tune: V2 Config Check.** Lists all 24 hardware names the code expects and shows
-**FOUND / MISSING / WRONG TYPE** for each one. Moves nothing. Run this first, every
-time the configuration changes. A missing `exitSensorN` is fine if that sensor isn't fitted.
+**Shooter Data:** Init: hold Cross = home turret. RB flywheel on / off: on = the turret aims at our up CELL, off = it parks
+(same calls as V2 TeleOp; power 0 until homed and its values are set). Circle kill, LB up CELL, hold Square feed (READY only), hold right trigger intake.
+After each shot: **Cross = it went in, Dpad left = it missed**, Triangle undo. Only made shots become table lines; misses are
+listed on the screen. Init: Dpad up / down BLUE / RED. Every shot, with the robot position, is also saved in `/sdcard/FIRST/v2_shot_points.txt`.
 
-**Tune: V2 Pinpoint Check.** Moves nothing. Push the robot forward (X should go up),
-push it left (Y should go up), and rotate it counter-clockwise (heading should go up).
-It tells you what to flip if one goes the wrong way.
+**Ball Sensors** (moves nothing): Triangle reset count, hold RB exit counting on, hold left trigger reversing, Options clear events.
+**Color Sensor** (moves nothing): Dpad left / right select, Cross write the distance (refused while NaN).
+**LEDs:** Dpad left / right state, Dpad up / down brightness, Square 1-minute loop test.
+**Camera:** Init only. Cross rebuild, Square add sample, Triangle fit, Share clear.
+**Config Check:** no buttons, moves nothing.
+**Drive Test:** Options next mode. SINGLE: hold Dpad for one wheel, then Triangle forward / Cross backward. COMPOSITE: hold Dpad up / right or RB, then
+Triangle pass / Cross fail. **Pinpoint Check:** Dpad up, Dpad left, Triangle start the push tests. **Drift Logger:** Cross restart.
+**Field Centric:** Triangle zero heading, Cross field / robot.
 
-**Tune: V2 Drive Test.** Robot on blocks. Runs **one wheel at a time** (Dpad picks
-the wheel), and you press Triangle if the wheel would roll the robot forward or Cross
-if backward. Then it tests forward, strafe and turn all together. It prints which
-motor direction to flip in `Drivetrain.java` (protected file: ask first).
+## Reading Config Check
 
-**Tune: V2 Mechanism Test.** One part at a time (Options switches part): intake,
-transfer, gate, hood, flywheel, and a **SEQUENCE** mode that runs intake + transfer +
-gate together the same way TeleOp does. Use it to find the gate's open position, the
-hood limits, motor directions and the transfer's low power. For the flywheel you
-**spin it by hand first** (no power) to check both encoders.
-
-**Tune: V2 Lower Mechanisms.** A quick hand test: hold bumpers for the intake,
-triggers for the transfer, and Dpad up/down to step the wedge. Nothing else.
-
-**Tune: V2 Full Robot Test.** Drive the robot and run the intake, transfer, gate and wedge
-together on the field, **without the flywheels**. It uses the real robot classes (the same
-intake/transfer/gate controller and interlock as V2 TeleOp), so it never opens the gate or runs
-the transfer any other way. No Dashboard. Nothing moves in Init; the gate goes to closed on the
-first loop after Start. The flywheels never run: a **fake rev** timer (`FAKE_REV_SECONDS` = 2.0)
-stands in for "flywheels at speed", and it feeds the same controller input V2 TeleOp uses, so the
-real rule (fire button **and** ready) opens the gate. Screen states: IDLE / INTAKE / REVVING /
-READY / FIRING.
-
-| Button (gamepad 1) | What it does |
+| Text | Meaning |
 |---|---|
-| Left stick | Drive / strafe (robot-centric, full speed, no limiter). Works at all times after Start |
-| Right stick X | Turn (full speed) |
-| Triangle | INTAKE **on and stays on** until Circle: intake full, transfer at `INTAKE_TRANSFER_POWER`, gate closed. From a shoot state it leaves SHOOT and goes back to INTAKE |
-| Circle | **KILL**: intake 0, transfer 0, gate closed, shoot mode off, fake rev cancelled, IDLE. Driving still works |
-| Square (1st press) | SHOOT mode, gate closed, fake rev starts: REVVING for `FAKE_REV_SECONDS`, then READY. Presses while REVVING are ignored |
-| Square (press and hold, in READY) | FIRE: gate open **and** transfer full in the same loop, intake full. Release = gate closed, transfer back to LOW, READY again (a Square held since REVVING does not fire: press again) |
-| Dpad up | Wedge to **DOWN** (deployed) |
-| Dpad down | Wedge to **UP** (stowed / raised for the start) |
+| `responding`, `RESPONDING`, `CONNECTED`, `PLUGGED IN` | Really checked: hub, Pinpoint / Prism, Limelight, webcam |
+| `found in config, cannot verify` | Motor, servo, digital or analog: the hub cannot tell if it is plugged in. Test it with Lower Body |
+| `MISSING` | A wired part has no config entry |
+| `not in the config (fine ...)` | Not wired yet, or a spare exit sensor |
+| `WRONG TYPE`, `starting it FAILED` | The entry has another type, or the device did not start |
 
-No other button does anything. In REVVING and READY the intake keeps running; the transfer is
-stopped until the first shot of that SHOOT session and at LOW after it (the controller's rule).
-
-With the gate open position unset (NaN, today) firing stays blocked and the screen says
-`FIRING BLOCKED: set gate open position`. The wedge positions were measured on the robot 12/20 (left UP 0.200 / DOWN 0.700,
-right UP 0.600 / DOWN 0.100, raw servo values), so `WEDGE POSITIONS NOT SET (use Tune: V2 Wedge)`
-no longer shows; it would come back only if a position were set to NaN again. "Full" transfer is
-`TransferMotor.POWER`: NaN today, so it sends 0 while firing until that is set (the screen says
-`FULL TRANSFER POWER NOT SET`). Run it **after** setting the
-gate open position and `INTAKE_TRANSFER_POWER` (Mechanism Test, SEQUENCE).
-
-**Tune: V2 Exit Sensor Setup.** Run it once per exit sensor. The sensor is plugged
-into an **I2C port** for this. Hold a ball in front, read the distance, set the
-threshold, and press **Cross** to save it into the sensor. Then move the cable to a
-**digital port** for normal use.
-
-**Tune: V2 Ball Sensors.** Moves nothing. Shows the entry sensor and each exit
-sensor live, plus the ball count. Change the timing numbers on Dashboard and pass
-balls by hand until every ball counts exactly once.
-
-**Tune: V2 Turret.** The most careful one. Read its section in DETAILS.md first.
-Home it (hold Cross with the turret facing forward), push it by hand to record the left
-and right limits, run the **direction test**, then tune the gains. The turret
-**won't move under power until the direction test passes.**
-
-**Tune: V2 Wedge.** Type where the servos are now, step them with the Dpad, then press
-Triangle to save UP and Cross to save DOWN. Do the first try **with the linkage
-disconnected**. The UP / DOWN positions are already set (measured on the robot 12/20); use this again only
-after a servo or horn change, which means they must be re-measured. Note: its two servos share one
-base with at most ±`MAX_TRIM` (0.05) trim, but the measured left and right logical positions differ
-by 0.200, so re-measuring may be easier with **Tune: V2 Lower Mechanisms** (separate start positions).
-
-**Tune: V2 Shooter Data.** Drive to a spot, measure the distance with a tape measure,
-spin up (Right bumper), feed a ball (hold Square), and adjust the speed and hood
-until it scores. Then press **Cross** to save the point. It prints lines to paste
-into `ShotTables` and also saves them on the robot in `/sdcard/FIRST/v2_shot_points.txt`.
-
-**Tune: V2 LEDs.** Dpad left/right steps through every LED colour/state, and Dpad
-up/down changes brightness. Square runs a 1-minute loop-speed test.
-
-**Tune: V2 Camera.** For the ThriftyCam floor camera (finds yellow POLLEN by
-brightness). Press **Init only** and watch the Camera Stream on the Driver Hub. This
-is the **only** program that turns the camera picture on. Don't open the camera
-stream in a match.
-
-**Tune: V2 Drift Logger.** Moves nothing. Leave the robot **completely still** where
-the Limelight can see a tag, for several minutes. It measures how much the odometry
-drifts and how noisy the camera is.
-
-**Tune: V2 Field Centric.** Only for comparing. Our match code stays
-**robot-centric**. Cross switches field ↔ robot mode, and Triangle zeroes the heading.
-
----
-
-## Heads up
-
-- **Old file names on screen:** Mechanism Test, Turret and Wedge still print "paste
-  into `robot/IntakeHardware.java`", "`robot/ShooterHardware.java`",
-  "`robot/TurretHardware.java`" or "`robot/Wedge.java`". Those files were merged:
-  paste into `robot/Intake.java`, `robot/Shooter.java` or `robot/TurretSystem.java`.
-  The constant names are the same.
-- `V2TurretTuning` copies the turret's wiring from `TurretSystem.java`. If someone
-  changes the turret's `init()`, update the tuning tool too.
+When the shooter, Pinpoint or cameras are wired, change their `Need.LATER` to `Need.WIRED` in `V2ConfigCheck.ENTRIES`.

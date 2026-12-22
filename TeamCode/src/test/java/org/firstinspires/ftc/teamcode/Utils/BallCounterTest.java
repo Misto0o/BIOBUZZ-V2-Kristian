@@ -1,21 +1,21 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.Utils.Automation.BallCounter;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Status;
 import org.junit.Before;
 import org.junit.Test;
 
 /**
- * Ball-count rework: IntakeLogic.BallCounter (digital entry beam + exit sensors) and the
+ * Ball-count rework: Automation.BallCounter (digital entry beam + exit sensors) and the
  * controller's digital path. All times are arbitrary TEST values, not robot values.
  * Proves the logic on a PC only; nothing here is verified on the robot.
  */

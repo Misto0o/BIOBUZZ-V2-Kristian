@@ -4,8 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.HiveTargets;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretAiming.TurretAim;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.HiveTargets;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretAim;
 import org.junit.Test;
 
 // Stage F5: shared shot distance (V2TeleOp and the tuning OpMode). Coordinates are TEST values.

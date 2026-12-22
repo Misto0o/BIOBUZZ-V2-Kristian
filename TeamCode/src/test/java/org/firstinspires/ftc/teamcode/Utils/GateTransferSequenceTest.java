@@ -4,18 +4,18 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Config;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Inputs;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Output;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.Status;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.IntakeTransferController.TransferLevel;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Config;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Inputs;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Output;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.Status;
+import org.firstinspires.ftc.teamcode.Utils.Automation.IntakeTransferController.TransferLevel;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 import org.junit.Test;
 
 import java.util.Random;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic;
+import org.firstinspires.ftc.teamcode.Utils.Automation;
 
 /**
  * 12/2026 gate / transfer sequence (mechanical team: the gate cannot hold 4 balls against the intake
@@ -513,7 +513,7 @@ public class GateTransferSequenceTest {
 
     private IntakeTransferController digitalController(int balls) {
         Config cf = new Config();
-        IntakeLogic.BallCounter.Config bc = new IntakeLogic.BallCounter.Config();
+        Automation.BallCounter.Config bc = new Automation.BallCounter.Config();
         bc.entryDebounceSec = 0.02;
         bc.entryMinClearSec = 0.02;
         bc.entryStuckSec = 2.0;

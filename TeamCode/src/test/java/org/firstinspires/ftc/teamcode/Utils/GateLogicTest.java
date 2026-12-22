@@ -1,14 +1,14 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.RobotMode;
+import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic.GateCommand;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic.GateCommand;
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.GateLogic;
+import org.firstinspires.ftc.teamcode.Utils.Automation.GateLogic;
 
 // Delays below are arbitrary TEST values, not robot values.
 public class GateLogicTest {

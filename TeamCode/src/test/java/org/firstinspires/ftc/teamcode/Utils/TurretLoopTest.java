@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl;
+import org.firstinspires.ftc.teamcode.robot.V2Turret;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -10,11 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Test;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.PowerOutput;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.RawAngleSource;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretController;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretEncoderTracker;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretControl.TurretLoop;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.PowerOutput;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.RawAngleSource;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretController;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretLoop;
 
 // Gains, limits and tolerances below are arbitrary TEST values, not robot values.
 public class TurretLoopTest {
@@ -43,7 +43,7 @@ public class TurretLoopTest {
         // older tests pass huge TEST thresholds that never trip. The guard itself: TurretGuardTest.
         return new TurretLoop(src, new TurretEncoderTracker(R, 1),
                 new TurretController(0.01, 0, 1), out,
-                new TurretControl.GuardConfig(1e6, 1e6, 1e6, 1.0, 1.0));
+                new V2Turret.GuardConfig(1e6, 1e6, 1e6, 1.0, 1.0));
     }
 
     @Test

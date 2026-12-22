@@ -38,8 +38,9 @@ C:\Users\cryst\StudioProjects\FTC6183-Offseason-Kristian
 ## Protected files (ask before editing)
 
 - `robot/Pinpoint.java`, `Vision/Limelight.java`, `robot/Drivetrain.java`
-- `robot/Intake.java`: its top-level `Intake` body (`INSTANCE`, `init`, `on`, `idle`, `reverse`, the power constants) is the old repo's code, unchanged. Since Run 2 the same file also holds the nested V2 classes `IntakeLogic`, `IntakeHardware` and `Wedge` (not protected before the merge; the team lead decides if they are now)
-- Legacy, to be retired: the old `robot/Turret.java` and `Utils/ShooterTables.java` (`Utils/ShooterLogic.java` now holds only the legacy `Interpolator` they use)
+- `robot/Intake.java`: the old repo's intake motor code, unchanged (the other mechanisms now have their own files)
+- `Prism/`: goBILDA vendor code, never edit
+- Legacy, to be retired: `robot/Turret.java` (import lines only) and `Utils/ShooterTables.java` with its nested `Interpolator`. `Vision/Limelight.java` needs `Turret`, which needs both
 
 ## Match rules
 
@@ -49,9 +50,12 @@ C:\Users\cryst\StudioProjects\FTC6183-Offseason-Kristian
 
 ## Code layout
 
-- Pure logic goes in `Utils/` with no hardware imports, plus unit tests.
-- Hardware wrappers go in `robot/`.
-- Prefer a few medium-size files with nested classes over many tiny files.
+- `robot/`: one file per part: Drivetrain, Pinpoint, Intake, Transfer, Gate, FlowerWedge, Shooter (flywheel and hood), V2Turret (all turret math, control and servos).
+- `Utils/`: Automation (automated behavior and ball counting), DistanceSensor (entry beam), BrushlandColorSensor (exit sensors), Leds, ShooterTables, Aliance.
+- `teleop/`: only V2TeleOp and V2DriveOnly. `tuning/`: pit tools (TurretTools holds the pit-only turret logic). `tuning/throwaway/`: tools to delete later.
+- Pure logic has no hardware imports and has unit tests: all of Automation, ShooterTables and Aliance, and the `PURE LOGIC` section of FlowerWedge, Shooter, V2Turret, Leds and Vision (`MatchRuleSourceTest` checks this).
+- The gate / transfer safety rule is only in `Automation.IntakeTransferController`: full transfer only while the gate is commanded open.
+- One file per mechanism, with no pit-only code in it (that goes in `tuning/`), and few, short comments: only what the code can't say (units, safety, match rules, UNVERIFIED values). No change history.
 
 ## Honesty about testing
 

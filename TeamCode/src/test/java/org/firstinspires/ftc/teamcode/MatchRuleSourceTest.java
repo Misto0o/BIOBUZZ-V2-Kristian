@@ -23,10 +23,8 @@ import java.util.regex.Pattern;
  * Match-rule and layout guards on the SOURCE TEXT (review Run 3, item 9), like HardwareNamesSyncTest.
  * - teleop/ (competition OpModes): no FTC Dashboard code at all (com.acmerobotics), per CLAUDE.md
  *   "Competition OpModes must not send Dashboard telemetry or packets" (R704).
- * - Utils/ (pure logic): no com.qualcomm or android code, per CLAUDE.md "Pure logic goes in Utils/
- *   with no hardware imports".
- * - Mechanism files (Run 2 consolidation: robot/Intake, robot/TurretSystem, robot/Shooter, robot/Leds,
- *   Vision/Vision): every "SECTION: PURE LOGIC, NO HARDWARE" part uses no SDK hardware type
+ * - Utils/ pure files (Automation, ShooterTables, Aliance): no hardware or android code.
+ * - Files with both kinds of code (robot/FlowerWedge, robot/Shooter, robot/V2Turret, Utils/Leds, Vision/Vision): every "SECTION: PURE LOGIC, NO HARDWARE" part uses no SDK hardware type
  *   (com.qualcomm, HardwareMap, DcMotor, Servo, DigitalChannel, ...). Comments and string literals
  *   are ignored there. This replaces the Utils/ folder rule for the logic that moved out of Utils/.
  * Comments are ignored; imports AND fully qualified names in code both count. An exception must be
@@ -84,11 +82,32 @@ public class MatchRuleSourceTest {
                 "Competition OpModes in teleop/ must not use FTC Dashboard (com.acmerobotics), R704 / CLAUDE.md");
     }
 
+    /** Utils/ files that are hardware wrappers on purpose (12/2026 layout). They hold no robot decisions. */
+    static final Set<String> UTILS_HARDWARE = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "Utils/DistanceSensor.java", "Utils/BrushlandColorSensor.java")));
+
+    /**
+     * 12/2026 layout: Utils/ also holds the sensor and LED files. Every other Utils/ file is still pure, so a
+     * new file is checked unless it is added to UTILS_HARDWARE or MECHANISM_FILES on purpose.
+     */
     @Test
     public void utilsHasNoHardwareOrAndroidCode() throws IOException {
-        checkFolder("Utils", HARDWARE,
-                "Utils/ is pure logic: no com.qualcomm or android code (CLAUDE.md code layout)");
+        List<String> bad = new ArrayList<>(), pure = new ArrayList<>();
+        for (File f : folder("Utils").listFiles((d, n) -> n.endsWith(".java"))) {
+            String rel = "Utils/" + f.getName();
+            if (UTILS_HARDWARE.contains(rel) || Arrays.asList(MECHANISM_FILES).contains(rel)) continue;
+            pure.add(rel);
+            String src = read(rel);
+            bad.addAll(violations(rel, src, HARDWARE));
+            if (rel.equals("Utils/Automation.java")) bad.addAll(pureSectionViolations(rel, PURE_BANNER + src));
+        }
+        if (!bad.isEmpty()) fail("pure Utils/ files must have no hardware code:\n" + String.join("\n", bad));
+        assertTrue("Automation must be checked", pure.contains("Utils/Automation.java"));
+        assertEquals("Automation, ShooterTables, Aliance", 3, pure.size());
     }
+
+    /** Makes the section checker read a whole file as one pure section. */
+    private static final String PURE_BANNER = "// SECTION: PURE LOGIC, NO HARDWARE\n";
 
     @Test
     public void noExceptionsAreListed() {
@@ -120,7 +139,8 @@ public class MatchRuleSourceTest {
 
     /** Mechanism files: each has a "SECTION: PURE LOGIC, NO HARDWARE" part and a "SECTION: HARDWARE" part. */
     static final String[] MECHANISM_FILES = {
-            "robot/Intake.java", "robot/TurretSystem.java", "robot/Shooter.java", "robot/Leds.java", "Vision/Vision.java"};
+            "robot/FlowerWedge.java", "robot/Shooter.java", "robot/V2Turret.java",
+            "Utils/Leds.java", "Vision/Vision.java"};
 
     /** A section starts on a line holding only this marker comment (the banner text mentioning it does not count). */
     static final Pattern PURE_MARKER = Pattern.compile("^\\s*// SECTION: PURE LOGIC, NO HARDWARE\\s*$");
@@ -205,6 +225,8 @@ public class MatchRuleSourceTest {
     public void pureLogicSectionsHaveNoHardwareTypes() throws IOException {
         List<String> bad = new ArrayList<>();
         for (String rel : MECHANISM_FILES) bad.addAll(pureSectionViolations(rel, read(rel)));
+        // The turret pit tools are pure logic too (whole file), although they live in tuning/.
+        bad.addAll(pureSectionViolations("tuning/TurretTools.java", PURE_BANNER + read("tuning/TurretTools.java")));
         if (!bad.isEmpty()) fail("A PURE LOGIC section uses an SDK hardware type (keep it unit-testable):\n"
                 + String.join("\n", bad));
     }

@@ -24,8 +24,8 @@ and re-run the unit tests.
 
 ## Who uses it?
 
-Only our `robot/Leds.java` (`PrismLeds`). It picks a colour from what the robot is doing.
-See [`robot/README.md`](../robot/README.md) for what each colour means. We only use two
+Our `Utils/Leds.java` (`PrismLeds`). Config Check also reads its device ID. It picks a colour from what the robot is doing.
+`LedStatus` in that file lists what each colour means. We only use two
 effects: **solid** and **slow blink**.
 
 ## Good to know

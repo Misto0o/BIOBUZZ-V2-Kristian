@@ -5,10 +5,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.DirectionStatus;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.DirectionTest;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.LimitGuard;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretLogic.TurretTuning.Result;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.DirectionStatus;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.DirectionTest;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.LimitGuard;
+import org.firstinspires.ftc.teamcode.tuning.TurretTools.Result;
 import org.junit.Test;
 
 // Limits, powers and times below are arbitrary TEST values, not measured robot values.

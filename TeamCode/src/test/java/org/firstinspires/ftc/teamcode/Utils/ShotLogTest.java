@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterLogicV2.ShotLog;
+import org.firstinspires.ftc.teamcode.tuning.V2ShooterDataCollection.ShotLog;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -67,6 +67,42 @@ public class ShotLogTest {
         assertEquals(Arrays.asList("t.addPoint(40.0, 1100);"), l.speedLines());
         assertTrue(l.undo());
         assertEquals(0, l.size());
+    }
+
+    /** A miss is listed, never pasted, and does not replace a made shot at the same distance. */
+    @Test
+    public void missesStayOutOfThePasteLines() {
+        ShotLog l = new ShotLog();
+        l.add(48, 1150, 0.42);
+        l.addMiss(48, 1000, 0.3);
+        l.addMiss(60, 1000, 0.3);
+        assertEquals(1, l.size());
+        assertEquals(2, l.missCount());
+        assertEquals(Arrays.asList("t.addPoint(48.0, 1150);"), l.speedLines());
+        assertEquals(Arrays.asList("t.addPoint(48.0, 0.420);"), l.hoodLines());
+        assertEquals(Arrays.asList("48.0 in, 1000 tps, hood 0.300", "60.0 in, 1000 tps, hood 0.300"), l.missLines());
+    }
+
+    @Test
+    public void undoRemovesTheLastShotMadeOrMissed() {
+        ShotLog l = new ShotLog();
+        l.add(48, 1150, 0.42);
+        l.addMiss(48, 1000, 0.3);
+        l.add(60, 1300, 0.6);
+        assertTrue(l.undo());  // the made shot at 60
+        assertEquals(1, l.size());
+        assertEquals(1, l.missCount());
+        assertTrue(l.undo());  // the miss, not the made shot at 48
+        assertEquals(1, l.size());
+        assertEquals(0, l.missCount());
+        assertTrue(l.undo());
+        assertEquals(0, l.size());
+        assertFalse(l.undo());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void missWithNoDistanceThrows() {
+        new ShotLog().addMiss(Double.NaN, 1000, 0.5);
     }
 
     @Test

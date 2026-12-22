@@ -1,8 +1,12 @@
+// ════════════════════════════════════════════════════════════════════════
+// CONFIG CHECK: is every name in the robot config, and what really answers? Moves nothing.
+// Motors, servos, digital and analog parts can't report that they are plugged in, so they are never called OK.
+// ════════════════════════════════════════════════════════════════════════
 package org.firstinspires.ftc.teamcode.tuning;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
-import com.qualcomm.hardware.limelightvision.LLStatus;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.AnalogInput;
@@ -13,122 +17,202 @@ import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.VoltageUnit;
 import org.firstinspires.ftc.teamcode.Prism.GoBildaPrismDriver;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Kind;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.Presence;
-import org.firstinspires.ftc.teamcode.Utils.RobotLogic.BringUpLogic.ProtectedNames;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.BallCounter;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.BallSensors;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.Gate;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeHardware.TransferMotor;
+import org.firstinspires.ftc.teamcode.Utils.BrushlandColorSensor;
+import org.firstinspires.ftc.teamcode.Utils.DistanceSensor;
+import org.firstinspires.ftc.teamcode.Utils.Leds.PrismLeds;
 import org.firstinspires.ftc.teamcode.Vision.Vision.ThriftyCam;
-import org.firstinspires.ftc.teamcode.robot.Leds.PrismLeds;
+import org.firstinspires.ftc.teamcode.robot.FlowerWedge;
+import org.firstinspires.ftc.teamcode.robot.Gate;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Flywheel;
 import org.firstinspires.ftc.teamcode.robot.Shooter.ShooterHardware.Hood;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.AnalogTurretEncoder;
-import org.firstinspires.ftc.teamcode.robot.TurretSystem.TurretHardware.TurretServos;
-import org.firstinspires.ftc.teamcode.robot.Intake.Wedge;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretServos;
+import org.firstinspires.ftc.teamcode.robot.Transfer;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.SortedSet;
-import java.util.TreeSet;
 
-/**
- * TUNING ONLY. V2 configuration bring-up check (Stage J). Compiles; NOT verified on hardware.
- * No FTC Dashboard.
- *
- * For every hardware name the code uses (BUILD_DAY_CHECKLIST.md section 0.1), looks it up in its
- * own try/catch and reports FOUND / MISSING / WRONG TYPE, with live readings.
- *
- * NO ACTUATOR COMMANDS AT ALL: no setPower, setPosition, setDirection, setMode or
- * setZeroPowerBehavior. Motors and servos are only looked up (motor encoder counts are read).
- * Digital devices (entryBeam, exitSensor1..4) are only read with getState() (no setMode; REV hub
- * digital channels start as inputs); each exit sensor also shows its channel vs the Pin 0 channel.
- * The Prism and the webcam are only looked up (nothing sent, no camera stream).
- * Limelight: Triangle calls start() (polling, not an actuator), Square reads getStatus() once
- * (a network request, so only on a press); stop() is always called on exit if it was started.
- */
 @TeleOp(name = "Tune: V2 Config Check", group = "Tuning")
 public class V2ConfigCheck extends OpMode {
+    // ════════════════════════════════════════════════════════════════════════
+    // NAMES
+    // ════════════════════════════════════════════════════════════════════════
 
-    /** One hardware name the code uses. */
+    // Copies of names inside protected files. HardwareNamesSyncTest checks they match.
+    /** Same order as robot/Drivetrain.java. */
+    public static final String[] DRIVE_NAMES = { "fl", "bl", "fr", "br" };
+    public static final String PINPOINT_NAME = "pinpoint";
+    public static final String INTAKE_NAME = "intake";
+    public static final String LIMELIGHT_NAME = "limelight";
+
+    public enum Kind { MOTOR, CRSERVO, SERVO, PINPOINT, ANALOG, LIMELIGHT, DIGITAL, PRISM, WEBCAM }
+
+    /** Change LATER to WIRED when that part is on the robot. */
+    public enum Need {
+        /** Missing = problem. */
+        WIRED,
+        /** At least one exit sensor must be there. */
+        ONE_OF,
+        /** Missing is fine. */
+        LATER
+    }
+
     public static final class Entry {
         public final String name;
         public final Kind kind;
         public final Class<? extends HardwareDevice> type;
-        public final String source;
+        public final Need need;
 
-        Entry(String name, Kind kind, Class<? extends HardwareDevice> type, String source) {
+        Entry(String name, Kind kind, Class<? extends HardwareDevice> type, Need need) {
             this.name = name;
             this.kind = kind;
             this.type = type;
-            this.source = source;
+            this.need = need;
         }
     }
 
-    /** The 24 names, from the robot constants where they are public (ball-count rework: 4 REV color sensors out; entryBeam, exitSensor1..4, prism, Webcam 1 in; turret 3 -> 2 servos: turretServoC out). */
     public static final Entry[] ENTRIES = {
-            new Entry(ProtectedNames.DRIVE[0], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
-            new Entry(ProtectedNames.DRIVE[1], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
-            new Entry(ProtectedNames.DRIVE[2], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
-            new Entry(ProtectedNames.DRIVE[3], Kind.MOTOR, DcMotor.class, "robot/Drivetrain"),
-            new Entry(ProtectedNames.INTAKE, Kind.MOTOR, DcMotor.class, "robot/Intake"),
-            new Entry(TransferMotor.NAME, Kind.MOTOR, DcMotor.class, "TransferMotor.NAME"),
-            new Entry(Flywheel.MOTOR1_NAME, Kind.MOTOR, DcMotor.class, "Flywheel.MOTOR1_NAME"),
-            new Entry(Flywheel.MOTOR2_NAME, Kind.MOTOR, DcMotor.class, "Flywheel.MOTOR2_NAME"),
-            new Entry(TurretServos.SERVO_NAMES[0], Kind.CRSERVO, CRServo.class, "TurretServos.SERVO_NAMES[0]"),
-            new Entry(TurretServos.SERVO_NAMES[1], Kind.CRSERVO, CRServo.class, "TurretServos.SERVO_NAMES[1]"),
-            new Entry(Gate.NAME, Kind.SERVO, Servo.class, "Gate.NAME"),
-            new Entry(Hood.NAME, Kind.SERVO, Servo.class, "Hood.NAME"),
-            new Entry(Wedge.LEFT_NAME, Kind.SERVO, Servo.class, "Wedge.LEFT_NAME"),
-            new Entry(Wedge.RIGHT_NAME, Kind.SERVO, Servo.class, "Wedge.RIGHT_NAME"),
-            new Entry(ProtectedNames.PINPOINT, Kind.PINPOINT, GoBildaPinpointDriver.class, "robot/Pinpoint"),
-            new Entry(BallSensors.ENTRY_NAME, Kind.DIGITAL, DigitalChannel.class, "BallSensors.ENTRY_NAME"),
-            new Entry(BallSensors.EXIT_NAMES[0], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[0]"),
-            new Entry(BallSensors.EXIT_NAMES[1], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[1]"),
-            new Entry(BallSensors.EXIT_NAMES[2], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[2]"),
-            new Entry(BallSensors.EXIT_NAMES[3], Kind.DIGITAL, DigitalChannel.class, "BallSensors.EXIT_NAMES[3]"),
-            new Entry(PrismLeds.NAME, Kind.PRISM, GoBildaPrismDriver.class, "PrismLeds.NAME"),
-            new Entry(ThriftyCam.WEBCAM_NAME, Kind.WEBCAM, WebcamName.class, "ThriftyCam.WEBCAM_NAME"),
-            new Entry(TurretServos.ENCODER_NAME, Kind.ANALOG, AnalogInput.class, "TurretServos.ENCODER_NAME"),
-            new Entry(ProtectedNames.LIMELIGHT, Kind.LIMELIGHT, Limelight3A.class, "Vision/Limelight"),
+            new Entry(DRIVE_NAMES[0], Kind.MOTOR, DcMotor.class, Need.WIRED),
+            new Entry(DRIVE_NAMES[1], Kind.MOTOR, DcMotor.class, Need.WIRED),
+            new Entry(DRIVE_NAMES[2], Kind.MOTOR, DcMotor.class, Need.WIRED),
+            new Entry(DRIVE_NAMES[3], Kind.MOTOR, DcMotor.class, Need.WIRED),
+            new Entry(INTAKE_NAME, Kind.MOTOR, DcMotor.class, Need.WIRED),
+            new Entry(Transfer.NAME, Kind.MOTOR, DcMotor.class, Need.WIRED),
+            new Entry(Gate.NAME, Kind.SERVO, Servo.class, Need.WIRED),
+            new Entry(FlowerWedge.LEFT_NAME, Kind.SERVO, Servo.class, Need.WIRED),
+            new Entry(FlowerWedge.RIGHT_NAME, Kind.SERVO, Servo.class, Need.WIRED),
+            new Entry(DistanceSensor.NAME, Kind.DIGITAL, DigitalChannel.class, Need.WIRED),
+            new Entry(BrushlandColorSensor.NAMES[0], Kind.DIGITAL, DigitalChannel.class, Need.ONE_OF),
+            new Entry(BrushlandColorSensor.NAMES[1], Kind.DIGITAL, DigitalChannel.class, Need.ONE_OF),
+            new Entry(BrushlandColorSensor.NAMES[2], Kind.DIGITAL, DigitalChannel.class, Need.ONE_OF),
+            new Entry(BrushlandColorSensor.NAMES[3], Kind.DIGITAL, DigitalChannel.class, Need.ONE_OF),
+            new Entry(PINPOINT_NAME, Kind.PINPOINT, GoBildaPinpointDriver.class, Need.LATER),
+            new Entry(PrismLeds.NAME, Kind.PRISM, GoBildaPrismDriver.class, Need.LATER),
+            new Entry(LIMELIGHT_NAME, Kind.LIMELIGHT, Limelight3A.class, Need.LATER),
+            new Entry(ThriftyCam.WEBCAM_NAME, Kind.WEBCAM, WebcamName.class, Need.LATER),
+            new Entry(Flywheel.MOTOR1_NAME, Kind.MOTOR, DcMotor.class, Need.LATER),
+            new Entry(Flywheel.MOTOR2_NAME, Kind.MOTOR, DcMotor.class, Need.LATER),
+            new Entry(Hood.NAME, Kind.SERVO, Servo.class, Need.LATER),
+            new Entry(TurretServos.SERVO_NAMES[0], Kind.CRSERVO, CRServo.class, Need.LATER),
+            new Entry(TurretServos.SERVO_NAMES[1], Kind.CRSERVO, CRServo.class, Need.LATER),
+            new Entry(TurretServos.ENCODER_NAME, Kind.ANALOG, AnalogInput.class, Need.LATER),
     };
 
-    private final Presence[] presence = new Presence[ENTRIES.length];
+    // ════════════════════════════════════════════════════════════════════════
+    // RULES (unit-tested)
+    // ════════════════════════════════════════════════════════════════════════
+
+    public enum Lookup { FOUND, WRONG_TYPE, INIT_FAILED, NOT_IN_CONFIG }
+
+    public static final String CANNOT_VERIFY = "found in config, cannot verify";
+
+    public static boolean isProblem(Lookup result, Need need, boolean exitFound) {
+        switch (result) {
+            case FOUND: return false;
+            case NOT_IN_CONFIG: return need == Need.WIRED || (need == Need.ONE_OF && !exitFound);
+            default: return true;
+        }
+    }
+
+    public static String lookupText(Lookup result, Need need, String detail) {
+        switch (result) {
+            case WRONG_TYPE: return "WRONG TYPE in the config: it is a " + detail;
+            case INIT_FAILED: return "in the config, but starting it FAILED: " + detail;
+            case NOT_IN_CONFIG:
+                return need == Need.WIRED ? "MISSING from the config"
+                        : need == Need.ONE_OF ? "not in the config (fine if this one is not fitted)"
+                        : "not in the config (fine until it is wired)";
+            default: return "found";
+        }
+    }
+
+    public static String idText(int id, int expectedId) {
+        return id == expectedId ? "RESPONDING (ID " + id + ")"
+                : "NOT RESPONDING (ID " + id + ", expected " + expectedId + "): check cable, port and power";
+    }
+
+    public static final class Tally {
+        private final EnumMap<Kind, Integer> counts = new EnumMap<>(Kind.class);
+
+        public Tally() {
+            for (Kind k : Kind.values()) counts.put(k, 0);
+        }
+
+        public void add(Kind k) {
+            if (k == null) throw new IllegalArgumentException("null kind");
+            counts.put(k, counts.get(k) + 1);
+        }
+
+        public int get(Kind k) { return counts.get(k); }
+        public int motors() { return get(Kind.MOTOR); }
+        public int servos() { return get(Kind.SERVO) + get(Kind.CRSERVO); }
+        /** R503: at most 8 motors and 8 servos. */
+        public boolean r503Ok() { return motors() <= 8 && servos() <= 8; }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // OPMODE
+    // ════════════════════════════════════════════════════════════════════════
+
+    private static final double SLOW_READ_SEC = 1.0;       // hubs and I2C IDs are read this often
+    private static final double LIMELIGHT_GRACE_SEC = 10.0; // seconds to connect before it is a problem
+    /** The ID each device reports when it works. */
+    private static final int PINPOINT_ID = 1, PRISM_ID = 3;
+
     private final HardwareDevice[] device = new HardwareDevice[ENTRIES.length];
+    private final Lookup[] lookup = new Lookup[ENTRIES.length];
     private final String[] detail = new String[ENTRIES.length];
-    private final SortedSet<String> unused = new TreeSet<>();
-    private Limelight3A limelight;
-    private boolean limelightStarted = false;
-    private String limelightStatus = "not read (Square)";
-    private boolean lTri, lSquare;
+    private final int[] firstEncoder = new int[ENTRIES.length];
+    private final boolean[] firstPin = new boolean[ENTRIES.length];
+    private final boolean[] haveFirst = new boolean[ENTRIES.length];
+    private final boolean[] changed = new boolean[ENTRIES.length];
+    private final boolean[] liveProblem = new boolean[ENTRIES.length];
+    private final String[] live = new String[ENTRIES.length];
+    private final List<String> hubLines = new ArrayList<>(), hubProblems = new ArrayList<>();
+    private List<LynxModule> hubs = new ArrayList<>();
+    private Limelight3A limelight = null;
+    private double nextSlowRead = 0.0, limelightStart = Double.NaN;
 
     @Override
     public void init() {
         for (int i = 0; i < ENTRIES.length; i++) {
-            Entry e = ENTRIES[i];
-            try {
-                HardwareDevice d = hardwareMap.get(e.name); // any type; lookup only
-                if (e.type.isInstance(d)) {
-                    presence[i] = Presence.FOUND;
-                    device[i] = d;
-                    detail[i] = "";
-                } else {
-                    presence[i] = Presence.WRONG_TYPE;
-                    detail[i] = "is " + d.getClass().getSimpleName();
-                }
-            } catch (RuntimeException ex) {
-                presence[i] = Presence.MISSING;
-                detail[i] = "";
-            }
-            if (e.kind == Kind.LIMELIGHT && presence[i] == Presence.FOUND) limelight = (Limelight3A) device[i];
+            find(i);
+            live[i] = "";
         }
         try {
-            unused.addAll(hardwareMap.getAllNames(HardwareDevice.class));
-            for (Entry e : ENTRIES) unused.remove(e.name);
+            hubs = hardwareMap.getAll(LynxModule.class);
+        } catch (RuntimeException e) {
+            hubProblems.add("hub list failed: " + e.getMessage());
+        }
+    }
+
+    /** Looks up BY TYPE: by name alone returns only the first device sharing that name. */
+    private void find(int i) {
+        Entry e = ENTRIES[i];
+        detail[i] = "";
+        try {
+            device[i] = hardwareMap.tryGet(e.type, e.name);
         } catch (RuntimeException ex) {
-            unused.add("(could not list: " + ex.getMessage() + ")");
+            lookup[i] = Lookup.INIT_FAILED;
+            detail[i] = String.valueOf(ex.getMessage());
+            return;
+        }
+        if (device[i] != null) {
+            lookup[i] = Lookup.FOUND;
+            return;
+        }
+        lookup[i] = Lookup.NOT_IN_CONFIG;
+        try {
+            if (hardwareMap.getAllNames(HardwareDevice.class).contains(e.name)) {
+                lookup[i] = Lookup.WRONG_TYPE;
+                HardwareDevice other = hardwareMap.tryGet(HardwareDevice.class, e.name);
+                detail[i] = other == null ? "different device" : other.getClass().getSimpleName();
+            }
+        } catch (RuntimeException ex) {
+            detail[i] = "different device (" + ex.getMessage() + ")";
         }
     }
 
@@ -140,98 +224,151 @@ public class V2ConfigCheck extends OpMode {
 
     @Override
     public void stop() {
-        if (limelight != null && limelightStarted) {
-            try {
-                limelight.stop();
-            } catch (RuntimeException ignored) {
-                // nothing else to do on exit
-            }
-            limelightStarted = false;
+        if (limelight == null) return;
+        try {
+            limelight.stop();
+        } catch (RuntimeException e) {
         }
     }
 
     private void run() {
-        boolean tri = gamepad1.triangle, sq = gamepad1.square;
-        if (limelight != null && tri && !lTri && !limelightStarted) {
-            try {
-                limelight.start();
-                limelightStarted = true;
-            } catch (RuntimeException ex) {
-                limelightStatus = "start failed: " + ex.getMessage();
-            }
+        double now = getRuntime();
+        boolean slow = now >= nextSlowRead;
+        if (slow) {
+            nextSlowRead = now + SLOW_READ_SEC;
+            readHubs();
         }
-        if (limelight != null && sq && !lSquare) {
-            try {
-                LLStatus s = limelight.getStatus();
-                limelightStatus = String.format(Locale.US, "name %s, pipeline %d (%s), fps %.0f, temp %.0f, cpu %.0f",
-                        s.getName(), s.getPipelineIndex(), s.getPipelineType(), s.getFps(), s.getTemp(), s.getCpu());
-            } catch (RuntimeException ex) {
-                limelightStatus = "status failed: " + ex.getMessage();
-            }
-        }
-        lTri = tri;
-        lSquare = sq;
-
-        telemetry.addLine("══ V2 CONFIG CHECK (TUNING ONLY) ══  no actuator commands");
-        BringUpLogic.Tally found = new BringUpLogic.Tally();
-        BringUpLogic.Tally expected = new BringUpLogic.Tally();
         for (int i = 0; i < ENTRIES.length; i++) {
-            Entry e = ENTRIES[i];
-            expected.add(e.kind);
-            if (presence[i] == Presence.FOUND) found.add(e.kind);
-            String reading = presence[i] == Presence.FOUND ? reading(e, device[i]) : detail[i];
-            telemetry.addData(e.name, String.format("%s %s  %s", presence[i], e.type.getSimpleName(), reading));
+            if (lookup[i] != Lookup.FOUND) continue;
+            try {
+                read(i, slow, now);
+            } catch (RuntimeException ex) {
+                live[i] = "in the config, but reading it FAILED: " + ex.getMessage();
+                liveProblem[i] = true;
+            }
         }
-        telemetry.addData("Found / expected", found.total() + " / " + expected.total());
-        telemetry.addData("Motors / servos / I2C / analog / digital / Limelight / webcam",
-                String.format(Locale.US, "%d/%d  %d/%d  %d/%d  %d/%d  %d/%d  %d/%d  %d/%d",
-                found.motors(), expected.motors(), found.servos(), expected.servos(), found.i2c(), expected.i2c(),
-                found.analog(), expected.analog(), found.digital(), expected.digital(),
-                found.limelight(), expected.limelight(), found.webcam(), expected.webcam()));
-        telemetry.addLine("Exit sensors: fit 1 to 4; MISSING exitSensorN is fine if that sensor is not fitted");
-        telemetry.addData("R503 (8 motors, 8 servos)", expected.r503Ok() ? "OK by the code's names" : "OVER LIMIT");
-        StringBuilder u = new StringBuilder();
-        for (String n : unused) u.append(u.length() == 0 ? "" : ", ").append(n);
-        telemetry.addData("Configured but not used by code", unused.isEmpty() ? "none" : u.toString());
-        telemetry.addLine("(that list can include hubs and built-in devices)");
-        telemetry.addData("Limelight", limelight == null ? "not found"
-                : (limelightStarted ? "started, connected=" + limelight.isConnected() : "not started (Triangle)")
-                + " | " + limelightStatus);
-        telemetry.update();
+        show();
     }
 
-    private static String reading(Entry e, HardwareDevice d) {
-        try {
-            switch (e.kind) {
-                case MOTOR:
-                    return "enc " + ((DcMotor) d).getCurrentPosition();
-                case DIGITAL: {
-                    DigitalChannel c = (DigitalChannel) d;
-                    boolean high = c.getState(); // read only
-                    String info = c.getConnectionInfo();
-                    if (e.name.equals(BallSensors.ENTRY_NAME)) {
-                        return "pin " + (high ? "HIGH" : "LOW") + " = " + (BallCounter.detected(high, BallSensors.ENTRY_ACTIVE_LOW)
-                                ? "BLOCKED (object within 5 cm)" : "clear") + " | " + info;
-                    }
-                    return "pin " + (high ? "HIGH" : "LOW") + " = " + (BallCounter.detected(high, BallSensors.EXIT_ACTIVE_LOW)
-                            ? "BALL" : "no ball") + " | " + BallSensors.pin0ChannelCheck(info, BallSensors.EXIT_PIN0_CHANNEL);
+    /** A hub answers commands, so this is a real check. */
+    private void readHubs() {
+        hubLines.clear();
+        hubProblems.clear();
+        if (hubs.isEmpty()) hubProblems.add("NO HUB found");
+        for (LynxModule h : hubs) {
+            String name = "hub " + h.getModuleAddress();
+            try {
+                for (String n : hardwareMap.getNamesOf(h)) name = n;
+                double volts = h.getInputVoltage(VoltageUnit.VOLTS); // also tests the link
+                if (h.isNotResponding()) {
+                    hubProblems.add(name + ": NOT RESPONDING. Check its power and its cable to the Control Hub");
+                } else {
+                    // 0.0 means the hub could not report it.
+                    hubLines.add(name + ": responding, " + (volts > 0 ? String.format(Locale.US, "%.2f V", volts)
+                            : "voltage not available"));
                 }
-                case ANALOG: {
-                    AnalogInput a = (AnalogInput) d;
-                    double v = a.getVoltage(), max = a.getMaxVoltage();
-                    return String.format(Locale.US, "%.3f V / %.3f V = %.1f° raw", v, max,
-                            AnalogTurretEncoder.voltsToDegrees(v, max));
-                }
-                case PINPOINT: {
-                    GoBildaPinpointDriver p = (GoBildaPinpointDriver) d;
-                    p.update(); // reads the device; no actuator
-                    return String.format(Locale.US, "%s, enc X %d, Y %d", p.getDeviceStatus(), p.getEncoderX(), p.getEncoderY());
-                }
-                default:
-                    return "";
+            } catch (RuntimeException ex) {
+                hubProblems.add(name + ": read failed: " + ex.getMessage());
             }
-        } catch (RuntimeException ex) {
-            return "read failed: " + ex.getMessage();
         }
+    }
+
+    private void read(int i, boolean slow, double now) {
+        HardwareDevice d = device[i];
+        switch (ENTRIES[i].kind) {
+            case MOTOR: {
+                int enc = ((DcMotor) d).getCurrentPosition();
+                if (!haveFirst[i]) {
+                    firstEncoder[i] = enc;
+                    haveFirst[i] = true;
+                }
+                if (enc != firstEncoder[i]) changed[i] = true;
+                live[i] = CANNOT_VERIFY + ". encoder " + enc
+                        + (changed[i] ? " (moved: encoder works)" : " (turn it by hand)");
+                break;
+            }
+            case SERVO:
+            case CRSERVO:
+                live[i] = CANNOT_VERIFY;
+                break;
+            case DIGITAL: {
+                boolean high = ((DigitalChannel) d).getState();
+                if (!haveFirst[i]) {
+                    firstPin[i] = high;
+                    haveFirst[i] = true;
+                }
+                if (high != firstPin[i]) changed[i] = true;
+                live[i] = CANNOT_VERIFY + ". pin " + (high ? "HIGH" : "LOW")
+                        + (changed[i] ? " (has changed: something is connected)" : " (put a ball there: must change)");
+                if (ENTRIES[i].need == Need.ONE_OF) {
+                    live[i] += " | " + BrushlandColorSensor.pin0ChannelCheck(d.getConnectionInfo(),
+                            BrushlandColorSensor.PIN0_CHANNEL);
+                }
+                break;
+            }
+            case ANALOG:
+                live[i] = CANNOT_VERIFY + String.format(Locale.US, ". %.3f V (turn it by hand: must change)",
+                        ((AnalogInput) d).getVoltage());
+                break;
+            case PINPOINT:
+                if (!slow) break;
+                GoBildaPinpointDriver p = (GoBildaPinpointDriver) d;
+                p.update();
+                int id = p.getDeviceID();
+                live[i] = idText(id, PINPOINT_ID);
+                liveProblem[i] = id != PINPOINT_ID;
+                if (id == PINPOINT_ID) live[i] += ", status " + p.getDeviceStatus();
+                break;
+            case PRISM:
+                if (!slow) break;
+                int prismId = ((GoBildaPrismDriver) d).getDeviceID();
+                live[i] = idText(prismId, PRISM_ID);
+                liveProblem[i] = prismId != PRISM_ID;
+                break;
+            case WEBCAM:
+                if (!slow) break;
+                boolean attached = ((WebcamName) d).isAttached();
+                live[i] = attached ? "PLUGGED IN (USB)" : "NOT PLUGGED IN (USB)";
+                liveProblem[i] = !attached;
+                break;
+            case LIMELIGHT:
+                if (limelight == null) {
+                    limelight = (Limelight3A) d;
+                    limelight.start();
+                    limelightStart = now;
+                }
+                boolean waiting = now - limelightStart < LIMELIGHT_GRACE_SEC;
+                boolean connected = limelight.isConnected();
+                live[i] = connected ? "CONNECTED" : waiting ? "connecting..." : "NOT CONNECTED: check USB and power";
+                liveProblem[i] = !connected && !waiting;
+                break;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // SCREEN: problems first
+    // ════════════════════════════════════════════════════════════════════════
+
+    private void show() {
+        boolean exitFound = false;
+        for (int i = 0; i < ENTRIES.length; i++) {
+            if (ENTRIES[i].need == Need.ONE_OF && lookup[i] == Lookup.FOUND) exitFound = true;
+        }
+        List<String> problems = new ArrayList<>(hubProblems), rest = new ArrayList<>(hubLines);
+        for (int i = 0; i < ENTRIES.length; i++) {
+            boolean found = lookup[i] == Lookup.FOUND;
+            String line = ENTRIES[i].name + ": "
+                    + (found ? live[i] : lookupText(lookup[i], ENTRIES[i].need, detail[i]));
+            boolean bad = found ? liveProblem[i] : isProblem(lookup[i], ENTRIES[i].need, exitFound);
+            (bad ? problems : rest).add(line);
+        }
+        telemetry.addLine("== V2 CONFIG CHECK (TUNING ONLY) ==  Buttons: none. Moves nothing.");
+        telemetry.addLine(problems.isEmpty() ? "NO PROBLEMS FOUND (parts marked 'cannot verify' still need a test)"
+                : "PROBLEMS: " + problems.size());
+        for (String s : problems) telemetry.addLine("!! " + s);
+        telemetry.addLine("-- Everything else --");
+        for (String s : rest) telemetry.addLine(s);
+        telemetry.addLine("To test motors and servos, run 'Tune: V2 Lower Body'.");
+        telemetry.update();
     }
 }

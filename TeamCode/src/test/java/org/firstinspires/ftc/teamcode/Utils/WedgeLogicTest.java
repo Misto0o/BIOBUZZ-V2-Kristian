@@ -1,18 +1,16 @@
 package org.firstinspires.ftc.teamcode.Utils;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic;
+import org.firstinspires.ftc.teamcode.robot.FlowerWedge.WedgeLogic;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.Output;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.Status;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.WedgeState;
-import org.firstinspires.ftc.teamcode.robot.Intake.IntakeLogic.WedgeLogic.WedgeToggle;
+import org.firstinspires.ftc.teamcode.robot.FlowerWedge.WedgeLogic.Output;
+import org.firstinspires.ftc.teamcode.robot.FlowerWedge.WedgeLogic.Status;
+import org.firstinspires.ftc.teamcode.robot.FlowerWedge.WedgeLogic.WedgeState;
+import org.firstinspires.ftc.teamcode.robot.FlowerWedge.WedgeLogic.WedgeToggle;
 import org.junit.Test;
-
-import java.util.List;
 
 // Positions below are arbitrary TEST values, not tuned robot values.
 public class WedgeLogicTest {
@@ -138,24 +136,6 @@ public class WedgeLogicTest {
     }
 
     @Test
-    public void trimStepsAndClamps() {
-        assertEquals(0.01, WedgeLogic.stepTrim(0, 0.01, 1, 0.05), EPS);
-        assertEquals(-0.05, WedgeLogic.stepTrim(-0.05, 0.01, -1, 0.05), EPS);
-        assertEquals(0.05, WedgeLogic.stepTrim(0.045, 0.01, 1, 0.05), EPS);
-        assertEquals(0.02, WedgeLogic.stepTrim(0.02, 0.01, 1, NAN), EPS);
-        assertEquals(0.02, WedgeLogic.stepTrim(0.02, NAN, 1, 0.05), EPS);
-    }
-
-    @Test
-    public void trimmedClamps() {
-        assertEquals(0.53, WedgeLogic.trimmed(0.5, 0.03), EPS);
-        assertEquals(1.0, WedgeLogic.trimmed(0.99, 0.05), EPS);
-        assertEquals(0.0, WedgeLogic.trimmed(0.01, -0.05), EPS);
-        assertTrue(Double.isNaN(WedgeLogic.trimmed(NAN, 0)));
-        assertTrue(Double.isNaN(WedgeLogic.trimmed(0.5, NAN)));
-    }
-
-    @Test
     public void validPosition() {
         assertTrue(WedgeLogic.validPosition(0));
         assertTrue(WedgeLogic.validPosition(1));
@@ -164,12 +144,4 @@ public class WedgeLogicTest {
         assertFalse(WedgeLogic.validPosition(-0.0001));
     }
 
-    @Test
-    public void pasteLines() {
-        List<String> l = WedgeLogic.pasteLines(0.12, NAN, 0.5, 1.0);
-        assertTrue(l.contains("public static final double LEFT_UP = 0.120;"));
-        assertTrue(l.contains("public static final double LEFT_DOWN = Double.NaN;"));
-        assertTrue(l.contains("public static final double RIGHT_UP = 0.500;"));
-        assertTrue(l.contains("public static final double RIGHT_DOWN = 1.000;"));
-    }
 }
