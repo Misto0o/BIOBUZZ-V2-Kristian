@@ -65,7 +65,7 @@ public class V2TurretTest extends OpMode {
     public static double kP = TurretServos.KP;
     public static double kD = TurretServos.KD;
     public static double maxPower = TurretServos.MAX_POWER;
-    /** Angle read off a protractor, for the ratio check. */
+    /** Turret angle off a protractor, for the ratio check: 270 = forward, CCW positive. */
     public static double protractorDeg = Double.NaN;
 
     public static final String[] BUTTONS = {
@@ -542,7 +542,7 @@ public class V2TurretTest extends OpMode {
         telemetry.addLine("(MIN/MAX = recorded limits minus LIMIT_MARGIN_DEG; directions include this session's suggested flips)");
 
         if (!started || mode == Mode.HAND) {
-            telemetry.addLine("HAND: power 0. Hold ✕ " + HOME_HOLD_SEC + " s at home (facing robot-forward) to home.");
+            telemetry.addLine("HAND: power 0. Hold ✕ " + HOME_HOLD_SEC + " s at home (facing forward, toward the intake) to home.");
         }
         telemetry.update();
     }

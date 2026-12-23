@@ -23,7 +23,8 @@
 | Options | Set the position to our corner |
 | Share | Ball count to 0 |
 
-During Init: Dpad up / down = BLUE / RED, hold Cross = home the turret. Nothing moves.
+During Init: Dpad up / down = BLUE / RED, hold Cross = home the turret (facing forward, toward the intake = 270).
+Nothing moves. The turret tracks our up CELL in intake and shoot mode, once homed and its values are set.
 
 - Without flywheels in the config, READY comes from a **fake** 2.0 s spin-up (`FAKE_REV_SECONDS`). With
   flywheels it is the real speed check.

@@ -56,6 +56,7 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
 | Folder | What's in it |
 |---|---|
 | [`teleop/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleop/README.md) | `V2TeleOp` (match) and `V2DriveOnly` (wheels only). |
+| [`Auto/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/README.md) | `redSimpleAuto` and `redSoloAuto`. They don't move until Pedro is set up. |
 | [`robot/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/README.md) | One file per part: `Drivetrain`, `Pinpoint`, `Intake`, `Transfer`, `Gate`, `FlowerWedge`, `Shooter` (flywheel, hood), `V2Turret`, and the old robot's `Turret`, kept for the Limelight code. |
 | [`Utils/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utils/README.md) | `Automation` (intake / shoot sequence, ball counting, gate and transfer safety rule), `DistanceSensor` (entry beam), `BrushlandColorSensor` (exit sensors), `Leds`, `ShooterTables` (old robot), `Aliance`. |
 | [`Vision/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Vision/README.md) | `Limelight` (AprilTags, DECODE values) and `Vision` (ThriftyCam). Not used in a match program yet. |
@@ -68,7 +69,7 @@ Other folders you might see:
 - `TeamCode/src/main/java/.../teamcode/readme.md` — the SDK's generic TeamCode
   readme (out of date for this project, kept for reference).
 
-Package names are case-sensitive: `teleop`, `robot`, `Vision`, `Utils`, `tuning`, `pedro`.
+Package names are case-sensitive: `Auto`, `teleop`, `robot`, `Vision`, `Utils`, `tuning`, `pedro`.
 
 ## How to build
 
@@ -112,7 +113,7 @@ and passes its unit tests; **it has not been run on the robot**.
 - **Unset, so there is no ball count:** the counting times (**Tune: V2 Ball Sensors**). The intake does not stop at 4 by itself (G407).
 - **Shooter and turret:** not wired; tables, limits, gains and safety numbers unset. Without flywheels, V2 TeleOp uses a fake 2 s spin-up.
 - **Old-robot values, unverified:** Pinpoint offsets and directions, Limelight constants and tag IDs, corner reset poses.
-- **Not written:** Autonomous, Pedro setup, field positions of the CELLs.
+- **Autonomous:** two path-only autos in `Auto/`; they can't move yet. **Not written:** Pedro setup, field positions of the CELLs.
 - **Removed in the 12/2026 cleanup** (still in git history): shoot-on-the-move math and the Pinpoint drift filter, which nothing used.
 
 Every value and the order to measure them: [`BUILD_DAY_CHECKLIST.md`](BUILD_DAY_CHECKLIST.md).

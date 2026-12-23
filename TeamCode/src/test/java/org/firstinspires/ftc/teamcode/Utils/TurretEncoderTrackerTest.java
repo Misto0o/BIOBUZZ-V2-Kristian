@@ -19,7 +19,7 @@ public class TurretEncoderTrackerTest {
     @Test
     public void defaults() {
         assertEquals(6.25, R, EPS);
-        assertEquals(0.0, TurretEncoderTracker.HOME_ANGLE_DEG, EPS);
+        assertEquals(270.0, TurretEncoderTracker.HOME_ANGLE_DEG, EPS);
     }
 
     // ── Homing ──────────────────────────────────────────────────────────────
@@ -52,7 +52,7 @@ public class TurretEncoderTrackerTest {
         t.update(123);
         t.setHome(TurretEncoderTracker.HOME_ANGLE_DEG);
         assertTrue(t.isHomed());
-        assertEquals(0.0, t.getTurretAngleDeg(), EPS);
+        assertEquals(270.0, t.getTurretAngleDeg(), EPS);
 
         t.setHome(45);
         assertEquals(45.0, t.getTurretAngleDeg(), EPS);
@@ -106,6 +106,21 @@ public class TurretEncoderTrackerTest {
         }
         assertEquals(100.0, raw, EPS);                    // raw reading is back where it started...
         assertEquals(57.6, t.getTurretAngleDeg(), 1e-6);  // ...but the turret moved 57.6 deg
+    }
+
+    @Test
+    public void wrapsAreCountedBothWaysFromForward() {
+        for (int dir : new int[]{1, -1}) {
+            TurretEncoderTracker t = tracker();
+            double raw = 123;
+            t.update(raw);
+            t.setHome(TurretEncoderTracker.HOME_ANGLE_DEG);
+            // 112.5 turret deg = 703.125 encoder deg (almost 2 encoder turns), then back.
+            for (int i = 0; i < 75; i++) t.update(raw += dir * 9.375);
+            assertEquals(270.0 + dir * 112.5, t.getTurretAngleDeg(), 1e-6);
+            for (int i = 0; i < 75; i++) t.update(raw -= dir * 9.375);
+            assertEquals(270.0, t.getTurretAngleDeg(), 1e-6);
+        }
     }
 
     @Test

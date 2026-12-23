@@ -87,6 +87,33 @@ public class V2TeleOpSourceTest {
     }
 
     @Test
+    public void turretTracksInBothModesWhateverTheFlywheelDoes() throws IOException {
+        String b = SourceText.body(code(), "turretStep");
+        assertTrue(b.contains("TurretTargetSelector.select("));
+        assertFalse("no intake / shoot / flywheel branch",
+                Pattern.compile("\\b(mode|sequence\\.mode|flywheel\\w*|HOME_ANGLE_DEG)\\b").matcher(b).find());
+    }
+
+    @Test
+    public void homingOnlyByCrossInInit() throws IOException {
+        String c = code();
+        assertEquals("one home call", 1, count(c, ".home("));
+        assertTrue(SourceText.body(c, "init_loop")
+                .contains("if (gamepad1.cross) TurretServos.INSTANCE.home(TurretEncoderTracker.HOME_ANGLE_DEG);"));
+        String show = SourceText.body(c, "show");
+        assertTrue(show.contains("if (turretOk && !TurretServos.INSTANCE.isHomed())"));
+        assertTrue(show.contains("TURRET NOT HOMED — HOLD CROSS"));
+    }
+
+    @Test
+    public void turretErrorSendsPowerZero() throws IOException {
+        String c = code();
+        assertTrue(Pattern.compile("loopError = \"turret: \" \\+ ex\\.getMessage\\(\\);\\s*stopTurret\\(\\);")
+                .matcher(SourceText.body(c, "loop")).find());
+        assertTrue(SourceText.body(c, "stopTurret").contains("TurretServos.INSTANCE.stop()"));
+    }
+
+    @Test
     public void unjamGoesThroughTheController() throws IOException {
         String c = code(), b = SourceText.body(c, "mechanismStep");
         assertTrue("Circle stops it", SourceText.body(c, "loop")

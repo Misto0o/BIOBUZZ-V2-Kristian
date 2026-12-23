@@ -198,7 +198,8 @@ turret turn). The math lives in `robot/TurretSystem.java` (`TurretControl`) (`Tu
 the hardware. See "Turret logic" below (moved here from `Utils/DETAILS.md`) for how the angle, homing, limits and
 the AUTO → TeleOp handoff work.
 
-Angles: degrees, counter-clockwise positive, 0 = robot forward.
+Angles: degrees, counter-clockwise positive, **270 = turret facing forward, toward the intake** (the same frame
+as `Turret.java`; 0/360 = robot left, 90 = back, 180 = right).
 
 **Hardware-map names: ALL UNVERIFIED placeholders.** They must match the V2
 robot configuration, or be changed here.
@@ -236,7 +237,7 @@ robot configuration, or be changed here.
   not per servo. It measures the loop time
   itself.
 - `home(knownDeg)`: the turret is physically at `knownDeg` right now, e.g.
-  `TurretEncoderTracker.HOME_ANGLE_DEG` (0 = facing robot-forward, UNVERIFIED).
+  `TurretEncoderTracker.HOME_ANGLE_DEG` (270 = facing forward, UNVERIFIED).
   Called by the OpMode on INIT or a button, never automatically. Returns
   `false` if the encoder reading is invalid.
 - `setTargetDeg(deg)`: where the turret should point. NaN = no target.
@@ -287,7 +288,7 @@ change the one line in `TurretServos.init()` (in `TurretSystem.java`) that creat
 - Servo directions (must make + power = angle increasing).
 - Encoder type (assumed analog) and `ENCODER_SIGN`.
 - Software limits `MIN_DEG` / `MAX_DEG`.
-- Home angle and position (`HOME_ANGLE_DEG = 0.0`, facing robot-forward).
+- Home position (`HOME_ANGLE_DEG = 270`, facing forward).
 - Gains `KP`, `KD`, `MAX_POWER`.
 - Guard thresholds `RUNAWAY_*` and `STALL_*` (review Fix 3).
 - Handoff tolerance (encoder degrees).
@@ -322,11 +323,10 @@ plain JUnit tests. All methods are static.
 - Robot heading in **degrees**, 0 = +x, counter-clockwise positive.
 - Pivot offset is measured from the robot center in the robot's own frame:
   `pivotForwardIn` (toward robot front) and `pivotLeftIn` (toward robot left).
-- Output turret angle is **relative to robot forward**, degrees,
+- `aimAngleDeg` output is **relative to robot forward** (not the turret frame), degrees,
   counter-clockwise positive, in **(-180, 180]**. A target directly behind
   returns +180.
-- No encoder or motor mapping here (the old robot's parked angle of 270° is
-  not used). That belongs to the hardware stage.
+- `TurretTargetSelector` adds `FORWARD_DEG` (270) to get the turret angle.
 
 **Key methods**
 - `aimAngleDeg(robotX, robotY, robotHeadingDeg, pivotForwardIn, pivotLeftIn, targetX, targetY)`:
@@ -425,8 +425,8 @@ the same power, and an absolute encoder on a **100T : 16T** pulley, so the
 encoder turns **6.25 times per turret turn**. The encoder's sensor type is
 **not confirmed**, so the math only takes plain degree values.
 
-Angles everywhere: degrees, **counter-clockwise positive, 0 = robot forward**
-(the same convention as `TurretAim`).
+Turret angles (tracker, limits, targets): degrees, **counter-clockwise positive, 270 = forward**
+(`TurretAim.FORWARD_DEG`). `TurretAim.aimAngleDeg` alone returns degrees from robot forward (0 = forward).
 
 #### RawAngleSource
 
@@ -454,7 +454,7 @@ reported as **NaN ("not homed"), never a guess**.
     physically at the home position. Nothing calls it automatically. (The old
     robot auto-calibrated inside `initialize()`, which assumed the turret was
     parked. V2 doesn't do that.)
-  - `HOME_ANGLE_DEG = 0.0`: turret facing robot-forward (the intake side).
+  - `HOME_ANGLE_DEG = 270`: turret facing forward, toward the intake.
     **UNVERIFIED.**
 - `isHomed()`, `getTurretAngleDeg()` (NaN until homed), `getUnwrappedEncoderDeg()`.
 
@@ -592,34 +592,32 @@ state can be handed over.
 
 `RobotMode` is a plain enum: `INTAKE`, `SHOOT`.
 
-`TurretTargetSelector.select(mode, robotX, robotY, robotHeadingDeg, alliance,
+`TurretTargetSelector.select(robotX, robotY, robotHeadingDeg, alliance,
 hive, pivotForwardIn, pivotLeftIn, minDeg, maxDeg, currentDeg, homed)` returns a
-`Result` with a `status` and a `targetDeg` (NaN when there is no target). It
-uses `TurretAim.aimAngleDeg` and `TurretAim.chooseReachable`. Checks run in
-this order and the first match wins:
+`Result` with a `status` and a `targetDeg` in the turret frame (NaN when there is
+no target). It does not depend on intake / shoot mode or the flywheel. The aim is
+`FORWARD_DEG + TurretAim.aimAngleDeg`, fitted by `TurretAim.chooseReachable`.
+Checks run in this order and the first match wins:
 
 | # | Condition | Status | `targetDeg` |
 |---|---|---|---|
-| 1 | mode is INTAKE | `PARKED` | `TurretEncoderTracker.HOME_ANGLE_DEG` |
-| 2 | not homed, or current angle NaN | `NOT_HOMED` | NaN |
-| 3 | a limit is NaN/infinite, or min > max | `LIMITS_UNSET` | NaN |
-| 4 | a pivot offset is NaN/infinite | `PIVOT_UNSET` | NaN |
-| 5 | the up CELL's point is unset, or the pose isn't finite | `NO_TARGET` | NaN |
-| 6 | no candidate angle fits the limits | `UNREACHABLE` | nearest limit |
-| 7 | otherwise | `OK` | reachable aim angle |
+| 1 | not homed, or current angle NaN | `NOT_HOMED` | NaN |
+| 2 | a limit is NaN/infinite, or min > max | `LIMITS_UNSET` | NaN |
+| 3 | a pivot offset is NaN/infinite | `PIVOT_UNSET` | NaN |
+| 4 | the up CELL's point is unset, or the pose isn't finite | `NO_TARGET` | NaN |
+| 5 | no candidate angle fits the limits | `UNREACHABLE` | nearest limit |
+| 6 | otherwise | `OK` | reachable aim angle |
 
 - The aim point only ever comes from `HiveTargets`, so it never aims at (0, 0)
   or a guessed value.
-- `PARKED` doesn't require homing; the turret loop still sends 0 power while
-  unhomed, so nothing moves.
 - `UNREACHABLE` returns the nearest limit (not NaN) so the turret waits at the
   edge instead of getting 0 power and drifting.
-- A null mode, alliance or `hive` throws `IllegalArgumentException`.
+- A null alliance or `hive` throws `IllegalArgumentException`.
 
 #### Open assumptions (all UNVERIFIED for V2)
 - Encoder sensor type (analog or other) and its direction (`sign`).
 - Software limits `minDeg` / `maxDeg`: unknown; leave NaN until measured.
-- Home angle and home position (`HOME_ANGLE_DEG = 0.0`, robot-forward).
+- Home position (`HOME_ANGLE_DEG = 270`, forward).
 - Gains `kP`, `kD`, `maxPower`.
 - Handoff `toleranceDeg` (encoder degrees).
 - Turret pivot offset (forward/left inches), placeholders in `teleop/V2TeleOp`.

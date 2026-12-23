@@ -127,6 +127,14 @@ public class TurretTuningMiscTest {
     }
 
     @Test
+    public void shooterDataParksForwardWhenFlywheelOff() {
+        assertEquals(270.0, TurretTools.shooterDataTarget(false, 123), EPS);
+        assertEquals(270.0, TurretTools.shooterDataTarget(false, NAN), EPS);
+        assertEquals(123.0, TurretTools.shooterDataTarget(true, 123), EPS);
+        assertTrue(Double.isNaN(TurretTools.shooterDataTarget(true, NAN)));
+    }
+
+    @Test
     public void pasteLinesContent() {
         List<String> l = TurretTools.pasteLines(-75, 95.25, 0, -1,
                 new boolean[] { true, false, true }, 0.02, NAN, 0.3);

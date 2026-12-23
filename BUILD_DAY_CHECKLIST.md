@@ -367,7 +367,7 @@ Config names: `turretAbsEncoder` (and the servos in B.6).
 | Constant | Current value | Measure / confirm | Tool | Depends on |
 |---|---|---|---|---|
 | Encoder type | **assumed analog** (`AnalogTurretEncoder`) | The V2 encoder really is analog | No tool (check the part). If it isn't, a new `RawAngleSource` is needed (future wiring). | Phase 0 |
-| `HOME_ANGLE_DEG` (`TurretEncoderTracker`) | 0.0 (facing robot-forward) | The home pose the team will park in | **Tune: V2 Turret Test** (hold Cross to home) | encoder type |
+| `HOME_ANGLE_DEG` (`TurretEncoderTracker`) | 270 (facing forward, toward the intake) | The turret really faces forward when homed | **Tune: V2 Turret Test** (hold Cross to home) | encoder type |
 | `ENCODER_SIGN` | 1 | Pushing CCW (from above) increases the angle | **Tune: V2 Turret Test**, HAND mode | home |
 | `RATIO` | 6.25 (100T:16T, `DEFAULT_RATIO`) | Measured ratio against a protractor | **Tune: V2 Turret Test** (ratio check, `protractorDeg`) | sign |
 | `MIN_DEG`, `MAX_DEG` | NaN | Limits short of the hard stops (the paste lines take off the margin) | **Tune: V2 Turret Test**, HAND mode, Dpad ←/→ | ratio, sign |

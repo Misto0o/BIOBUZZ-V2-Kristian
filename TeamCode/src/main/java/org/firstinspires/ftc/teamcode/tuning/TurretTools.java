@@ -7,6 +7,8 @@ package org.firstinspires.ftc.teamcode.tuning;
 import static org.firstinspires.ftc.teamcode.robot.V2Turret.finite;
 import static org.firstinspires.ftc.teamcode.robot.V2Turret.positive;
 
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretEncoderTracker;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -316,6 +318,11 @@ public final class TurretTools {
         double turretMoved = protractorDeg - homeDeg;
         if (Math.abs(turretMoved) < 1.0) return Double.NaN;
         return Math.abs(encoderDegSinceHome) / Math.abs(turretMoved);
+    }
+
+    /** Tune: V2 Shooter Data: aim while the flywheel is on, else park facing forward. */
+    public static double shooterDataTarget(boolean flywheelOn, double aimDeg) {
+        return flywheelOn ? aimDeg : TurretEncoderTracker.HOME_ANGLE_DEG;
     }
 
     public static double adjust(double value, double step, int dir, double min, double max) {

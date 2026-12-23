@@ -11,10 +11,10 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.Utils.Aliance;
-import org.firstinspires.ftc.teamcode.Utils.Automation.RobotMode;
 
 /**
- * Angles are degrees, counter-clockwise from above, 0 = robot forward. Positive power must increase the angle.
+ * Turret angles are degrees, counter-clockwise from above, 270 = facing forward toward the intake (as in Turret.java).
+ * Positive power must increase the angle.
  * NaN / 0 settings are not measured yet and mean power 0. NOT verified on the robot.
  */
 public final class V2Turret {
@@ -41,6 +41,9 @@ public final class V2Turret {
     public static final class TurretAim {
         private TurretAim() {}
 
+        /** Turret angle that faces robot forward. */
+        public static final double FORWARD_DEG = 270.0;
+
         public static final class Choice {
             public final double angleDeg;
             /** False = out of reach; angleDeg is then the nearest limit (NaN if an input was not finite). */
@@ -57,7 +60,7 @@ public final class V2Turret {
             }
         }
 
-        /** Turret angle, relative to robot forward, that points at the target: (-180, 180]. */
+        /** Angle of the target relative to robot forward (NOT the turret frame): (-180, 180]. */
         public static double aimAngleDeg(double robotX, double robotY, double robotHeadingDeg,
                                          double pivotForwardIn, double pivotLeftIn,
                                          double targetX, double targetY) {
@@ -278,7 +281,7 @@ public final class V2Turret {
     public static final class TurretTargetSelector {
         private TurretTargetSelector() {}
 
-        public enum Status { OK, NOT_HOMED, NO_TARGET, LIMITS_UNSET, PIVOT_UNSET, UNREACHABLE, PARKED }
+        public enum Status { OK, NOT_HOMED, NO_TARGET, LIMITS_UNSET, PIVOT_UNSET, UNREACHABLE }
 
         public static final class Result {
             public final Status status;
@@ -295,19 +298,15 @@ public final class V2Turret {
             }
         }
 
-        public static Result select(RobotMode mode,
-                                    double robotX, double robotY, double robotHeadingDeg,
+        /** Target in the turret frame. Same in intake and shoot mode. */
+        public static Result select(double robotX, double robotY, double robotHeadingDeg,
                                     Aliance alliance, HiveTargets hive,
                                     double pivotForwardIn, double pivotLeftIn,
                                     double minDeg, double maxDeg,
                                     double currentDeg, boolean homed) {
-            if (mode == null) throw new IllegalArgumentException("mode must not be null");
             if (alliance == null) throw new IllegalArgumentException("alliance must not be null");
             if (hive == null) throw new IllegalArgumentException("hive must not be null");
 
-            if (mode == RobotMode.INTAKE) {
-                return new Result(Status.PARKED, TurretEncoderTracker.HOME_ANGLE_DEG);
-            }
             if (!homed || !finite(currentDeg)) {
                 return none(Status.NOT_HOMED);
             }
@@ -322,7 +321,7 @@ public final class V2Turret {
                 return none(Status.NO_TARGET);
             }
 
-            double desired = TurretAim.aimAngleDeg(robotX, robotY, robotHeadingDeg,
+            double desired = TurretAim.FORWARD_DEG + TurretAim.aimAngleDeg(robotX, robotY, robotHeadingDeg,
                     pivotForwardIn, pivotLeftIn, t.x(), t.y());
             TurretAim.Choice c = TurretAim.chooseReachable(desired, currentDeg, minDeg, maxDeg);
             return new Result(c.reachable ? Status.OK : Status.UNREACHABLE, c.angleDeg);
@@ -355,8 +354,8 @@ public final class V2Turret {
         /** 100T turret pulley, 16T encoder pulley. */
         public static final double DEFAULT_RATIO = 100.0 / 16.0;
 
-        /** Robot forward. UNVERIFIED. */
-        public static final double HOME_ANGLE_DEG = 0.0;
+        /** Placed by hand facing forward, toward the intake. UNVERIFIED on the robot. */
+        public static final double HOME_ANGLE_DEG = TurretAim.FORWARD_DEG;
 
         /** Homed state to carry from AUTO to TELEOP. */
         public static final class Snapshot {

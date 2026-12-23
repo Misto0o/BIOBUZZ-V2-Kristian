@@ -14,6 +14,8 @@ import org.firstinspires.ftc.teamcode.robot.V2Turret.PowerOutput;
 import org.firstinspires.ftc.teamcode.robot.V2Turret.RawAngleSource;
 import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretController;
 import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretEncoderTracker;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.HiveTargets;
+import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretTargetSelector;
 import org.firstinspires.ftc.teamcode.robot.V2Turret.TurretLoop;
 
 // Gains, limits and tolerances below are arbitrary TEST values, not robot values.
@@ -156,6 +158,27 @@ public class TurretLoopTest {
         src.raw = 150;
         assertFalse(b.restore(s, 5));
         assertFalse(b.isHomed());
+    }
+
+    // Tracking from the 270 = forward home, with the real selector
+
+    private static double trackPower(TurretLoop loop, double minDeg, double maxDeg) {
+        HiveTargets hive = new HiveTargets(0, 0);
+        hive.setTarget(Aliance.BLUE, 0, 72, 100); // robot left
+        loop.setLimits(minDeg, maxDeg);
+        loop.setTargetDeg(TurretTargetSelector.select(72, 72, 0, Aliance.BLUE, hive, 0, 0,
+                minDeg, maxDeg, loop.getAngleDeg(), loop.isHomed()).targetDeg);
+        return loop.update(0.02);
+    }
+
+    @Test
+    public void tracksOnlyWhenHomedWithBothLimits() {
+        TurretLoop loop = newLoop();
+        assertEquals(0.0, trackPower(loop, 90, 450), 0.0); // not homed
+        assertTrue(loop.home(TurretEncoderTracker.HOME_ANGLE_DEG));
+        assertEquals(0.0, trackPower(loop, Double.NaN, 450), 0.0);
+        assertEquals(0.0, trackPower(loop, 90, Double.NaN), 0.0);
+        assertEquals(0.9, trackPower(loop, 90, 450), EPS); // kP 0.01 * (360 - 270)
     }
 
     // observe(): track only, never control or output

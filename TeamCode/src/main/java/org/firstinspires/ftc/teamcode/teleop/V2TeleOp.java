@@ -66,7 +66,7 @@ public class V2TeleOp extends OpMode {
     };
     public static final String[] INIT_BUTTONS = {
             "INIT: Dpad up = BLUE, Dpad down = RED",
-            "INIT: hold Cross = home turret (turret at its home angle)",
+            "INIT: hold Cross = home turret (turret facing forward, toward the intake)",
     };
 
     // From the old robot; confirm on the BIOBUZZ field.
@@ -319,6 +319,7 @@ public class V2TeleOp extends OpMode {
             turretStep();
         } catch (RuntimeException ex) {
             loopError = "turret: " + ex.getMessage();
+            stopTurret(); // CR servos keep their last power
         }
         try {
             wedgeStep(e[3], e[4]);
@@ -392,11 +393,11 @@ public class V2TeleOp extends OpMode {
         }
     }
 
-    /** Aims in shoot mode, parks otherwise. No target after Circle. */
+    /** Tracks our up CELL in intake and shoot mode, flywheel on or off. No target after Circle. */
     private void turretStep() {
         if (!turretOk) return;
         TurretServos t = TurretServos.INSTANCE;
-        turretResult = TurretTargetSelector.select(mode, poseX(), poseY(), poseHeading(), alliance, hive,
+        turretResult = TurretTargetSelector.select(poseX(), poseY(), poseHeading(), alliance, hive,
                 TurretServos.PIVOT_FORWARD_IN, TurretServos.PIVOT_LEFT_IN,
                 TurretServos.MIN_DEG, TurretServos.MAX_DEG, t.getAngleDeg(), t.isHomed());
         t.setTargetDeg(sequence.isKilled() ? Double.NaN : turretResult.targetDeg); // NaN = power 0
@@ -423,15 +424,19 @@ public class V2TeleOp extends OpMode {
             // keep stopping the rest
         }
         stopMechanisms();
-        try {
-            if (turretOk) TurretServos.INSTANCE.stop();
-        } catch (RuntimeException e) {
-            // keep stopping the rest
-        }
+        stopTurret();
         try {
             leds.off();
         } catch (RuntimeException e) {
             // never block stop
+        }
+    }
+
+    private void stopTurret() {
+        try {
+            if (turretOk) TurretServos.INSTANCE.stop();
+        } catch (RuntimeException e) {
+            loopError = "turret stop: " + e.getMessage();
         }
     }
 
@@ -522,6 +527,10 @@ public class V2TeleOp extends OpMode {
     // ════════════════════════════════════════════════════════════════════════
 
     private void show() {
+        if (turretOk && !TurretServos.INSTANCE.isHomed()) {
+            telemetry.addLine("*** TURRET NOT HOMED — HOLD CROSS ***"
+                    + (started ? " (INIT only: restart the OpMode)" : ""));
+        }
         telemetry.addData("State", !started ? "INIT (nothing moves)" : sequence.getState() + stateNote());
         telemetry.addData("Alliance / up CELL", alliance + " / " + hive.getUpCell(alliance));
         if (!loopError.isEmpty()) telemetry.addData("LAST ERROR", loopError);

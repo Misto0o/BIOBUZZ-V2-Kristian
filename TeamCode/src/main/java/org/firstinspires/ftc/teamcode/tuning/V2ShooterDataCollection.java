@@ -36,7 +36,8 @@ import java.util.Locale;
  * TUNING ONLY. Collects shot data for ShotTables. NOT verified on the robot.
  * Set speed and hood on Dashboard, shoot, then press Cross (went in) or Dpad left (missed).
  * The distance is distanceIn (tape) if set, else from odometry. Every shot is also saved to FILE_PATH.
- * Works like V2 TeleOp: the turret aims while the flywheel is on, and unset parts don't move.
+ * The turret aims while the flywheel is on and parks forward while it is off
+ * (V2 TeleOp tracks all the time). Unset parts don't move.
  */
 @Config
 @TeleOp(name = "Tune: V2 Shooter Data", group = "Tuning")
@@ -61,7 +62,7 @@ public class V2ShooterDataCollection extends OpMode {
 
     public static final String[] BUTTONS = {
             "Sticks = drive   Init: Dpad up / down = BLUE / RED",
-            "INIT: hold Cross = home turret (turret at its home angle)",
+            "INIT: hold Cross = home turret (turret facing forward, toward the intake)",
             "RB = flywheel + turret aim on / off   Circle = kill flywheel, feed, turret   LB = up CELL",
             "Hold Square = feed (only when READY)   Hold Right trigger = intake",
             "Cross = shot MADE   Dpad left = shot MISSED   Triangle = undo last",
@@ -75,7 +76,8 @@ public class V2ShooterDataCollection extends OpMode {
 
     private boolean turretOk = false, turretKilled = false;
     private String turretError = "";
-    private TurretTargetSelector.Result turretResult;
+    private String turretStatus = "-";
+    private double turretTargetDeg = Double.NaN;
 
     private FlywheelController ctl;
     private String ctlError = "";
@@ -226,14 +228,17 @@ public class V2ShooterDataCollection extends OpMode {
         if (turretOk) TurretServos.INSTANCE.stop();
     }
 
-    /** SHOOT = aim at our up CELL, INTAKE = park. No target after Circle. */
+    /** Flywheel on = aim at our up CELL, off = park. No target after Circle. */
     private void turretStep(RobotMode mode) {
         if (!turretOk) return;
         TurretServos t = TurretServos.INSTANCE;
-        turretResult = TurretTargetSelector.select(mode, posX(), posY(), heading(), alliance, hive,
+        TurretTargetSelector.Result aim = TurretTargetSelector.select(posX(), posY(), heading(), alliance, hive,
                 TurretServos.PIVOT_FORWARD_IN, TurretServos.PIVOT_LEFT_IN,
                 TurretServos.MIN_DEG, TurretServos.MAX_DEG, t.getAngleDeg(), t.isHomed());
-        t.setTargetDeg(turretKilled ? Double.NaN : turretResult.targetDeg); // NaN = power 0
+        boolean on = mode == RobotMode.SHOOT;
+        turretStatus = on ? String.valueOf(aim.status) : "PARKED";
+        turretTargetDeg = TurretTools.shooterDataTarget(on, aim.targetDeg);
+        t.setTargetDeg(turretKilled ? Double.NaN : turretTargetDeg); // NaN = power 0
         t.periodic();
     }
 
@@ -379,9 +384,8 @@ public class V2ShooterDataCollection extends OpMode {
         } else {
             TurretServos t = TurretServos.INSTANCE;
             telemetry.addData("Turret", "%s, homed %s, power %.2f", turretKilled ? "KILLED (RB to restart)"
-                    : turretResult == null ? "-" : String.valueOf(turretResult.status), t.isHomed(), t.getLastPower());
-            telemetry.addData("Angle / target (deg)", "%.1f / %.1f", t.getAngleDeg(),
-                    turretResult == null ? Double.NaN : turretResult.targetDeg);
+                    : turretStatus, t.isHomed(), t.getLastPower());
+            telemetry.addData("Angle / target (deg)", "%.1f / %.1f", t.getAngleDeg(), turretTargetDeg);
             if (t.getGuardStatus() != V2Turret.GuardStatus.OK) {
                 telemetry.addLine("TURRET GUARD " + t.getGuardStatus() + ": power 0");
             }

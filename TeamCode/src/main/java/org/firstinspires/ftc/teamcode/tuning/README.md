@@ -37,8 +37,8 @@ continuous: hold RB / LB to spin only, they cannot be zeroed.
 JOG: hold left / right trigger. DIR TEST: Triangle both, Square one, Dpad select, Circle abort. GAINS: Dpad target,
 Triangle / Cross kP, Circle / Square kD, RB / LB max power. No power until the direction test passes.
 
-**Shooter Data:** Init: hold Cross = home turret. RB flywheel on / off: on = the turret aims at our up CELL, off = it parks
-(same calls as V2 TeleOp; power 0 until homed and its values are set). Circle kill, LB up CELL, hold Square feed (READY only), hold right trigger intake.
+**Shooter Data:** Init: hold Cross = home turret. RB flywheel on / off: on = the turret aims at our up CELL, off = it parks forward
+(V2 TeleOp tracks all the time; power 0 until homed and its values are set). Circle kill, LB up CELL, hold Square feed (READY only), hold right trigger intake.
 After each shot: **Cross = it went in, Dpad left = it missed**, Triangle undo. Only made shots become table lines; misses are
 listed on the screen. Init: Dpad up / down BLUE / RED. Every shot, with the robot position, is also saved in `/sdcard/FIRST/v2_shot_points.txt`.
 

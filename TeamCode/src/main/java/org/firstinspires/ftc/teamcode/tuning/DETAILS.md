@@ -212,6 +212,10 @@ power, encoder-mismatch warning; hood sent position (or why nothing was sent);
 feed parts; distance and Pinpoint pose; loop time; and the logged points as
 `S#: t.addPoint(dist, tps);` and `H#: t.addPoint(dist, hood);`.
 
+**Turret:** flywheel on = aims at the up CELL; flywheel off = parks at 270
+(`TurretTools.shooterDataTarget`). Unlike V2 TeleOp, it does not track with the
+flywheel off. Homing is hold Cross in init.
+
 **Distance (Stage F5): same as V2TeleOp.** The odometry distance uses the same
 helper, pivot offset and target as V2TeleOp: `TurretAim.distanceToUpCellIn`
 (`TurretSystem.TurretLogic.TurretAiming`) with `TurretServos.PIVOT_FORWARD_IN` / `PIVOT_LEFT_IN`
@@ -264,7 +268,7 @@ It prints lines to paste into `TurretSystem.TurretHardware.TurretServos` (`MIN_D
 power-off mode for pushing by hand. No code was copied.
 
 **Directions.** Turret angles are degrees, **counter-clockwise (CCW) positive as
-seen from ABOVE the robot**, with 0 = robot forward. "LEFT" means turned CCW
+seen from ABOVE the robot**, with 270 = facing forward, toward the intake. "LEFT" means turned CCW
 from above, and "RIGHT" means turned CW. Positive power must make the angle
 increase.
 
@@ -349,7 +353,7 @@ and aborts a running test.
 
 | Mode | Control | Action |
 |---|---|---|
-| Init / HAND | Hold Cross `HOME_HOLD_SEC` | Home at `HOME_ANGLE_DEG` (turret parked facing robot-forward). No power. |
+| Init / HAND | Hold Cross `HOME_HOLD_SEC` | Home at `HOME_ANGLE_DEG` (turret facing forward, toward the intake). No power. |
 | Init / HAND | Dpad ← / → | Record the LEFT / RIGHT limit at the current angle (only while homed). |
 | Init / HAND | Share | Clear both limits. |
 | HAND | — | Power 0 always: push the turret by hand and read the angle. |
@@ -378,7 +382,7 @@ throw); unset limits and home still print `Double.NaN`.
 ### How to tune
 1. Set the robot config names to match `TurretServos.SERVO_NAMES` /
    `ENCODER_NAME` (or change those and this OpMode together).
-2. Init. Park the turret by hand facing robot-forward and **hold Cross** to
+2. Init. Point the turret by hand forward, toward the intake, and **hold Cross** to
    home. Telemetry shows `Homed: true` and angle = `HOME_ANGLE_DEG`.
 3. **Encoder sign:** push the turret slowly **CCW as seen from above**. The angle
    must increase. If it decreases, flip `ENCODER_SIGN`, redeploy and start again.

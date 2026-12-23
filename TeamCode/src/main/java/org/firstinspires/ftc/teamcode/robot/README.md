@@ -38,5 +38,6 @@ A servo or horn change means measuring again. NaN always means "not measured, do
 - A missing part throws in its own `init`; OpModes catch it, show it, and keep driving.
 - In V2 TeleOp, `Transfer` and `Gate` are commanded only with `apply(controller output)`.
   `manual(...)` is for Tune: V2 Lower Body only.
+- Turret angles: 270 = forward (toward the intake), counter-clockwise from above is positive.
 - The turret servos are continuous rotation: at power 0 they do not hold position and may creep.
 - Never drive the hood or gate into a hard stop.

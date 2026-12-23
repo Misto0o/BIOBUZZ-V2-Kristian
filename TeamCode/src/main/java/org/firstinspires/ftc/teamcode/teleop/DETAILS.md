@@ -108,7 +108,7 @@ runs and drives.
 |---|---|---|
 | Init (before Start) | Dpad up | Alliance = BLUE (also the default) |
 | Init (before Start) | Dpad down | Alliance = RED |
-| Init (before Start) | **Hold Cross** (A on Xbox/Logitech) | Home the turret: tells the code the turret is at `HOME_ANGLE_DEG` (0° = facing robot-forward, UNVERIFIED) **right now**. Reads the encoder only; **moves nothing**. Re-homes every loop while held; the last one counts. |
+| Init (before Start) | **Hold Cross** (A on Xbox/Logitech) | Home the turret: tells the code the turret is at `HOME_ANGLE_DEG` (270° = facing forward, toward the intake, UNVERIFIED) **right now**. Reads the encoder only; **moves nothing**. Re-homes every loop while held; the last one counts. |
 | Running | Left stick | Drive forward/back and strafe |
 | Running | Right stick X | Turn |
 | Running | Right bumper | Toggle mode INTAKE ↔ SHOOT (once per press). SHOOT also spins the flywheel; one rumble when it is READY. |
@@ -145,21 +145,25 @@ GARDEN/POLLEN, and that the pose reads correctly on telemetry after the press.
 **Status: compiles; selection logic unit-tested (`TurretTargetSelectorTest`);
 NOT verified on the robot.**
 
-To home: before pressing Init, turn the turret by hand to face robot-forward
-(the intake side, `HOME_ANGLE_DEG = 0`, UNVERIFIED). After Init, **hold Cross**
-until telemetry shows `Turret homed: true`. Every Init starts unhomed.
+To home: before pressing Init, turn the turret by hand to face forward, toward
+the intake (`HOME_ANGLE_DEG = 270`, UNVERIFIED). After Init, **hold Cross**. This
+is the only way to home; nothing homes automatically. Until it succeeds the screen
+shows `TURRET NOT HOMED — HOLD CROSS`. Every Init starts unhomed.
 
-Each running loop, `TurretSystem.TurretLogic.TurretAiming.TurretTargetSelector` picks the target from the mode,
-the pose, the alliance, the up CELL and the placeholders below. That target goes
-to `TurretServos.setTargetDeg`, then `TurretServos.periodic()` runs. The target
-is fed in **both** modes: INTAKE parks the turret at the home angle.
+The encoder repeats every 57.6° of turret, so a wrong hand position at homing
+**cannot be detected** and shifts both limits.
+
+Each running loop, `TurretTargetSelector` picks the target from the pose, the
+alliance, the up CELL and the placeholders below, then `TurretServos.periodic()`
+runs. It **tracks in intake and shoot mode alike**, with the flywheels on or off,
+starting at Start. Circle (kill) removes the target until the next mode button.
+If the turret step throws, the servos are sent 0.
 
 Telemetry `Turret status` (checked in this order, first match wins):
 
 | Status | Meaning | Target |
 |---|---|---|
-| `PARKED` | INTAKE mode. Shown even when not homed; check `Turret homed`. | `HOME_ANGLE_DEG` |
-| `NOT_HOMED` | SHOOT mode, but you didn't hold Cross during init. | none (NaN) |
+| `NOT_HOMED` | You didn't hold Cross during init. | none (NaN) |
 | `LIMITS_UNSET` | `TurretServos.MIN_DEG` / `MAX_DEG` are NaN (today). | none |
 | `PIVOT_UNSET` | `PIVOT_FORWARD_IN` / `PIVOT_LEFT_IN` are NaN (today). | none |
 | `NO_TARGET` | The up CELL's point isn't set in `HiveTargets` (today), or the pose is bad. | none |
@@ -168,7 +172,7 @@ Telemetry `Turret status` (checked in this order, first match wins):
 
 "none" means the turret gets **0 power**. The turret also gets 0 power when not
 homed, when the limits are NaN, or while the gains are 0 (all true today), so
-even `PARKED` doesn't move it yet. CRServos at 0 power don't hold position.
+it doesn't move yet. CRServos at 0 power don't hold position.
 
 **Runaway / stale guard (review Fix 3).** Inside `TurretServos`' loop: while
 homed, power goes to **0 and latches** if the angle moves against the power
